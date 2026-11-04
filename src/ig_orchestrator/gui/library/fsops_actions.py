@@ -179,14 +179,34 @@ class FsOpsActionsMixin:
             return
         self._plan_and_run(lambda s: s.plan_delete_empty_folder(folder_id))
 
+    def _selected_catalog_folder_ids(self) -> list[int]:
+        """Ids of every folder selected in the catalog tree (several with Ctrl/Shift)."""
+
+        tree = getattr(self, "catalog_tree", None)
+        if tree is None or getattr(self, "catalog_view_mode", "list") != "tree":
+            return []
+        ids: list[int] = []
+        for iid in tree.selection():
+            if not str(iid).startswith("folder:"):
+                continue
+            row = self.connection.execute(
+                "SELECT id FROM catalog_folders WHERE lower(full_path) = lower(?)", (str(iid)[len("folder:"):],)
+            ).fetchone()
+            if row is not None:
+                ids.append(int(row[0]))
+        return ids
+
     def _catalog_move_folder(self) -> None:
-        folder_id = self._selected_catalog_folder_id()
-        if folder_id is None or not self._fsops_guard():
+        folder_ids = self._selected_catalog_folder_ids()
+        if not folder_ids or not self._fsops_guard():
             return
         dest = pick_folder(self.root, self.connection, t("fsops.move_to"))
         if dest is None:
             return
-        self._plan_and_run(lambda s: s.plan_move_folder(folder_id, dest))
+        if len(folder_ids) == 1:
+            self._plan_and_run(lambda s: s.plan_move_folder(folder_ids[0], dest))
+        else:
+            self._plan_and_run(lambda s: s.plan_move_folders(folder_ids, dest))
 
     def _catalog_move_account(self) -> None:
         account_id = self._selected_catalog_account_id()
@@ -231,7 +251,8 @@ class FsOpsActionsMixin:
 
     # -------------------------------------------------------------- menus
     def _popup_folder_menu(self, event: tk.Event, row: str) -> None:
-        self.catalog_tree.selection_set(row)
+        if row not in self.catalog_tree.selection():
+            self.catalog_tree.selection_set(row)  # keep a multi-selection when right-clicking inside it
         menu = getattr(self, "catalog_folder_menu", None)
         if menu is None:
             menu = tk.Menu(self.root, tearoff=False)
@@ -258,4 +279,9 @@ class FsOpsActionsMixin:
         state = "normal" if self._fsops_online() else "disabled"
         for index in range(4):
             menu.entryconfigure(index, state=state)
+        count = len(self._selected_catalog_folder_ids())
+        if count > 1:  # only "move" works on several folders at once
+            for index in (0, 1, 3):
+                menu.entryconfigure(index, state="disabled")
+        menu.entryconfigure(2, label=t("fsops.move_folders", count=count) if count > 1 else t("fsops.move_to"))
         menu.tk_popup(event.x_root, event.y_root)

@@ -199,7 +199,7 @@ El menú está dividido en seis grupos separados por líneas:
 |---|---|
 | **Nueva carpeta…** | Crea una subcarpeta en disco **y** en el catálogo. |
 | **Renombrar carpeta…** | Renombra en disco y actualiza las rutas de todas sus cuentas. |
-| **Mover a…** | Mueve la carpeta (con sus cuentas) a otra. |
+| **Mover a…** / **Mover las N carpetas a…** | Mueve la carpeta (con sus cuentas) a otra. Con varias carpetas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) las mueve todas en una sola operación con una vista previa y un *Deshacer*; las que no se puedan mover (ya están allí, nombre repetido…) se omiten con aviso, y una carpeta seleccionada dentro de otra seleccionada viaja con ella. Con varias seleccionadas, las demás opciones del menú se desactivan. También se pueden arrastrar varias carpetas. |
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
 | **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |

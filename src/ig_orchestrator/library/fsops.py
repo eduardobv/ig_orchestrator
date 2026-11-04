@@ -267,6 +267,40 @@ class FsOperationService:
         plan.steps.append(Step(OpType.MOVE_DIR, folder.rel_path, dst))
         return plan
 
+    def plan_move_folders(self, folder_ids: list[int], dest_folder_id: int) -> Plan:
+        """One plan for several folders: the ones that cannot move are skipped (non-blocking notes).
+
+        A folder selected together with one of its ancestors travels inside it, so it is not moved apart.
+        """
+
+        dest = self.folder(dest_folder_id)
+        plan = Plan(f"Mover {len(folder_ids)} carpeta(s) -> '{dest.rel_path or 'raiz'}'")
+        folders = [self.folder(fid) for fid in dict.fromkeys(folder_ids)]
+        seen: set[str] = set()
+        for folder in folders:
+            if any(o is not folder and o.rel_path and _under(folder.rel_path, o.rel_path) for o in folders):
+                plan.conflicts.append(
+                    Conflict("SKIPPED", f"'{folder.name}' se omite: va dentro de otra carpeta seleccionada", False)
+                )
+                continue
+            single = self.plan_move_folder(folder.id, dest_folder_id)
+            if not single.can_execute:
+                for c in single.blocking:
+                    plan.conflicts.append(Conflict("SKIPPED", f"'{folder.name}' se omite: {c.message}", False))
+                continue
+            step = single.steps[0]
+            if rel_key(step.dst_rel) in seen:
+                plan.conflicts.append(
+                    Conflict("SKIPPED", f"'{folder.name}' se omite: otra carpeta del grupo tiene el mismo nombre", False)
+                )
+                continue
+            seen.add(rel_key(step.dst_rel))
+            plan.steps.append(step)
+        plan.affected_folders = len(plan.steps)
+        if not plan.steps:
+            plan.conflicts.append(Conflict("NOTHING_TO_DO", "Ninguna de las carpetas seleccionadas se puede mover"))
+        return plan
+
     def plan_move_account(self, account_id: int, dest_folder_id: int) -> Plan:
         row = self.conn.execute(
             "SELECT id, username, rel_path FROM catalog_accounts WHERE id = ?", (account_id,)

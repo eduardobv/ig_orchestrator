@@ -270,12 +270,18 @@ class CatalogAdvancedMixin:
         folders = [i for i in items if i.startswith("folder:")]
         if accounts and not folders:
             self._plan_and_run(lambda s: s.plan_move_accounts(accounts, dest_id))
-        elif len(folders) == 1 and not accounts:
-            src = self.connection.execute(
-                "SELECT id FROM catalog_folders WHERE lower(full_path) = lower(?)", (folders[0][len("folder:"):],)
-            ).fetchone()
-            if src is not None:
-                self._plan_and_run(lambda s: s.plan_move_folder(int(src[0]), dest_id))
+        elif folders and not accounts:
+            src_ids = []
+            for iid in folders:
+                src = self.connection.execute(
+                    "SELECT id FROM catalog_folders WHERE lower(full_path) = lower(?)", (iid[len("folder:"):],)
+                ).fetchone()
+                if src is not None:
+                    src_ids.append(int(src[0]))
+            if len(src_ids) == 1:
+                self._plan_and_run(lambda s: s.plan_move_folder(src_ids[0], dest_id))
+            elif src_ids:
+                self._plan_and_run(lambda s: s.plan_move_folders(src_ids, dest_id))
         else:
             messagebox.showinfo(t("plan.title"), t("dnd.mixed"), parent=self.root)
 

@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.28.0 - feat-uc2-29: mover varias carpetas del catálogo a la vez
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* En el catálogo (vista árbol) se pueden seleccionar varias carpetas (Ctrl/Mayús) y, con clic derecho, **Mover las N carpetas a…** las mueve todas a un destino en una sola operación (una vista previa, un *Deshacer*). El clic derecho conserva la selección múltiple; con varias carpetas solo queda activa la opción de mover.
+* Las carpetas que no se pueden mover (ya están en el destino, destino dentro de sí mismas, nombre repetido en el destino o en el grupo) se omiten con aviso y no bloquean al resto; una carpeta seleccionada junto a una carpeta que la contiene viaja dentro de esta y no se mueve aparte.
+* Arrastrar varias carpetas a otra también funciona (antes: «una única carpeta»).
+
+### Archivos creados
+* `tasks/done/v3/feat-uc2-29.md`.
+
+### Archivos modificados
+* `library/fsops.py` (`plan_move_folders`), `gui/library/fsops_actions.py`, `gui/library/catalog_advanced.py`, locales es/en, tests `tests/library/test_catalog_advanced.py`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: 843 passed. **No probado:** el clic derecho real en Tk ni un movimiento sobre `G:` real.
+
 ## v4.27.0 - feat-gui-32: la cuenta en descarga se resalta en la tabla
 
 Fecha: 2026-11-04 · Rama: `v4/main`
