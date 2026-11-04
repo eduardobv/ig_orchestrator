@@ -153,6 +153,11 @@ def _patch_gui_schema(connection: Connection) -> None:
     _add_column_if_missing(connection, "downloaded_files", "sha256", "TEXT")
     _add_column_if_missing(connection, "downloaded_files", "updated_at", "TEXT")
     _patch_library_schema(connection)
+    # feat-run-40: account renamed on its own (right click) inside a batch.
+    if connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'batch_accounts'"
+    ).fetchone():
+        _add_column_if_missing(connection, "batch_accounts", "renamed_at", "TEXT")
     _add_column_if_missing(connection, "fs_operations", "payload", "TEXT")
     for column, kind in (("manual_path", "TEXT"), ("destination", "TEXT"), ("account_id", "INTEGER"),
                          ("spec", "TEXT"), ("resolved", "INTEGER DEFAULT 0")):

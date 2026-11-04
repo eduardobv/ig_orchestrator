@@ -51,6 +51,7 @@ from ig_orchestrator.gui.batch_resume_service import (
     get_account_runtime_progress,
     is_batch_ready_for_rename,
     list_account_problem_urls,
+    list_renamed_usernames,
     list_historical_batches,
     list_managed_batches,
     load_batch_draft,
@@ -260,8 +261,10 @@ class RenameMixin:
             self._set_status_tone(STATUS_TONE_ERROR)
             return
         self.default_date_var.set(persisted_draft.default_start_now_date)
+        # feat-run-40: accounts already renamed on their own do not count again.
+        already_renamed = list_renamed_usernames(self.connection, self.active_batch_id)
         self.rename_new_accounts = _new_account_rename_parameters(
-            persisted_draft.accounts
+            [a for a in persisted_draft.accounts if a.username.casefold() not in already_renamed]
         )
 
         start_now_date = self.default_date_var.get().strip()
@@ -277,7 +280,11 @@ class RenameMixin:
             self._set_status_tone(STATUS_TONE_ERROR)
             return
         if read_engine(self.connection) == INTEGRATED:
-            self._start_integrated_rename(start_now_date, self.rename_new_accounts)
+            self._start_integrated_rename(
+                start_now_date,
+                self.rename_new_accounts,
+                skip_usernames=tuple(sorted(already_renamed)),
+            )
             return
         if not MANUAL_RENAME_SCRIPT.is_file():
             error = f"No se encontro el script de renombrado: {MANUAL_RENAME_SCRIPT}"

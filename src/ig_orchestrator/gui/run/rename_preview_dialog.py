@@ -64,6 +64,8 @@ def show_rename_dialog(
     new_accounts: tuple,
     on_execute: Callable[[RenamePreview], None],
     root: str | None = None,
+    only_usernames: tuple[str, ...] | None = None,
+    skip_usernames: tuple[str, ...] = (),
 ) -> None:
     """Interactive preview. ``on_execute(preview)`` is called when the user confirms."""
 
@@ -145,6 +147,7 @@ def show_rename_dialog(
         source = native_path_text(source_var.get())
         job = RenameJob(source, start_now_date, specs, dedupe_var.get(), move_var.get(), "index" if index_var.get() else "auto",
                         "staging" if staging_configured and dest_var.get() == dest_labels["staging"] else "library")
+        job.only_usernames, job.skip_usernames = only_usernames, skip_usernames
         try:
             preview = service.preview(job, seed=seed or state["seed"])
         except ValueError as exc:

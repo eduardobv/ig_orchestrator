@@ -929,5 +929,22 @@
   "complete_http.start": "Download",
   "complete_http.cancel": "Cancel",
   "complete_http.status": "HTTP @{user}: {done}/{total} · {text}",
-  "complete_http.done": "HTTP @{user} finished: {ok} downloaded, {failed} with problems, {skipped} skipped."
+  "complete_http.done": "HTTP @{user} finished: {ok} downloaded, {failed} with problems, {skipped} skipped.",
+  "acct.menu.run": "Run",
+  "acct.menu.stop": "Stop",
+  "acct.menu.rename": "Rename",
+  "acct.status.renamed": "Renamed {done}/{total}",
+  "acct.run.title": "Run accounts",
+  "acct.run.confirm": "Run {count} account(s) of the batch?\n\n{names}\n\n{skipped} account(s) already completed, renamed or not runnable are skipped.",
+  "acct.run.none": "None of the selected accounts can be run (already completed, renamed or failed).",
+  "acct.run.console": "Running {count} account(s) of batch {batch}: {names}\n",
+  "acct.run.done": "Account run finished (batch {batch}).",
+  "acct.run.stopped": "Account run stopped (batch {batch}); unfinished ones can be resumed with Run or from the batch.",
+  "acct.stop.requested": "Stop of the accounts requested.\n",
+  "acct.rename.title": "Rename accounts",
+  "acct.rename.not_completed": "Only completed, not yet renamed accounts can be renamed. Not eligible: {names}.",
+  "acct.rename.engine": "Renaming single accounts needs the integrated renamer (Settings > Rename).",
+  "acct.rename.bad_date": "Start date must be YYYY-MM-DD before renaming.",
+  "acct.rename.done": "Renamed {ok} account(s) of the batch; {problems} with problems (can be retried).",
+  "acct.rename.console": "Renaming {count} account(s): {names}\n"
 }

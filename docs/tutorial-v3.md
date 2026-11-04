@@ -1326,6 +1326,17 @@ Cuando un feat necesite un paso manual, se añade una entrada a `inst_sync\CAMBI
 
 Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. ej. 30) y, con *Solo las primeras N*, el número de URLs: la línea en negrita muestra al instante la duración y la hora de fin (235 URLs × 30 s = 1 h 57 min 30 s).
 
+## Feat run-40 · Ejecutar, Parar y Renombrar cuentas desde el clic derecho (v4.25.0)
+
+Requisito: instancia local con rol MAIN (Intercambio > Instancias) y un lote guardado cargado.
+
+1. Selecciona una o más cuentas > clic derecho > **Ejecutar**. Confirma: se descargan solo las no completadas.
+2. **Parar** detiene esa ejecución; vuelve a **Ejecutar** (o ejecuta el lote) y continúan.
+3. Con cuentas completadas > **Renombrar** > vista previa > ejecutar. La cuenta pasa a *Renombrada x/y*.
+4. Al terminar el lote y pulsar Renombrar, las ya renombradas se saltan.
+
+Probar: en WORKER las tres entradas están desactivadas; con una selección mixta (completada + pendiente) Renombrar avisa y no hace nada.
+
 ## Feat gui-31 · Avisos por bot de Telegram (v4.24.0)
 
 Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con un bot propio, el remitente es el bot y el móvil notifica.

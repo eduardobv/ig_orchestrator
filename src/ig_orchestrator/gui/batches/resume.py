@@ -73,6 +73,7 @@ class AccountRuntimeProgress:
     retry_items: int
     pending_items: int
     failed_items: int
+    renamed: bool = False  # renamed on its own (right click); the batch rename skips it
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,13 +303,23 @@ def load_batch_draft(connection: Connection, batch_id: int) -> BatchDraft:
     )
 
 
+def _has_renamed_column(connection: Connection) -> bool:
+    """``accounts.renamed_at`` only exists in the GUI (v2) database."""
+
+    return any(
+        str(row[1]) == "renamed_at"
+        for row in connection.execute("PRAGMA table_info(accounts)").fetchall()
+    )
+
+
 def get_account_runtime_progress(
     connection: Connection,
     batch_id: int,
 ) -> list[AccountRuntimeProgress]:
+    renamed_expr = "a.renamed_at" if _has_renamed_column(connection) else "NULL"
     rows = connection.execute(
-        """
-        SELECT a.id, a.username, a.status,
+        f"""
+        SELECT a.id, a.username, a.status, {renamed_expr} AS renamed_at,
                COUNT(j.id) AS total_items,
                SUM(CASE WHEN j.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_items,
                SUM(CASE WHEN j.status IN ('SENT_TO_BOT', 'WAITING_DOWNLOAD',
@@ -334,9 +345,48 @@ def get_account_runtime_progress(
             retry_items=int(row["retry_items"] or 0),
             pending_items=int(row["pending_items"] or 0),
             failed_items=int(row["failed_items"] or 0),
+            renamed=bool(row["renamed_at"]),
         )
         for row in rows
     ]
+
+
+def mark_accounts_renamed(
+    connection: Connection,
+    *,
+    batch_id: int,
+    account_ids: list[int],
+) -> int:
+    """Flag accounts of the batch as renamed (feat-run-40); returns how many changed."""
+
+    changed = 0
+    for account_id in account_ids:
+        pending = connection.execute(
+            "SELECT 1 FROM accounts WHERE id = ? AND batch_id = ? AND renamed_at IS NULL",
+            (account_id, batch_id),
+        ).fetchone()
+        if pending is None:
+            continue
+        # ``accounts`` is a view in the GUI database: its trigger writes batch_accounts.
+        connection.execute(
+            "UPDATE accounts SET renamed_at = datetime('now') WHERE id = ?",
+            (account_id,),
+        )
+        changed += 1
+    connection.commit()
+    return changed
+
+
+def list_renamed_usernames(connection: Connection, batch_id: int) -> set[str]:
+    """Usernames (casefolded) already renamed on their own inside the batch."""
+
+    if not _has_renamed_column(connection):
+        return set()
+    rows = connection.execute(
+        "SELECT username FROM accounts WHERE batch_id = ? AND renamed_at IS NOT NULL",
+        (batch_id,),
+    ).fetchall()
+    return {str(row["username"]).casefold() for row in rows}
 
 
 def list_account_problem_urls(
@@ -773,6 +823,8 @@ __all__ = [
     "get_account_runtime_progress",
     "is_batch_ready_for_rename",
     "list_account_problem_urls",
+    "list_renamed_usernames",
+    "mark_accounts_renamed",
     "list_historical_batches",
     "list_managed_batches",
     "list_pending_batches",

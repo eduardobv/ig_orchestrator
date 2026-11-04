@@ -316,7 +316,8 @@ class RunControllerMixin:
         self._start_batch(batch_id)
 
 
-    def _start_batch(self, batch_id: int) -> None:
+    def _start_batch(self, batch_id: int, *, account_ids: frozenset[int] | None = None) -> None:
+        """Run the batch; with ``account_ids`` only those accounts (right-click Run)."""
         if self.process_runner.is_running():
             return
 
@@ -354,8 +355,11 @@ class RunControllerMixin:
         self._update_batch_context()
         self.cancel_requested = False
         self.active_process_kind = "batch"
+        self.account_run_ids = account_ids
         self.rename_button.configure(state="disabled")
-        command = build_run_continue_command(batch_id, dry_run=self.last_run_was_dry_run)
+        command = build_run_continue_command(
+            batch_id, dry_run=self.last_run_was_dry_run, account_ids=account_ids
+        )
         self._write_console(
             f"Ejecutando lote {batch_id}: {' '.join(command)}\n"
         )
@@ -420,6 +424,8 @@ class RunControllerMixin:
 
     def _handle_process_complete(self, batch_id: int, exit_code: int) -> None:
         self._stop_progress_poll()
+        account_run = self.account_run_ids is not None
+        self.account_run_ids = None
         if self.cancel_requested:
             mark_batch_interrupted(self.connection, batch_id)
         self._refresh_runtime_progress()
@@ -435,7 +441,11 @@ class RunControllerMixin:
         self._set_process_running(False)
         if not cancelled and exit_code == 0 and not self.last_run_was_dry_run:
             self._auto_publish_after_run([batch_id])
-        if cancelled and self.paused_batch_id == batch_id:
+        if account_run:
+            text = t("acct.run.stopped" if cancelled else "acct.run.done", batch=batch_id)
+            self._set_status(text)
+            self._write_console(text + "\n")
+        elif cancelled and self.paused_batch_id == batch_id:
             self.pause_button.configure(state="normal")
             self._set_pause_button_mode(True)
             self._set_status(f"Lote {batch_id} en pausa")

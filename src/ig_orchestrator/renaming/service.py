@@ -71,6 +71,10 @@ class RenameJob:
     move_renamed: bool = True
     reference: str = "auto"  # auto | index | disk
     destination: str = "library"  # library | staging
+    # feat-run-40: rename only these usernames (right click) / leave these out
+    # (accounts already renamed on their own inside the batch).
+    only_usernames: tuple[str, ...] | None = None
+    skip_usernames: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -190,11 +194,17 @@ class RenameService:
     def _targets(self, job: RenameJob) -> list[AccountPlan]:
         if not os.path.isdir(job.source_folder):
             raise ValueError(f"La carpeta de origen no existe: {job.source_folder}")
-        specs = {s.username.casefold(): s for s in job.new_accounts}
+        only = None if job.only_usernames is None else {u.casefold() for u in job.only_usernames}
+        skip = {u.casefold() for u in job.skip_usernames}
+
+        def wanted(key: str) -> bool:
+            return key not in skip and (only is None or key in only)
+
+        specs = {s.username.casefold(): s for s in job.new_accounts if wanted(s.username.casefold())}
         folders = {
             name.casefold(): (name, os.path.join(job.source_folder, name))
             for name in os.listdir(job.source_folder)
-            if os.path.isdir(os.path.join(job.source_folder, name))
+            if os.path.isdir(os.path.join(job.source_folder, name)) and wanted(name.casefold())
         }
         if job.destination == "staging":
             StagingService(self.conn, root=self.fs.root).staging_root()  # raises ValueError when not configured

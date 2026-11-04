@@ -411,6 +411,8 @@ def _account_display_status(
         if account.download_stories or account.urls:
             return "Preparada", "pending"
         return "Vacia", "failed"
+    if runtime.renamed:
+        return t("acct.status.renamed", done=runtime.completed_items, total=runtime.total_items), "completed"
     if runtime.status == "COMPLETED":
         return f"Completada {runtime.completed_items}/{runtime.total_items}", "completed"
     if runtime.status == "INCOMPLETE":

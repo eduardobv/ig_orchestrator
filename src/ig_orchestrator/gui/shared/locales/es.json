@@ -929,5 +929,22 @@
   "complete_http.start": "Descargar",
   "complete_http.cancel": "Cancelar",
   "complete_http.status": "HTTP @{user}: {done}/{total} · {text}",
-  "complete_http.done": "HTTP @{user} terminado: {ok} descargada(s), {failed} con problemas, {skipped} omitida(s)."
+  "complete_http.done": "HTTP @{user} terminado: {ok} descargada(s), {failed} con problemas, {skipped} omitida(s).",
+  "acct.menu.run": "Ejecutar",
+  "acct.menu.stop": "Parar",
+  "acct.menu.rename": "Renombrar",
+  "acct.status.renamed": "Renombrada {done}/{total}",
+  "acct.run.title": "Ejecutar cuentas",
+  "acct.run.confirm": "¿Ejecutar {count} cuenta(s) del lote?\n\n{names}\n\nSe omiten {skipped} cuenta(s) ya completadas, renombradas o no ejecutables.",
+  "acct.run.none": "Ninguna de las cuentas seleccionadas se puede ejecutar (ya completadas, renombradas o fallidas).",
+  "acct.run.console": "Ejecutando {count} cuenta(s) del lote {batch}: {names}\n",
+  "acct.run.done": "Ejecución de cuentas terminada (lote {batch}).",
+  "acct.run.stopped": "Ejecución de cuentas detenida (lote {batch}); las no completadas se pueden reanudar con Ejecutar o desde el lote.",
+  "acct.stop.requested": "Parada de las cuentas solicitada.\n",
+  "acct.rename.title": "Renombrar cuentas",
+  "acct.rename.not_completed": "Solo se pueden renombrar cuentas completadas y sin renombrar. No cumplen: {names}.",
+  "acct.rename.engine": "Renombrar cuentas sueltas requiere el motor de renombrado integrado (Configuración > Renombrado).",
+  "acct.rename.bad_date": "Start date debe tener formato YYYY-MM-DD antes de renombrar.",
+  "acct.rename.done": "Renombradas {ok} cuenta(s) del lote; {problems} con problemas (se pueden reintentar).",
+  "acct.rename.console": "Renombrando {count} cuenta(s): {names}\n"
 }

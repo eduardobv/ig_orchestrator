@@ -78,6 +78,9 @@ class BatchOrchestratorConfig:
     global_retry_queue: bool = False
     wait_between_retries: bool = False
     retry_delay_handler: Callable[[float], Awaitable[None]] | None = None
+    # feat-run-40: when set, only these account ids are processed (right-click
+    # "Ejecutar" on accounts). The rest of the batch is left untouched.
+    only_account_ids: frozenset[int] | None = None
 
 
 class BatchOrchestrator:
@@ -164,6 +167,7 @@ class BatchOrchestrator:
                 for account in accounts
                 if account.id is not None
                 and account.status in PROCESSABLE_ACCOUNT_STATUSES
+                and self._in_scope(account)
             ]
             account_results.extend(
                 await self._process_accounts(
@@ -292,7 +296,9 @@ class BatchOrchestrator:
         pending_accounts = [
             account
             for account in accounts
-            if account.id is not None and account.status in PROCESSABLE_ACCOUNT_STATUSES
+            if account.id is not None
+            and account.status in PROCESSABLE_ACCOUNT_STATUSES
+            and self._in_scope(account)
         ]
         account_results.extend(
             await self._process_accounts(
@@ -335,6 +341,10 @@ class BatchOrchestrator:
             account_results=tuple(account_results),
         )
 
+    def _in_scope(self, account: Account) -> bool:
+        only = self._config.only_account_ids
+        return only is None or account.id in only
+
     def _fallback_aborted(self) -> bool:
         return bool(self._fallback is not None and self._fallback.aborted)
 
@@ -372,6 +382,8 @@ class BatchOrchestrator:
         leftovers: list[Account] = []
         for account in self._account_repository.list_by_batch(batch_id):
             if account.id is None or account.status not in PROCESSABLE_ACCOUNT_STATUSES:
+                continue
+            if not self._in_scope(account):
                 continue
             if self._fallback.is_parked(account.id):
                 continue
@@ -446,6 +458,8 @@ class BatchOrchestrator:
         candidates: list[tuple[datetime | None, UrlJob, Account]] = []
         for account in self._account_repository.list_by_batch(batch_id):
             if account.id is None or account.status not in PROCESSABLE_ACCOUNT_STATUSES:
+                continue
+            if not self._in_scope(account):
                 continue
             for job in self._url_job_repository.list_by_account(account.id):
                 if (

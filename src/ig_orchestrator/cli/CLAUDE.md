@@ -20,6 +20,7 @@ Lee `.env`, inicializa SQLite si falta, parsea y valida el JSON, importa el lote
 10. Si `POST_PROCESS_ENABLED=true` y sin fallo de infraestructura, ejecuta el post-proceso.
 
 `run_continue --batch-id N` / `--batch-name X` procesa desde SQLite sin reimportar el JSON.
+`run_continue ... --accounts 3,5` (v4.25.0) procesa solo esas cuentas (ids) del lote.
 
 Tras importar un lote real se respalda el JSON en `config/bkp` y `batch.json` queda limpio (URLs fuera, metadata intacta).
 

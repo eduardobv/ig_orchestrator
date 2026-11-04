@@ -137,6 +137,7 @@ from ig_orchestrator.gui.shared.helpers import (
 )
 
 
+from ig_orchestrator.gui.batch_accounts.account_actions import AccountActionsMixin
 from ig_orchestrator.gui.batch_accounts.panel import BatchAccountsPanelMixin
 from ig_orchestrator.gui.batch_accounts.problem_urls import ProblemUrlsMixin
 from ig_orchestrator.gui.batch_accounts.progress import BatchProgressMixin
@@ -195,6 +196,7 @@ class InstagramOrchestratorApp(
     EditorPanelMixin,
     BatchAccountsPanelMixin,
     BatchProgressMixin,
+    AccountActionsMixin,
     ProblemUrlsMixin,
     MenubarMixin,
     ToolbarMixin,

@@ -173,6 +173,13 @@ class BatchProgressMixin:
             if runtime is not None and runtime.status == "COMPLETED"
             else "disabled"
         )
+        actions = self._account_action_states()
+        for key, allowed in (
+            ("acct.menu.run", actions.run),
+            ("acct.menu.stop", actions.stop),
+            ("acct.menu.rename", actions.rename),
+        ):
+            self.batch_menu.entryconfigure(t(key), state="normal" if allowed else "disabled")
         complete_state = "disabled" if self.history_readonly else "normal"
         self.batch_menu.entryconfigure("Completar", state=complete_state)
         missing = (

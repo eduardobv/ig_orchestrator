@@ -23,7 +23,7 @@ class ExtractCompletedResult:
 
 
 def list_completed_usernames(connection: Connection, batch_id: int) -> list[str]:
-    """Usernames of the COMPLETED accounts of a batch, in batch order."""
+    """Usernames of the COMPLETED accounts of a batch, in batch order (not renamed on their own)."""
     if not is_gui_schema(connection):
         return []
     rows = connection.execute(
@@ -33,6 +33,7 @@ def list_completed_usernames(connection: Connection, batch_id: int) -> list[str]
         JOIN catalog_accounts ca ON ca.id = ba.catalog_account_id
         JOIN batch_account_statuses bas ON bas.id = ba.status_id
         WHERE ba.batch_id = ? AND bas.code = 'COMPLETED'
+          AND ba.renamed_at IS NULL
         ORDER BY ba.sort_order, ba.id
         """,
         (batch_id,),
@@ -98,6 +99,7 @@ def extract_completed_accounts(
             JOIN catalog_accounts ca ON ca.id = ba.catalog_account_id
             JOIN batch_account_statuses bas ON bas.id = ba.status_id
             WHERE ba.batch_id = ? AND bas.code = 'COMPLETED'
+          AND ba.renamed_at IS NULL
             ORDER BY ba.sort_order, ba.id
             """,
             (batch_id,),

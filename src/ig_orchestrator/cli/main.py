@@ -98,6 +98,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     run_continue_parser.add_argument("--batch-id", type=int, default=None)
     run_continue_parser.add_argument("--batch-name", type=str, default=None)
+    run_continue_parser.add_argument(
+        "--accounts",
+        type=str,
+        default=None,
+        help="Comma-separated account ids of the batch: process only those.",
+    )
 
     audit_parser = subparsers.add_parser(
         "audit-library",
@@ -160,6 +166,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch_id=args.batch_id,
             batch_name=args.batch_name,
             dry_run=args.dry_run,
+            account_ids=_parse_account_ids(args.accounts),
         )
 
     if args.input is not None:
@@ -545,6 +552,7 @@ def _run_continue(
     batch_id: int | None = None,
     batch_name: str | None = None,
     dry_run: bool = False,
+    account_ids: frozenset[int] | None = None,
 ) -> int:
     execution_started_at = datetime.now(timezone.utc)
     configure_app_logging()
@@ -682,6 +690,7 @@ def _run_continue(
                 telegram_client=telegram_client,
                 global_retry_queue=run_settings.global_retry_queue,
                 wait_between_retries=True,
+                only_account_ids=account_ids,
             ),
         )
 
@@ -785,6 +794,17 @@ def _run_post_process_if_ready(
         if result.stderr:
             print(result.stderr)
     return result
+
+
+def _parse_account_ids(text: str | None) -> frozenset[int] | None:
+    """``--accounts 3,5`` -> ``frozenset({3, 5})``; ``None`` when not given."""
+
+    if text is None:
+        return None
+    ids = {int(part) for part in text.split(",") if part.strip()}
+    if not ids:
+        raise SystemExit("--accounts needs at least one account id")
+    return frozenset(ids)
 
 
 def _select_continue_batches(

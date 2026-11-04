@@ -21,7 +21,12 @@ class NewAccountRenameParameters:
     renew: bool = False  # only the integrated renamer supports Renew
 
 
-def build_run_continue_command(batch_id: int, *, dry_run: bool = False) -> list[str]:
+def build_run_continue_command(
+    batch_id: int,
+    *,
+    dry_run: bool = False,
+    account_ids: frozenset[int] | None = None,
+) -> list[str]:
     command = [
         sys.executable,
         "-m",
@@ -30,6 +35,8 @@ def build_run_continue_command(batch_id: int, *, dry_run: bool = False) -> list[
     if dry_run:
         command.append("--dry-run")
     command.extend(["run_continue", "--batch-id", str(batch_id)])
+    if account_ids:
+        command.extend(["--accounts", ",".join(str(i) for i in sorted(account_ids))])
     return command
 
 

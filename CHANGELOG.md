@@ -1,5 +1,26 @@
 # Changelog
 
+## v4.25.0 - feat-run-40: Ejecutar, Parar y Renombrar cuentas desde el clic derecho
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* Clic derecho en una cuenta (o varias seleccionadas) de un lote guardado: bloque **Ejecutar / Parar / Renombrar**.
+  * **Ejecutar**: descarga solo las cuentas seleccionadas que no estén completadas ni renombradas (`run_continue --accounts id1,id2`). Una sola ejecución a la vez.
+  * **Parar**: detiene la ejecución iniciada por clic derecho (solo activo en ese caso; una ejecución de lote entero se para con el botón de la barra). Las cuentas paradas se completan reanudando por clic derecho o desde el lote.
+  * **Renombrar**: solo cuentas COMPLETADAS y sin renombrar (con una selección mixta avisa y no hace nada). Usa el renombrado integrado (con su vista previa) limitado a esas cuentas y las marca **Renombrada** sin cerrar el lote.
+* Solo en la instancia local con rol **MAIN** («Master») y solo desde este menú, no desde la modal de lotes. En WORKER las tres entradas salen desactivadas.
+* Las cuentas renombradas siguen en el lote con estado *Renombrada x/y*; el renombrado del lote las salta y *Sacar completadas…* tampoco las cuenta.
+
+### Archivos creados
+* `gui/batch_accounts/account_actions.py`, `tests/gui/test_account_actions.py`, `tasks/done/v4/feat-run-40.md`.
+
+### Archivos modificados
+* `orchestration/batch_orchestrator.py` (`only_account_ids`), `cli/main.py` (`--accounts`), `renaming/service.py` (`only_usernames`/`skip_usernames`), `db/gui_migrations.py` + `db/v2/compat_views.sql` (columna `batch_accounts.renamed_at`, expuesta en la vista `accounts`), `gui/batches/resume.py`, `gui/batches/extract.py`, `gui/run/{controller,rename,integrated_rename,rename_preview_dialog,process_runner}.py`, `gui/batch_accounts/{panel,progress}.py`, `gui/shared/{helpers.py,locales}`, `gui/shell/app.py`.
+
+### Pruebas
+* `python -m pytest -q`: todo en verde (tests nuevos de orquestador filtrado, marca renombrada, gating Master, cierre del renombrado por cuenta). **No probado:** ejecución real con Telegram ni renombrado real sobre `G:`/Tk a mano. Cambio de esquema aditivo automático (sin paso manual en instancias).
+
 ## v4.24.0 - feat-gui-31: avisos por bot de Telegram (suenan en el móvil)
 
 Fecha: 2026-11-02 · Rama: `v4/main`

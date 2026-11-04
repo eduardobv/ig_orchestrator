@@ -191,6 +191,17 @@ class BatchAccountsPanelMixin:
             label="Abrir en Chrome", command=self._open_selected_account_in_chrome
         )
         self.batch_menu.add_separator()
+        # feat-run-40: Run / Stop / Rename together (MAIN instance only).
+        self.batch_menu.add_command(
+            label=t("acct.menu.run"), command=self._run_selected_accounts
+        )
+        self.batch_menu.add_command(
+            label=t("acct.menu.stop"), command=self._stop_selected_accounts_run
+        )
+        self.batch_menu.add_command(
+            label=t("acct.menu.rename"), command=self._rename_selected_accounts
+        )
+        self.batch_menu.add_separator()
         self.batch_menu.add_command(
             label="Completar", command=self._complete_selected_account
         )

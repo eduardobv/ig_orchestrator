@@ -7,6 +7,7 @@ Tabla “Cuentas del lote actual”, progreso runtime y diálogo de URLs problem
 - `panel.py` — treeview, filtro, sort, eliminar, guardar selección
 - `progress.py` — poll de estado, menú contextual, completar cuenta
 - `problem_urls.py` — completed/retry/failed + abrir carpeta
+- `account_actions.py` — clic derecho Ejecutar / Parar / Renombrar (solo MAIN, feat-run-40)
 
 ## Habla con
 - editor: al seleccionar fila, `_load_selected_row` hidrata el username
