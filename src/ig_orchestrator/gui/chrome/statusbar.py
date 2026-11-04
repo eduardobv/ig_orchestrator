@@ -125,6 +125,9 @@ from ig_orchestrator.orchestration.processing_policy import (
 )
 
 
+RUN_HIGHLIGHT_TAG = "run_current"
+
+
 class StatusBarMixin:
     """Mixin: console, status bar, enable/disable while running."""
 
@@ -217,13 +220,42 @@ class StatusBarMixin:
         self._progress_colors = colors
         self._progress_fraction = snap.account_fraction
         self._progress_color = colors.get(snap.tone, colors["ok"])
+        self._update_run_highlight(snap.username, self._progress_color)
         text = build_status_text(snap)
         notice = getattr(self, "_run_notice", "")
         self.status_bar_var.set(f"{text}  ·  {notice}" if notice else text)
         self._paint_progress()
 
 
+    def _update_run_highlight(self, username: str, color: str | None) -> None:
+        """Paint the account being processed in the bar colour (visual mark, not selection)."""
+
+        tree = getattr(self, "tree", None)
+        if tree is None:
+            return
+        key = username.casefold() if color else ""
+        changed = key != getattr(self, "_run_hl_user", "")
+        self._run_hl_user = key
+        try:
+            if color:
+                red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+                dark_text = (0.299 * red + 0.587 * green + 0.114 * blue) > 150
+                tree.tag_configure(RUN_HIGHLIGHT_TAG, background=color, foreground="#000000" if dark_text else "#ffffff")
+            target = None
+            for iid in tree.get_children():
+                tags = tuple(tag for tag in tree.item(iid, "tags") if tag != RUN_HIGHLIGHT_TAG)
+                if key and str(tree.item(iid, "values")[0]).casefold() == key:
+                    tags = tags + (RUN_HIGHLIGHT_TAG,)
+                    target = iid
+                tree.item(iid, tags=tags)
+            if changed and target is not None:
+                tree.see(target)
+        except (tk.TclError, ValueError, IndexError):
+            pass
+
+
     def _end_run_monitor(self) -> None:
+        self._update_run_highlight("", None)
         self.run_monitor = None
         self._run_notice = ""
         self._progress_fraction = 0.0

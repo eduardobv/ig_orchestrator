@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.27.0 - feat-gui-32: la cuenta en descarga se resalta en la tabla
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* En *Accounts in current batch*, la cuenta que se está procesando se pinta con el **color de la barra de progreso** (verde / amarillo / rojo) y cambia en vivo con la barra. Es una marca visual aparte: no toca tu selección (el clic derecho sigue usando lo que hayas seleccionado; si seleccionas esa misma fila se ve la selección normal).
+* Al terminar la cuenta pasa a la siguiente; al acabar la ejecución se quita la marca. La tabla se desplaza sola para mantener visible la cuenta en curso.
+* Vale para ejecuciones de lote y por cuenta (clic derecho).
+
+### Archivos creados
+* `tests/gui/test_run_highlight.py`, `tasks/done/v4/feat-gui-32.md`.
+
+### Archivos modificados
+* `gui/chrome/statusbar.py` (`_update_run_highlight`, `RUN_HIGHLIGHT_TAG`), `gui/batch_accounts/panel.py` (la etiqueta sobrevive a `_refresh_table`), docs y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. **No probado:** el aspecto real del color sobre el texto de estado en Tk (prioridad de etiquetas) ni una ejecución real.
+
 ## v4.26.1 - fix feat-run-41: configuración del log una variable por línea
 
 Fecha: 2026-11-04 · Rama: `v4/main`

@@ -287,6 +287,7 @@ class BatchAccountsPanelMixin:
         for display_order, (index, account) in enumerate(visible):
             runtime = self.runtime_progress.get(account.username.casefold())
             status, tag = _account_display_status(account, runtime)
+            tags = (tag, "run_current") if account.username.casefold() == getattr(self, "_run_hl_user", "") else (tag,)
             iid = str(index)
             values = (
                 account.username,
@@ -297,10 +298,10 @@ class BatchAccountsPanelMixin:
                 account.start_now_date or self.default_date_var.get(),
             )
             if self.tree.exists(iid):
-                self.tree.item(iid, values=values, tags=(tag,))
+                self.tree.item(iid, values=values, tags=tags)
                 self.tree.move(iid, "", display_order)
             else:
-                self.tree.insert("", tk.END, iid=iid, values=values, tags=(tag,))
+                self.tree.insert("", tk.END, iid=iid, values=values, tags=tags)
         self.tree.selection_remove(*self.tree.selection())
         for index, account in visible:
             if account.username.casefold() in selected_usernames:

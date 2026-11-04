@@ -1326,6 +1326,12 @@ Cuando un feat necesite un paso manual, se añade una entrada a `inst_sync\CAMBI
 
 Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. ej. 30) y, con *Solo las primeras N*, el número de URLs: la línea en negrita muestra al instante la duración y la hora de fin (235 URLs × 30 s = 1 h 57 min 30 s).
 
+## Feat gui-32 · Cuenta en descarga resaltada (v4.27.0)
+
+1. Ejecuta un lote o varias cuentas con clic derecho.
+2. La fila de la cuenta en curso se pinta del color de la barra de progreso y cambia con ella; al pasar a la siguiente cuenta, el resaltado se mueve.
+3. Puedes seguir seleccionando otras filas: el resaltado es solo visual.
+
 ## Feat run-41 · Barra de estado con progreso y log depurado (v4.26.0)
 
 1. Ejecuta un lote o, con clic derecho, una cuenta: la barra inferior pasa a `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: … - Porcentaje descargado: …%` y una línea fina encima se va pintando.
