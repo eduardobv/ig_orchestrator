@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.26.1 - fix feat-run-41: configuración del log una variable por línea
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Corregido
+* En *Estado de ejecución* la configuración de la pasada salía en una sola línea larga. Ahora es la cabecera `Configuración:` (con fecha y hora) y debajo una línea por variable con el formato `- Pausa entre URLs (s) = 10`, **sin fecha ni hora** (`_write_console(..., stamp=False)`).
+* `run_config_line` pasa a `run_config_lines` (lista de líneas).
+
+### Archivos modificados
+* `gui/run/run_monitor.py`, `gui/run/controller.py`, `gui/chrome/statusbar.py`, `tests/gui/test_run_monitor.py`, `tasks/done/v4/feat-run-41.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. No probado a mano en Tk.
+
 ## v4.26.0 - feat-run-41: barra de estado con progreso y log de ejecución depurado
 
 Fecha: 2026-11-04 · Rama: `v4/main`

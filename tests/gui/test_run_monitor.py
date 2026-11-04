@@ -15,7 +15,7 @@ from ig_orchestrator.gui.run.run_monitor import (
     build_status_text,
     format_duration,
     load_progress_colors,
-    run_config_line,
+    run_config_lines,
     save_progress_colors,
 )
 from ig_orchestrator.orchestration.run_settings import load_run_settings
@@ -161,7 +161,9 @@ def test_estimate_uses_config_and_final_summary_reads_sqlite(tmp_path: Path) -> 
     monitor = RunMonitor(conn, batch_id, run)
     estimate = monitor.estimate_seconds()
     assert estimate is not None and estimate > 5 * run.between_urls_seconds
-    assert "pausa entre URLs" in run_config_line(run)
+    lines = run_config_lines(run)
+    assert lines[0] == f"- Pausa entre URLs (s) = {run.between_urls_seconds}"
+    assert all(line.startswith("- ") and " = " in line for line in lines)
 
     for index in range(4):
         _set(conn, "ana", index, "COMPLETED")
@@ -169,3 +171,16 @@ def test_estimate_uses_config_and_final_summary_reads_sqlite(tmp_path: Path) -> 
     assert lines[-1].startswith(f"Batch {batch_id}: ")
     assert "cuentas completas" in lines[-1]
     conn.close()
+
+
+def test_write_console_without_stamp_keeps_the_text_untouched() -> None:
+    from types import SimpleNamespace
+
+    from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
+
+    captured: list[str] = []
+    stub = SimpleNamespace(log_window=SimpleNamespace(append=captured.append), console=None)
+    StatusBarMixin._write_console(stub, "- Pausa entre URLs (s) = 10\n", stamp=False)
+    StatusBarMixin._write_console(stub, "Configuración:\n")
+    assert captured[0] == "- Pausa entre URLs (s) = 10\n"
+    assert captured[1].endswith(" Configuración:\n") and captured[1][:4].isdigit()

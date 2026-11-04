@@ -66,19 +66,21 @@ def format_duration(seconds: float | None) -> str:
     return f"{secs}s"
 
 
-def run_config_line(run: RunSettings) -> str:
-    """The settings that decide how long a run takes (one line for the log)."""
+def run_config_lines(run: RunSettings) -> list[str]:
+    """The settings that decide how long a run takes, one per line (for the log)."""
 
-    return (
-        f"pausa entre URLs {run.between_urls_seconds}s · "
-        f"espera entre cuentas {run.accountcheck_interval_seconds}s · "
-        f"reintentos máx. {run.max_retries} (sin respuesta {run.no_response_max_retries}) · "
-        f"espera de reintento {run.retry_base_seconds}-{run.retry_max_seconds}s · "
-        f"primera respuesta reel/post {run.first_response_seconds}s, "
-        f"story {run.first_response_story_seconds}s, "
-        f"carrusel {run.first_response_carousel_seconds}s · "
-        f"sondeo bot parado {run.stall_probe_delay_seconds}s"
-    )
+    return [
+        f"- Pausa entre URLs (s) = {run.between_urls_seconds}",
+        f"- Espera entre cuentas (s) = {run.accountcheck_interval_seconds}",
+        f"- Reintentos máximos por URL = {run.max_retries}",
+        f"- Reintentos máximos sin respuesta del bot = {run.no_response_max_retries}",
+        f"- Espera base de reintento (s) = {run.retry_base_seconds}",
+        f"- Espera máxima de reintento (s) = {run.retry_max_seconds}",
+        f"- Primera respuesta reel/post (s) = {run.first_response_seconds}",
+        f"- Primera respuesta story (s) = {run.first_response_story_seconds}",
+        f"- Primera respuesta carrusel (s) = {run.first_response_carousel_seconds}",
+        f"- Sondeo con bot parado (s) = {run.stall_probe_delay_seconds}",
+    ]
 
 
 # ---------------------------------------------------------------- snapshot
@@ -372,6 +374,6 @@ __all__ = [
     "build_status_text",
     "format_duration",
     "load_progress_colors",
-    "run_config_line",
+    "run_config_lines",
     "save_progress_colors",
 ]

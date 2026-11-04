@@ -128,8 +128,8 @@ from ig_orchestrator.orchestration.processing_policy import (
 class StatusBarMixin:
     """Mixin: console, status bar, enable/disable while running."""
 
-    def _write_console(self, text: str) -> None:
-        stamped = _timestamp_console_text(text)
+    def _write_console(self, text: str, *, stamp: bool = True) -> None:
+        stamped = _timestamp_console_text(text) if stamp else text
         log = getattr(self, "log_window", None)
         if log is not None:
             log.append(stamped)

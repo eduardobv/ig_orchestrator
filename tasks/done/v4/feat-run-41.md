@@ -16,3 +16,6 @@ Línea fina encima de la barra · barra = cuenta en curso, % y tiempo = pasada �
 * Estimación orientativa (asume que todo funciona); no modela esperas futuras de bot caído ni noche.
 * El stdout crudo sigue solo en los logs de archivo del CLI.
 * Sin probar a mano en Tk ni con Telegram real.
+
+## Fix v4.26.1
+La configuración del log pasa de una línea a una variable por línea (`- Nombre (s) = valor`), sin fecha/hora en las líneas de detalle.

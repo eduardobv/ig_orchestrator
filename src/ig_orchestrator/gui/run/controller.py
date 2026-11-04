@@ -67,7 +67,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
-from ig_orchestrator.gui.run.run_monitor import RunMonitor, format_duration, run_config_line
+from ig_orchestrator.gui.run.run_monitor import RunMonitor, format_duration, run_config_lines
 from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.gui.process_runner import (
     build_manual_rename_command,
@@ -417,7 +417,8 @@ class RunControllerMixin:
             monitor = RunMonitor(self.connection, batch_id, run_settings, account_ids=account_ids)
         except Exception:  # noqa: BLE001 - the run must start even if the estimate fails
             return
-        self._write_console(f"Configuración: {run_config_line(run_settings)}\n")
+        self._write_console("Configuración:\n")
+        self._write_console("".join(f"{line}\n" for line in run_config_lines(run_settings)), stamp=False)
         self._write_console(f"Tiempo estimado: {format_duration(monitor.estimate_seconds())} (orientativo)\n")
         self._progress_colors = None
         self.run_monitor = monitor
