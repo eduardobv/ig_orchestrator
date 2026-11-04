@@ -1326,6 +1326,15 @@ Cuando un feat necesite un paso manual, se añade una entrada a `inst_sync\CAMBI
 
 Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. ej. 30) y, con *Solo las primeras N*, el número de URLs: la línea en negrita muestra al instante la duración y la hora de fin (235 URLs × 30 s = 1 h 57 min 30 s).
 
+## Feat run-41 · Barra de estado con progreso y log depurado (v4.26.0)
+
+1. Ejecuta un lote o, con clic derecho, una cuenta: la barra inferior pasa a `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: … - Porcentaje descargado: …%` y una línea fina encima se va pintando.
+2. Verde mientras todo va bien; amarillo cuando hay URLs que se reintentan; rojo cuando alguna queda fallida en esta pasada.
+3. *Configuración > Ejecución > Barra de progreso*: cambia los tres colores (valen para la siguiente ejecución); *Restablecer valores* los devuelve.
+4. *Ver > Estado de ejecución…*: primera línea (batch o cuenta), línea de configuración y tiempo estimado (orientativo; se actualiza cuando el bot se para o hay esperas), y al final el resumen.
+
+Probar: ejecuta una cuenta con 10 URLs y comprueba que la línea llega a la mitad en la URL 5; provoca un fallo para ver amarillo/rojo.
+
 ## Feat run-40 · Ejecutar, Parar y Renombrar cuentas desde el clic derecho (v4.25.0)
 
 Requisito: instancia local con rol MAIN (Intercambio > Instancias) y un lote guardado cargado.

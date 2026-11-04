@@ -946,5 +946,11 @@
   "acct.rename.engine": "Renombrar cuentas sueltas requiere el motor de renombrado integrado (Configuración > Renombrado).",
   "acct.rename.bad_date": "Start date debe tener formato YYYY-MM-DD antes de renombrar.",
   "acct.rename.done": "Renombradas {ok} cuenta(s) del lote; {problems} con problemas (se pueden reintentar).",
-  "acct.rename.console": "Renombrando {count} cuenta(s): {names}\n"
+  "acct.rename.console": "Renombrando {count} cuenta(s): {names}\n",
+  "run.colors.title": "Barra de progreso (barra de estado)",
+  "run.colors.ok": "Verde: descargando con normalidad",
+  "run.colors.warn": "Amarillo: hay URLs que se reintentarán",
+  "run.colors.error": "Rojo: alguna URL ha quedado fallida",
+  "run.colors.pick": "Elegir color…",
+  "run.colors.help": "Colores de la línea de progreso sobre la barra de estado durante una ejecución. Se aplican en la siguiente ejecución. «Restablecer valores» los devuelve a los de fábrica."
 }

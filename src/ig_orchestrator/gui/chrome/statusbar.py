@@ -107,6 +107,7 @@ from ig_orchestrator.gui.text_edit import (
     first_clipboard_line,
     read_clipboard,
 )
+from ig_orchestrator.gui.run.run_monitor import build_status_text, load_progress_colors
 from ig_orchestrator.gui.theme import (
     STATUS_TONE_BUSY,
     STATUS_TONE_COLORS,
@@ -188,8 +189,52 @@ class StatusBarMixin:
             pass
 
 
+    # -- run progress line + live status text (feat-run-41) -----------------
+    def _paint_progress(self) -> None:
+        canvas = getattr(self, "progress_canvas", None)
+        if canvas is None:
+            return
+        fraction = getattr(self, "_progress_fraction", 0.0)
+        color = getattr(self, "_progress_color", "")
+        try:
+            canvas.delete("all")
+            width, height = canvas.winfo_width(), canvas.winfo_height()
+            if color and fraction > 0:
+                canvas.create_rectangle(0, 0, int(width * min(1.0, fraction)), height, fill=color, width=0)
+        except tk.TclError:
+            pass
+
+
+    def _apply_run_snapshot(self) -> None:
+        monitor = getattr(self, "run_monitor", None)
+        if monitor is None:
+            return
+        try:
+            snap = monitor.snapshot()
+        except Exception:  # noqa: BLE001 - never break the run because of the bar
+            return
+        colors = getattr(self, "_progress_colors", None) or load_progress_colors(self.connection)
+        self._progress_colors = colors
+        self._progress_fraction = snap.account_fraction
+        self._progress_color = colors.get(snap.tone, colors["ok"])
+        text = build_status_text(snap)
+        notice = getattr(self, "_run_notice", "")
+        self.status_bar_var.set(f"{text}  ·  {notice}" if notice else text)
+        self._paint_progress()
+
+
+    def _end_run_monitor(self) -> None:
+        self.run_monitor = None
+        self._run_notice = ""
+        self._progress_fraction = 0.0
+        self._progress_color = ""
+        self._paint_progress()
+
+
     def _set_status(self, text: str) -> None:
         self.status_var.set(text)
+        if getattr(self, "run_monitor", None) is not None:
+            return  # the live run text owns the bar while a run is monitored
         bar = getattr(self, "status_bar_var", None)
         if bar is not None:
             accounts = getattr(self, "account_progress_var", None)

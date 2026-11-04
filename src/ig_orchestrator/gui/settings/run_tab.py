@@ -10,9 +10,14 @@ from __future__ import annotations
 import dataclasses
 import tkinter as tk
 from sqlite3 import Connection
-from tkinter import filedialog, messagebox, ttk
+from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.run.run_monitor import (
+    DEFAULT_COLORS,
+    load_progress_colors,
+    save_progress_colors,
+)
 from ig_orchestrator.gui.shared.theme import Tooltip
 from ig_orchestrator.orchestration.run_settings import (
     GROUPS,
@@ -77,6 +82,7 @@ class RunSettingsTab(ttk.Frame):
     def _build_rows(self) -> None:
         current = load_run_settings(self.connection, self.env_settings)
         row = 0
+        row = self._build_color_rows(row)
         for group in GROUPS:
             specs = [spec for spec in RUN_SETTING_SPECS if spec.group == group]
             frame = ttk.LabelFrame(self.body, text=t(f"run.group.{group}"), padding=8)
@@ -96,6 +102,35 @@ class RunSettingsTab(ttk.Frame):
                     side=tk.LEFT, padx=8
                 )
         self.body.columnconfigure(0, weight=1)
+
+    def _build_color_rows(self, row: int) -> int:
+        """Progress-bar colours (green / yellow / red) of the status bar."""
+
+        frame = ttk.LabelFrame(self.body, text=t("run.colors.title"), padding=8)
+        frame.grid(row=row, column=0, sticky="ew", pady=(0, 8), padx=(0, 8))
+        colors = load_progress_colors(self.connection)
+        self.color_vars: dict[str, tk.StringVar] = {}
+        self.color_swatches: dict[str, tk.Label] = {}
+        for index, name in enumerate(("ok", "warn", "error")):
+            var = tk.StringVar(value=colors[name])
+            self.color_vars[name] = var
+            ttk.Label(frame, text=t(f"run.colors.{name}")).grid(row=index, column=0, sticky="w", pady=2)
+            swatch = tk.Label(frame, width=4, bg=colors[name], relief="sunken")
+            swatch.grid(row=index, column=1, padx=8)
+            self.color_swatches[name] = swatch
+            ttk.Button(
+                frame, text=t("run.colors.pick"), command=lambda n=name: self._pick_color(n)
+            ).grid(row=index, column=2)
+        ttk.Label(frame, text=t("run.colors.help"), wraplength=420).grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0)
+        )
+        return row + 1
+
+    def _pick_color(self, name: str) -> None:
+        chosen = colorchooser.askcolor(color=self.color_vars[name].get(), parent=self)[1]
+        if chosen:
+            self.color_vars[name].set(chosen)
+            self.color_swatches[name].configure(bg=chosen)
 
     def _build_spec_row(
         self, frame: ttk.Frame, index: int, spec: RunSettingSpec, value: object
@@ -248,6 +283,7 @@ class RunSettingsTab(ttk.Frame):
             )
             return False
         save_run_settings(self.connection, self.collect(), self.env_settings)
+        save_progress_colors(self.connection, {n: v.get() for n, v in self.color_vars.items()})
         return True
 
     def _on_purge_telemetry(self) -> None:
@@ -272,6 +308,10 @@ class RunSettingsTab(ttk.Frame):
         ):
             return
         reset_run_settings(self.connection)
+        save_progress_colors(self.connection, dict(DEFAULT_COLORS))
+        for name, value in DEFAULT_COLORS.items():
+            self.color_vars[name].set(value)
+            self.color_swatches[name].configure(bg=value)
         loaded = load_run_settings(self.connection, self.env_settings)
         for spec in RUN_SETTING_SPECS:
             value = getattr(loaded, spec.field)

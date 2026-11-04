@@ -143,6 +143,7 @@ class BatchProgressMixin:
             self.progress_poll_id = None
             return
         self._refresh_runtime_progress()
+        self._apply_run_snapshot()
         self.progress_poll_id = self.root.after(600, self._schedule_progress_poll)
 
 

@@ -946,5 +946,11 @@
   "acct.rename.engine": "Renaming single accounts needs the integrated renamer (Settings > Rename).",
   "acct.rename.bad_date": "Start date must be YYYY-MM-DD before renaming.",
   "acct.rename.done": "Renamed {ok} account(s) of the batch; {problems} with problems (can be retried).",
-  "acct.rename.console": "Renaming {count} account(s): {names}\n"
+  "acct.rename.console": "Renaming {count} account(s): {names}\n",
+  "run.colors.title": "Progress bar (status bar)",
+  "run.colors.ok": "Green: downloading normally",
+  "run.colors.warn": "Yellow: some URLs will be retried",
+  "run.colors.error": "Red: some URL ended up failed",
+  "run.colors.pick": "Pick colour…",
+  "run.colors.help": "Colours of the progress line above the status bar during a run. They apply on the next run. «Reset values» restores the defaults."
 }

@@ -49,6 +49,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 43 ✅ | [`feat-uc4-7`](../tasks/done/v3/feat-uc4-7.md) · inst_sync: replicar el código en otra instancia con doble clic (v4.18.0; dos partes en v4.18.1) | UC4 | copiar cambios, instalar dependencias y migrar la base | ⬤⬤⬤○ | 4 | 0,5 d |
 | 42 ✅ | [`feat-uc1-10`](../tasks/done/v3/feat-uc1-10.md) · Renew: volver a empezar el renombrado de una cuenta existente (v4.17.0) | UC1 | renombrar ficheros solo-id de G: junto con lo nuevo | ⬤⬤⬤○ | 9 | 1 d |
 | 41 ✅ | [`feat-run-39`](../tasks/done/v3/feat-run-39.md) · Pausa entre URLs y modo espera con el bot sin respuesta (v4.16.0) | Descarga | no saturar al bot ni seguir enviando si no contesta | ⬤⬤⬤⬤ | 37 | 1 d |
+| 41 ✅ | [`feat-run-41`](../tasks/done/v4/feat-run-41.md) · Barra de estado con progreso/colores y log de ejecución depurado con estimación (v4.26.0) | GUI / Ejecución | Ver de un vistazo cuenta, avance, vía y tiempo restante | ⬤⬤○○ | 32 | 1 d |
 | 40 ✅ | [`feat-uc2-28`](../tasks/done/v3/feat-uc2-28.md) · Biblioteca completa recordada y carpetas existentes (v4.15.0) | UC2 | agregar carpetas ya existentes al catálogo | ⬤○○○ | 39 | 0.3 d |
 | 39 ✅ | [`feat-uc2-27`](../tasks/done/v3/feat-uc2-27.md) · No repetir cuentas analizadas recientemente (v4.14.0) | UC2 | reutilizar análisis de las últimas 48 h | ⬤⬤○○ | 38 | 0.5 d |
 | 38 ✅ | [`feat-uc2-26`](../tasks/done/v3/feat-uc2-26.md) · Estado de las cuentas de una carpeta y mover (v4.13.0) | UC2 | comprobar existencia en Instagram y reorganizar | ⬤⬤⬤ | 13 | 1 d |

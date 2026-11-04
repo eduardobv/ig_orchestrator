@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.26.0 - feat-run-41: barra de estado con progreso y log de ejecución depurado
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* **Barra de estado en ejecución**: `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: 1h 26m - Porcentaje descargado: 20%`. Bot/Http son acumulados del batch (Http = URLs en `http_downloads`; el resto, Bot); la vía de la última URL descargada va primero. Restantes = URLs sin cerrar de la cuenta en curso. Tiempo y porcentaje refieren a lo que abarca la pasada: el batch entero, o solo las cuentas elegidas si es una ejecución por clic derecho. Los avisos del bot parado / HTTP se añaden al final.
+* **Línea de progreso** de 5 px encima de la barra (la barra de texto mantiene sitio y tamaño): se pinta según el avance de la cuenta en curso (10 URLs, va por la 5 → mitad). Color: verde normal, amarillo si en esta pasada hay URLs con reintentos, rojo si en esta pasada alguna URL quedó FAILED_FINAL (los fallos anteriores no la ponen en rojo).
+* **Configuración > Ejecución > Barra de progreso**: tres selectores de color (claves `gui.progress_color.ok|warn|error` en `app_settings`; solo se guardan si difieren del defecto); *Restablecer valores* los devuelve.
+* **Log «Estado de ejecución»**: la primera línea indica `Ejecutando <cuentas> del batch N:` (ejecución por cuenta) o `Ejecutando batch N:`; sigue una línea de *Configuración* con lo que fija la duración (pausa entre URLs/cuentas, reintentos, esperas, primera respuesta, sondeo) y el *Tiempo estimado* (orientativo, asume que todo funciona). Se recalcula y se anota cada vez que el bot se para/reanuda o hay una pausa HTTP; con ≥3 URLs hechas usa el ritmo real observado. Sin ritmo, usa la media de la telemetría por tipo o, si no hay, los ajustes.
+* Resumen final leído de SQLite: por cuenta (URLs completadas/fallidas, archivos, solo en ejecución por cuenta) y del batch (cuentas completas incluidas las forzadas y renombradas, con reintento, pendientes). Desaparecen la línea duplicada «Processing account», «Items … reintento», la ruta de SQLite y «Run continue processed…».
+
+### Archivos creados
+* `gui/run/run_monitor.py`, `tests/gui/test_run_monitor.py`, `tasks/done/v4/feat-run-41.md`.
+
+### Archivos modificados
+* `gui/run/controller.py`, `gui/chrome/statusbar.py`, `gui/batch_accounts/progress.py`, `gui/shell/app.py`, `gui/settings/run_tab.py`, `gui/shared/locales/{es,en}.json`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: 838 pasan (8 tests nuevos de formato, colores, tono, ámbito por cuenta, Bot/Http, estimación y resumen). **No probado:** uso manual de Tk ni una ejecución real con Telegram.
+
 ## v4.25.0 - feat-run-40: Ejecutar, Parar y Renombrar cuentas desde el clic derecho
 
 Fecha: 2026-11-04 · Rama: `v4/main`

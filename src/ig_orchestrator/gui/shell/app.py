@@ -460,10 +460,15 @@ class InstagramOrchestratorApp(
             anchor="w",
             padx=8,
             pady=4,
+            width=1,
             relief="groove",
             bd=1,
         )
-        self.status_button.grid(row=0, column=0, sticky="ew")
+        self.progress_canvas = tk.Canvas(bottom, height=5, highlightthickness=0, bd=0)
+        self.progress_canvas.grid(row=0, column=0, sticky="ew", pady=(0, 2))
+        self.progress_canvas.bind("<Configure>", lambda _e: self._paint_progress())
+        self.run_monitor = None
+        self.status_button.grid(row=1, column=0, sticky="ew")
         self._status_idle_bg = str(self.status_button.cget("bg"))
         self._status_idle_fg = str(self.status_button.cget("fg"))
         self.status_tone = "idle"
