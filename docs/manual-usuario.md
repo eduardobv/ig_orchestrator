@@ -103,6 +103,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | **Editar** | Abre el lote GUARDADO en la ventana principal para modificarlo. |
 | **Ejecutar** | Ejecuta (o reanuda) el lote seleccionado. Doble clic en la fila hace lo mismo. |
 | **Renombrar** | Renombrado de ficheros de un lote POR RENOMBRAR. |
+| **Renombrado selectivo…** | (v4.29.0) Modal para renombrar carpetas sueltas de la carpeta Telegram Desktop: *todo lo que haya* o *solo las marcadas* (clic en ☑); por cuenta, **Existente** (se usa lo registrado) o **Nueva** (Owner Id numérico, Post initial date AAAA-MM-DD y carpeta, aunque ya exista). *Continuar* abre la vista previa de §7.1 con «Forzar como nuevas» activa. |
 | **Finalizar sin renombrar** | Pasa el lote a COMPLETED sin renombrar. |
 | **Clic derecho > Informe de ejecución…** | En cualquier lote de la lista: abre su informe de telemetría (ver *Lote > Informe de ejecución…*). |
 | **Recuperar** (Históricos) | Devuelve a GUARDADO un lote del histórico **que nunca se inició**. Los que ya se ejecutaron solo se abren en lectura. |
@@ -291,6 +292,10 @@ Clic derecho sobre un nombre: mismo menú de cuenta (las acciones de carpeta y l
 | **¿Dónde están los ficheros?** | Mi carpeta de trabajo, carpetas de instancias registradas, o cualquier ruta (*Examinar…*). |
 | **Eliminar duplicados** | Borra los `_duplicated`. |
 | **Mover a la biblioteca** | Mueve cada carpeta renombrada a su sitio. |
+| **Forzar como nuevas** | (v4.29.0) Renombra como cuenta nueva aunque ya esté registrada. |
+| **⚠ filas de aviso** | (v4.29.0) Cuentas que no se podrían renombrar (Owner Id inválido, sin fecha, ficheros `_unknown_`, errores). Al ejecutar se pregunta; si aceptas, esas carpetas solo se mueven sin renombrar. |
+
+**Owner Id (v4.29.0):** en todos los campos editables solo se admiten dígitos 0-9; si se escribe o pega otra cosa, se rechaza y se avisa.
 | **Usar el índice de la app** | Usa el índice en lugar de leer G:. Automático si G: no está. |
 | **Destino de las procesadas** | *Biblioteca (G:)* o *Almacén (volcar después)*. |
 | **Vista previa / Otra semilla** | Calcula todo sin tocar nada (árbol cuenta → fichero → nombre nuevo → fecha). Cualquier cambio de opción invalida la vista previa. |

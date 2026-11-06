@@ -7,6 +7,8 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
+from ig_orchestrator.gui.shared.owner_id_entry import attach_owner_id_validation, warn_invalid_owner_id
+from ig_orchestrator.renaming.owner_id import owner_id_problem
 from ig_orchestrator import __version__
 from ig_orchestrator.db.downloaded_files_cleanup import purge_downloaded_files
 from ig_orchestrator.db.schema_mode import is_gui_schema
@@ -256,6 +258,7 @@ class EditorPanelMixin:
         owner_id_entry = ttk.Entry(owner_id_row, textvariable=self.owner_id_var, width=18)
         owner_id_entry.grid(row=0, column=0, sticky="w")
         bind_edit_context_menu(owner_id_entry)
+        attach_owner_id_validation(owner_id_entry)
         paste_owner_id_btn = compact_icon_button(
             owner_id_row,
             image=self.icons.get_compact("clipboard-black"),
@@ -736,7 +739,10 @@ class EditorPanelMixin:
         text = read_clipboard(self.root)
         if text is None:
             return False
-        pasted = first_clipboard_line(text)
+        pasted = first_clipboard_line(text).strip()
+        if owner_id_problem(pasted) is not None:
+            warn_invalid_owner_id(self.root, pasted)  # never let a non-numeric value in
+            return False
         self.owner_id_var.set(pasted)
         return True
 

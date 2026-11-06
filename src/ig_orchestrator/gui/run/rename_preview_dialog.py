@@ -13,6 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from ig_orchestrator.db.instances_repository import InstanceRepository
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
+from ig_orchestrator.gui.theme import Tooltip
 from ig_orchestrator.library.audit_cli import native_path_text
 from ig_orchestrator.renaming import NewAccountSpec, RenameJob, RenamePreview, RenameService
 from ig_orchestrator.renaming.service import NEW_ACCOUNT, RENEW, SKIPPED
@@ -55,6 +56,26 @@ def move_text(plan) -> str:
     return t("rename.move.conflict")
 
 
+def confirm_blocked(parent: tk.Misc, preview: RenamePreview) -> bool:
+    """Ask the user what to do with accounts that would NOT be renamed. True = go on (blocked ones only move).
+
+    On acceptance the blocked usernames are stored in ``preview.job.move_only_usernames``.
+    """
+
+    blocked = preview.blocked
+    if not blocked:
+        return True
+    lines = "\n".join(f"  @{p.username}: {'; '.join(p.blockers)}" for p in blocked[:12])
+    if len(blocked) > 12:
+        lines += "\n  " +t("rename.blocked.more", count=len(blocked) - 12)
+    if not messagebox.askyesno(
+        t("rename.blocked.title"), t("rename.blocked.body", lines=lines), icon="warning", default="no", parent=parent
+    ):
+        return False
+    preview.job.move_only_usernames = tuple(p.username for p in blocked)
+    return True
+
+
 def show_rename_dialog(
     parent: tk.Misc,
     connection: Connection,
@@ -66,6 +87,7 @@ def show_rename_dialog(
     root: str | None = None,
     only_usernames: tuple[str, ...] | None = None,
     skip_usernames: tuple[str, ...] = (),
+    force_new: bool = False,
 ) -> None:
     """Interactive preview. ``on_execute(preview)`` is called when the user confirms."""
 
@@ -83,6 +105,7 @@ def show_rename_dialog(
     dedupe_var = tk.BooleanVar(value=True)
     move_var = tk.BooleanVar(value=True)
     index_var = tk.BooleanVar(value=False)
+    force_var = tk.BooleanVar(value=force_new)
     staging_configured = bool(staging_root_setting(connection))
     default_dest = staging_after_rename(connection)
     dest_labels = {"library": t("rename.dest.library"), "staging": t("rename.dest.staging")}
@@ -106,6 +129,9 @@ def show_rename_dialog(
     ttk.Checkbutton(options, text=t("rename.dialog.dedupe"), variable=dedupe_var).pack(side=tk.LEFT)
     ttk.Checkbutton(options, text=t("rename.dialog.move"), variable=move_var).pack(side=tk.LEFT, padx=12)
     ttk.Checkbutton(options, text=t("rename.dialog.use_index"), variable=index_var).pack(side=tk.LEFT)
+    force_check = ttk.Checkbutton(options, text=t("rename.dialog.force_new"), variable=force_var)
+    force_check.pack(side=tk.LEFT, padx=12)
+    Tooltip(force_check, t("rename.dialog.force_new.tip"))
     ttk.Label(options, text=t("rename.dest.label")).pack(side=tk.LEFT, padx=(12, 4))
     ttk.Combobox(options, textvariable=dest_var, values=list(dest_labels.values()), state="readonly",
                  width=18 if staging_configured else 10).pack(side=tk.LEFT)
@@ -148,6 +174,7 @@ def show_rename_dialog(
         job = RenameJob(source, start_now_date, specs, dedupe_var.get(), move_var.get(), "index" if index_var.get() else "auto",
                         "staging" if staging_configured and dest_var.get() == dest_labels["staging"] else "library")
         job.only_usernames, job.skip_usernames = only_usernames, skip_usernames
+        job.force_new = force_var.get()
         try:
             preview = service.preview(job, seed=seed or state["seed"])
         except ValueError as exc:
@@ -166,6 +193,8 @@ def show_rename_dialog(
                 tree.insert(node, tk.END, text="", values=(kind, os.path.basename(action.old), os.path.basename(action.new), action.date))
             if len(plan.actions) > MAX_FILES_SHOWN:
                 tree.insert(node, tk.END, text="", values=("...", t("rename.more", count=len(plan.actions) - MAX_FILES_SHOWN), "", ""))
+            for blocker in plan.blockers if plan.status != SKIPPED else []:
+                tree.insert(node, tk.END, text="", values=("⚠", t("rename.blocked.row", reason=blocker), "", ""))
             for note in [*plan.tree.warnings, *plan.tree.errors][:5]:
                 tree.insert(node, tk.END, text="", values=("!", note, "", ""))
             if plan.move is not None and plan.move.status != "MOVED":
@@ -182,7 +211,7 @@ def show_rename_dialog(
             run.configure(state="disabled")
             info.set(t("rename.dialog.recompute"))
 
-    for var in (dedupe_var, move_var, index_var, dest_var):
+    for var in (dedupe_var, move_var, index_var, dest_var, force_var):
         var.trace_add("write", invalidate)
 
     def execute() -> None:
@@ -190,6 +219,8 @@ def show_rename_dialog(
         if preview is None:
             return
         if not messagebox.askyesno(t("rename.dialog.title"), t("rename.dialog.confirm", seed=preview.seed), parent=window):
+            return
+        if not confirm_blocked(window, preview):
             return
         window.destroy()
         on_execute(preview)  # type: ignore[arg-type]

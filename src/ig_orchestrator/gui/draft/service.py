@@ -17,6 +17,7 @@ from ig_orchestrator.input import (
     update_draft_batch,
 )
 from ig_orchestrator.models import InputBatchStatus
+from ig_orchestrator.renaming.owner_id import owner_id_problem
 from ig_orchestrator.input.url_classifier import classify_instagram_url
 from ig_orchestrator.settings import Settings
 
@@ -303,6 +304,9 @@ def validate_new_account_details(account: AccountDraft) -> NewAccountDetails:
     owner_id = account.owner_id.strip()
     if not owner_id:
         raise BatchDraftValidationError("ownerId is required for a new account")
+    problem = owner_id_problem(owner_id)
+    if problem:
+        raise BatchDraftValidationError(problem)
 
     start_init_date = account.start_init_date.strip()
     if not start_init_date:
@@ -330,6 +334,9 @@ def validate_catalog_update_details(account: AccountDraft) -> CatalogUpdateDetai
     owner_id = account.owner_id.strip()
     if not owner_id:
         raise BatchDraftValidationError("ownerId is required for Update")
+    problem = owner_id_problem(owner_id)
+    if problem:
+        raise BatchDraftValidationError(problem)
 
     destination_path = account.destination_path.strip()
     if not destination_path:

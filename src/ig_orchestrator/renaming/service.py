@@ -44,6 +44,7 @@ from ig_orchestrator.renaming.planner import (
     process_folder_tree,
     process_renew_tree,
 )
+from ig_orchestrator.renaming.owner_id import owner_id_problem
 from ig_orchestrator.renaming.timeline import TimelineContext
 
 ProgressCallback = Callable[[int, int, str], None]
@@ -75,6 +76,10 @@ class RenameJob:
     # (accounts already renamed on their own inside the batch).
     only_usernames: tuple[str, ...] | None = None
     skip_usernames: tuple[str, ...] = ()
+    # feat-run-42: treat declared-new accounts as new even when the app already has them registered.
+    force_new: bool = False
+    # feat-run-42: accounts the user accepted to MOVE without renaming (their rename has a blocker).
+    move_only_usernames: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -93,6 +98,8 @@ class AccountPlan:
     pending_move: bool = False
     staging_rel: str = ""  # destination inside the staging root (destination = staging)
     target_rel: str = ""
+    blockers: list[str] = field(default_factory=list)  # reasons the files would NOT be renamed (user decides)
+    skip_register: bool = False  # move-only with an invalid owner id: do not create the catalog account
 
     @property
     def renamed(self) -> int:
@@ -117,6 +124,12 @@ class RenamePreview:
     @property
     def runnable(self) -> bool:
         return any(a.status != SKIPPED for a in self.accounts)
+
+    @property
+    def blocked(self) -> list[AccountPlan]:
+        """Accounts that would be moved (or skipped) without being renamed: the user must decide."""
+
+        return [a for a in self.accounts if a.status != SKIPPED and a.blockers]
 
 
 @dataclass(slots=True)
@@ -223,11 +236,20 @@ class RenameService:
             if spec is not None and spec.renew:
                 self._plan_renew(plan, spec, row)
             elif spec is not None:
-                if row is not None:
+                if row is not None and not job.force_new:
                     plan.status, plan.reason = SKIPPED, "Declarada como nueva pero ya esta registrada en la app"
                 else:
                     plan.status = NEW_ACCOUNT
-                    plan.consult_folder = resolve_account_folder(spec.destination_path, name)
+                    if row is not None:  # forced: keep the folder the app already knows for the account
+                        plan.consult_folder = self.fs.abs(str(row["rel_path"]))
+                        plan.reason = "Forzada como nueva (ya estaba registrada)"
+                    else:
+                        plan.consult_folder = resolve_account_folder(spec.destination_path, name)
+                    problem = owner_id_problem(spec.owner_id)
+                    if problem:
+                        plan.blockers.append(problem)
+                    if not spec.start_init_date.strip():
+                        plan.blockers.append("Falta la fecha del primer post (post initial date)")
             elif row is None:
                 plan.status, plan.reason = SKIPPED, "No esta registrada en la app y no se declaro como cuenta nueva"
             else:
@@ -255,8 +277,26 @@ class RenameService:
         if not owner:
             plan.status, plan.reason = SKIPPED, "Renew: la cuenta no tiene Owner Id en el catalogo"
             return
+        problem = owner_id_problem(owner)
+        if problem:
+            plan.status, plan.reason = SKIPPED, f"Renew: {problem}"
+            return
         plan.status, plan.reference = RENEW, "DISK"
         plan.spec = dataclasses.replace(spec, owner_id=owner)
+
+    @staticmethod
+    def _dynamic_blockers(plan: AccountPlan) -> None:
+        """Problems only visible once the files are planned: nothing to rename, errors or an unknown owner id."""
+
+        if plan.status == RENEW or plan.status == SKIPPED:
+            return
+        if plan.tree.errors:
+            plan.blockers.append(f"Errores al planificar el renombrado: {plan.tree.errors[0]}")
+        if any("_unknown_manual" in os.path.basename(a.new) for a in plan.tree.actions if a.kind == "RENAME"):
+            plan.blockers.append("Hay ficheros sin Owner Id conocido: se llamarian *_unknown_manual")
+        if not plan.renamed and not plan.duplicated and not plan.blockers:
+            if plan.manual_path and any(os.scandir(plan.manual_path)):
+                plan.blockers.append(plan.tree.warnings[0] if plan.tree.warnings else "Ningun fichero se puede renombrar")
 
     def _process_tree(self, plan: AccountPlan, ops, rng: random.Random, now: datetime) -> TreeResult:
         ctx, new_user = self._context(rng, now, plan.spec)
@@ -322,6 +362,7 @@ class RenameService:
             if plan.status == SKIPPED:
                 continue
             plan.tree = self._process_tree(plan, DryOps(), rng, stamp)
+            self._dynamic_blockers(plan)
             if job.move_renamed and job.destination == "staging" and plan.status != SKIPPED:
                 staging = StagingService(self.conn, root=self.fs.root)
                 plan.move = preview_move_to(plan.manual_path, staging.staging_path(plan.staging_rel))
@@ -362,7 +403,16 @@ class RenameService:
     def _run_account(self, job: RenameJob, plan: AccountPlan, rng: random.Random, now: datetime) -> AccountResult:
         if plan.status == SKIPPED:
             return AccountResult(plan.username, "SKIPPED", detail=plan.reason)
-        tree = self._process_tree(plan, RealOps(), rng, now)
+        move_only = plan.username.casefold() in {u.casefold() for u in job.move_only_usernames}
+        if plan.blockers:
+            self._process_tree(plan, DryOps(), rng, now)  # keep the random sequence equal to the preview
+            if not move_only:
+                return AccountResult(plan.username, "SKIPPED", detail="Sin renombrar: " + "; ".join(plan.blockers))
+            tree = TreeResult()
+            tree.warnings.append("Sin renombrar (decision del usuario): " + "; ".join(plan.blockers))
+            plan.skip_register = plan.status == NEW_ACCOUNT and any("Owner Id" in b for b in plan.blockers)
+        else:
+            tree = self._process_tree(plan, RealOps(), rng, now)
         outcome = AccountResult(
             plan.username,
             plan.status,
@@ -374,11 +424,14 @@ class RenameService:
         if tree.errors:
             outcome.status = "ERROR"
             outcome.detail = tree.errors[0]
+            plan.skip_register = plan.status == NEW_ACCOUNT
         if job.no_duplicated:
             outcome.deleted_duplicates = self._delete_duplicates(tree.duplicated_files, plan.manual_path, outcome)
         if not (outcome.renamed or outcome.duplicated) and outcome.status == plan.status:
             outcome.status = "NO_FILES" if plan.status == RENAMED else outcome.status
-        if job.move_renamed and job.destination == "staging":
+        if tree.errors:  # a failed rename never moves the folder behind the user's back
+            outcome.detail += " (la carpeta no se movio)"
+        elif job.move_renamed and job.destination == "staging":
             self._stage(plan, outcome)
         elif job.move_renamed and not self._destination_online(plan):
             if os.path.isdir(plan.manual_path):
@@ -444,8 +497,10 @@ class RenameService:
     # -------------------------------------------------------------- bdapp
     def _record_in_bdapp(self, plan: AccountPlan, outcome: AccountResult) -> int | None:
         account_id = plan.account_id
-        if plan.status == NEW_ACCOUNT and plan.spec is not None:
+        if plan.status == NEW_ACCOUNT and plan.spec is not None and not plan.skip_register:
             account_id = self._register_new(plan, outcome)
+        elif plan.skip_register:
+            outcome.warnings.append("Cuenta no registrada en la app: Owner Id no valido")
         if plan.status == RENEW and plan.spec is not None and account_id is not None:
             self.conn.execute(
                 "UPDATE catalog_accounts SET start_init_date = ?, updated_at = ? WHERE id = ?",

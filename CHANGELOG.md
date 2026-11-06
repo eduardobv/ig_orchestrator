@@ -1,5 +1,24 @@
 # Changelog
 
+## v4.29.0 - feat-run-42: Owner Id numérico, aviso de renombrado fallido, forzar nueva y renombrado selectivo
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Añadido
+* **Owner Id solo numérico (0-9)**: el campo del editor rechaza lo que no sean dígitos al escribir o pegar (Ctrl+V, menú contextual, botón Pegar) y **avisa con un mensaje**; el borrador (Nueva / Update) también lo valida al guardar. El renombrado revalida el Owner Id.
+* **Renombrado que no puede renombrar → decide el usuario**: la vista previa marca con ⚠ las cuentas que no se renombrarían (Owner Id inválido/vacío, falta la fecha del primer post, ficheros que saldrían `_unknown_`, errores al planificar, nada renombrable). Al ejecutar se pide confirmación: si se acepta, esas carpetas **solo se mueven** sin renombrar (una cuenta nueva con Owner Id inválido tampoco se registra); si no, no se toca nada. Si falla un renombrado real, la carpeta ya no se mueve sola.
+* **Forzar como nuevas** (casilla en el modal Renombrar): renombra como cuenta nueva aunque ya esté registrada (evita «Declarada como nueva pero ya está registrada»); usa la carpeta que la app ya conoce.
+* **Lote → Renombrado selectivo…**: modal para renombrar lo que haya en la carpeta Telegram Desktop (todo o solo cuentas marcadas); por cuenta, *Existente* (con lo registrado) o *Nueva* (Owner Id, post initial date y carpeta, aunque ya exista). Luego pasa por la vista previa normal.
+
+### Archivos creados
+* `renaming/owner_id.py`, `gui/shared/owner_id_entry.py`, `gui/run/selective_rename_dialog.py`, `tests/renaming/test_feat_run_42.py`, `tests/gui/test_selective_rename.py`, `tasks/done/v3/feat-run-42.md`.
+
+### Archivos modificados
+* `renaming/service.py` (`force_new`, `move_only_usernames`, bloqueos), `gui/run/rename_preview_dialog.py`, `gui/run/integrated_rename.py`, `gui/editor/panel.py`, `gui/draft/service.py`, `gui/chrome/menubar.py`, locales es/en, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: todo en verde salvo dos tests de temporización ajenos (`test_file_watcher`, `test_completion`) que pasan al ejecutarlos solos. **No probado:** los modales en Tk real ni `G:` real.
+
 ## v4.28.0 - feat-uc2-29: mover varias carpetas del catálogo a la vez
 
 Fecha: 2026-11-04 · Rama: `v4/main`

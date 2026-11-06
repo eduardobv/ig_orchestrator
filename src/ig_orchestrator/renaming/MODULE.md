@@ -10,6 +10,7 @@ Renombrado integrado de descargas (port de `ManualRenameFiles --newRename`). Sin
 - `mover.py` — `move_renamed_folder` / `preview_move`: destino = carpeta padre de la cuenta en la biblioteca + nombre de la carpeta descargada; fusión sin sobrescribir (un choque cancela esa cuenta).
 - `service.py` — `RenameService(conn).preview(job, seed=, now=)` y `.run(preview)`; guarda `rename_runs` / `rename_run_accounts`; registra cuentas nuevas en la app (y en lite si el espejo está activo); refresca contadores con el escáner (`ACCOUNT`).
 - `consult.py` — `IndexConsultProvider` (referencia desde `media_index`), `write_through`, `verify_index`, `has_index`, `index_status`.
+- `owner_id.py` — regla del Owner Id (solo dígitos 0-9) y mensaje de error.
 - `settings.py` — `renaming.engine` (`integrated` | `legacy_sc2`), `renaming.preview`, `compat.lite.enabled`.
 
 ## Reglas heredadas de `sc2`
@@ -19,6 +20,10 @@ Renombrado integrado de descargas (port de `ManualRenameFiles --newRename`). Sin
 - **Renew (v4.17.0)**: `process_renew_tree` junta, por carpeta, los ficheros de la cuenta en la biblioteca con nombre solo-id y los descargados y los renombra como una cuenta nueva (primer post → `startNowDate`); los de la biblioteca se renombran en sitio (`FileAction.in_library`). Estado `RENEW` en `service.py` (`NewAccountSpec.renew`): exige cuenta registrada, carpeta accesible y Owner Id en el catálogo; guarda `start_init_date`.
 - Cuenta nueva: fechas repartidas entre su fecha de inicio y `startNowDate`; el id de propietario viene del lote.
 - Una subcarpeta que no existe en la biblioteca no se renombra (aviso) — igual que `sc2`.
+
+## feat-run-42 (v4.29.0)
+
+`AccountPlan.blockers` = motivos por los que no se renombraría (Owner Id inválido, sin fecha, `_unknown_manual`, errores, nada renombrable). `RenameJob.move_only_usernames`: aceptadas por el usuario → solo se mueven (el generador aleatorio sigue alineado con la vista previa). Sin aceptar → `SKIPPED`. `RenameJob.force_new`: cuentas declaradas nuevas se renombran como nuevas aunque estén registradas. Si el renombrado real da errores, la carpeta no se mueve.
 
 ## Sin biblioteca (feat 10)
 
