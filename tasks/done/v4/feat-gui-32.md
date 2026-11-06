@@ -12,3 +12,6 @@ Marca visual aparte (no selección real) · color en vivo con la barra · auto-s
 
 ## No se hizo / límites
 * Sin probar visualmente la prioridad de etiquetas de Tk (texto de estado coloreado sobre el fondo).
+
+## Fix v4.29.1
+El resaltado usaba el color de la barra (verde/amarillo/rojo) y tras un fallo las cuentas siguientes salían en rojo. Ahora hay un único color verde claro; se quitaron amarillo y rojo de Configuración.

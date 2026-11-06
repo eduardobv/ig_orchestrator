@@ -13,8 +13,11 @@ from sqlite3 import Connection
 
 from ig_orchestrator.orchestration.run_settings import RunSettings
 
-DEFAULT_COLORS = {"ok": "#2e9e4f", "warn": "#e0b400", "error": "#d64545"}
+# Single highlight colour (light green) for the progress line and the running account.
+DEFAULT_COLORS = {"ok": "#9be3ae"}
 COLOR_KEYS = {name: f"gui.progress_color.{name}" for name in DEFAULT_COLORS}
+# Yellow / red were removed in v4.29.1: their stored values are deleted on the next save.
+_OBSOLETE_COLOR_KEYS = ("gui.progress_color.warn", "gui.progress_color.error")
 
 TONE_OK, TONE_WARN, TONE_ERROR = "ok", "warn", "error"
 _CLOSED = ("COMPLETED", "FAILED_FINAL")
@@ -38,6 +41,8 @@ def load_progress_colors(connection: Connection) -> dict[str, str]:
 def save_progress_colors(connection: Connection, colors: dict[str, str]) -> None:
     """Store only the colours that differ from the defaults."""
 
+    for key in _OBSOLETE_COLOR_KEYS:
+        connection.execute("DELETE FROM app_settings WHERE key = ?", (key,))
     for name, key in COLOR_KEYS.items():
         value = colors.get(name, DEFAULT_COLORS[name])
         if value.lower() == DEFAULT_COLORS[name].lower():

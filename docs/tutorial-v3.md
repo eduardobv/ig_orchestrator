@@ -1339,7 +1339,7 @@ Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. e
 3. *Configuración > Ejecución > Barra de progreso*: cambia los tres colores (valen para la siguiente ejecución); *Restablecer valores* los devuelve.
 4. *Ver > Estado de ejecución…*: primera línea (batch o cuenta), línea de configuración y tiempo estimado (orientativo; se actualiza cuando el bot se para o hay esperas), y al final el resumen.
 
-Probar: ejecuta una cuenta con 10 URLs y comprueba que la línea llega a la mitad en la URL 5; provoca un fallo para ver amarillo/rojo.
+Probar: ejecuta una cuenta con 10 URLs y comprueba que la línea llega a la mitad en la URL 5; la línea y la cuenta en curso son siempre verde claro (v4.29.1), también si hay fallos.
 
 ## Feat run-40 · Ejecutar, Parar y Renombrar cuentas desde el clic derecho (v4.25.0)
 

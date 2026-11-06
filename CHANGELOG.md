@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.29.1 - fix feat-gui-32 / feat-run-41: un único color de resaltado (verde claro)
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Corregido
+* La cuenta en descarga ya no se pinta de rojo/amarillo: al fallar una cuenta, las siguientes heredaban el color (el fallo/pendiente aparece cuando la cuenta ya terminó). Ahora hay **un solo color de resaltado, verde claro** (`#9be3ae`), tanto para la fila de la cuenta en curso como para la línea de progreso.
+* *Configuración > Ejecución > Barra de progreso* solo tiene ya el color verde; amarillo y rojo se quitan (sus valores guardados se borran al guardar). Los verdes personalizados se conservan.
+
+### Archivos modificados
+* `gui/run/run_monitor.py`, `gui/chrome/statusbar.py`, `gui/settings/run_tab.py`, locales es/en, tests `test_run_monitor.py` y `test_run_highlight.py`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. **No probado:** el aspecto real del verde claro en Tk ni una ejecución real.
+
 ## v4.29.0 - feat-run-42: Owner Id numérico, aviso de renombrado fallido, forzar nueva y renombrado selectivo
 
 Fecha: 2026-11-06 · Rama: `v4/main`

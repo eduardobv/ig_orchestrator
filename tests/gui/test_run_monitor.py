@@ -90,9 +90,13 @@ def test_status_text_matches_the_requested_layout() -> None:
 def test_progress_colors_roundtrip_and_defaults(tmp_path: Path) -> None:
     conn, _ = _batch(tmp_path)
     assert load_progress_colors(conn) == DEFAULT_COLORS
-    save_progress_colors(conn, {"ok": "#112233", "warn": DEFAULT_COLORS["warn"], "error": "#445566"})
+    assert set(DEFAULT_COLORS) == {"ok"}  # only the light-green highlight remains
+    for key in ("warn", "error"):  # values stored by older versions are dropped on save
+        conn.execute("INSERT INTO app_settings (key, value, value_type, updated_at) VALUES (?, '#000000', 'TEXT', 'x')", (f"gui.progress_color.{key}",))
+    save_progress_colors(conn, {"ok": "#112233"})
     colors = load_progress_colors(conn)
-    assert colors["ok"] == "#112233" and colors["error"] == "#445566" and colors["warn"] == DEFAULT_COLORS["warn"]
+    assert colors == {"ok": "#112233"}
+    assert conn.execute("SELECT COUNT(*) FROM app_settings WHERE key IN ('gui.progress_color.warn','gui.progress_color.error')").fetchone()[0] == 0
     save_progress_colors(conn, dict(DEFAULT_COLORS))
     assert load_progress_colors(conn) == DEFAULT_COLORS
     conn.close()

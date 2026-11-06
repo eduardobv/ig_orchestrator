@@ -104,14 +104,14 @@ class RunSettingsTab(ttk.Frame):
         self.body.columnconfigure(0, weight=1)
 
     def _build_color_rows(self, row: int) -> int:
-        """Progress-bar colours (green / yellow / red) of the status bar."""
+        """Highlight colour (light green) of the progress line and the account being downloaded."""
 
         frame = ttk.LabelFrame(self.body, text=t("run.colors.title"), padding=8)
         frame.grid(row=row, column=0, sticky="ew", pady=(0, 8), padx=(0, 8))
         colors = load_progress_colors(self.connection)
         self.color_vars: dict[str, tk.StringVar] = {}
         self.color_swatches: dict[str, tk.Label] = {}
-        for index, name in enumerate(("ok", "warn", "error")):
+        for index, name in enumerate(DEFAULT_COLORS):
             var = tk.StringVar(value=colors[name])
             self.color_vars[name] = var
             ttk.Label(frame, text=t(f"run.colors.{name}")).grid(row=index, column=0, sticky="w", pady=2)
@@ -122,7 +122,7 @@ class RunSettingsTab(ttk.Frame):
                 frame, text=t("run.colors.pick"), command=lambda n=name: self._pick_color(n)
             ).grid(row=index, column=2)
         ttk.Label(frame, text=t("run.colors.help"), wraplength=420).grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0)
+            row=len(DEFAULT_COLORS), column=0, columnspan=3, sticky="w", pady=(4, 0)
         )
         return row + 1
 

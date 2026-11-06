@@ -219,7 +219,7 @@ class StatusBarMixin:
         colors = getattr(self, "_progress_colors", None) or load_progress_colors(self.connection)
         self._progress_colors = colors
         self._progress_fraction = snap.account_fraction
-        self._progress_color = colors.get(snap.tone, colors["ok"])
+        self._progress_color = colors["ok"]  # one colour only: the tone no longer changes it
         self._update_run_highlight(snap.username, self._progress_color)
         text = build_status_text(snap)
         notice = getattr(self, "_run_notice", "")

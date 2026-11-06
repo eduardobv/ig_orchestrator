@@ -6,7 +6,7 @@ Ejecutar lote, cancelar, renombrar, leftovers.
 ## Archivos
 - `controller.py` — save/execute/cancel, callbacks de proceso
 - `process_runner.py` — subprocess + comandos
-- `run_monitor.py` — (v4.26.0, feat-run-41) `RunMonitor`: avance, tono verde/amarillo/rojo, Bot/Http, estimación y resumen final; la barra la pinta `chrome/statusbar.py` (`_apply_run_snapshot`)
+- `run_monitor.py` — (v4.26.0, feat-run-41) `RunMonitor`: avance, tono (ya no cambia el color: desde v4.29.1 solo hay verde claro), Bot/Http, estimación y resumen final; la barra la pinta `chrome/statusbar.py` (`_apply_run_snapshot`)
 - `rename.py` — rename manual; pinta la barra (busy / success / warning / error)
 - `leftovers.py` — carpetas no movidas, `rename_status_tone`
 

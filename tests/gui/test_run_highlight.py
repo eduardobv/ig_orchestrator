@@ -31,10 +31,10 @@ def test_highlight_follows_the_current_account_and_keeps_status_tags(tree) -> No
     assert RUN_HIGHLIGHT_TAG not in tree.item("1", "tags")
     assert str(tree.tag_configure(RUN_HIGHLIGHT_TAG, "background")) == "#2e9e4f"
 
-    StatusBarMixin._update_run_highlight(app, "bea", "#e0b400")  # next account, new colour
+    StatusBarMixin._update_run_highlight(app, "bea", "#9be3ae")  # next account, same colour
     assert RUN_HIGHLIGHT_TAG not in tree.item("0", "tags")
     assert RUN_HIGHLIGHT_TAG in tree.item("1", "tags")
-    assert str(tree.tag_configure(RUN_HIGHLIGHT_TAG, "background")) == "#e0b400"
+    assert str(tree.tag_configure(RUN_HIGHLIGHT_TAG, "background")) == "#9be3ae"
 
     StatusBarMixin._update_run_highlight(app, "", None)  # run finished
     assert all(RUN_HIGHLIGHT_TAG not in tree.item(i, "tags") for i in ("0", "1"))
