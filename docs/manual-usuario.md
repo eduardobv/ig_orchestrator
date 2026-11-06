@@ -292,8 +292,12 @@ Clic derecho sobre un nombre: mismo menú de cuenta (las acciones de carpeta y l
 | **¿Dónde están los ficheros?** | Mi carpeta de trabajo, carpetas de instancias registradas, o cualquier ruta (*Examinar…*). |
 | **Eliminar duplicados** | Borra los `_duplicated`. |
 | **Mover a la biblioteca** | Mueve cada carpeta renombrada a su sitio. |
+| **Resolver carpetas…** | (v4.30.0) Abre la modal de carpetas sin fecha de referencia (se abre sola al calcular la vista previa): fecha de inicio sugerida por carpeta (editable), «usar en todas» y «omitir cuenta». Si una carpeta no tiene ningún fichero con fecha en el nombre, sus ficheros con solo media id se tratan como nuevos desde esa fecha. |
+| **⚠️ / ✅ junto a la cuenta** | (v4.30.0) ⚠️ si hay aviso o conflicto (la cuenta se abre sola), ✅ si no. Clic en una fila muestra el mensaje completo abajo (seleccionable); clic derecho o Ctrl+C para copiar el mensaje o todo. |
 | **Forzar como nuevas** | (v4.29.0) Renombra como cuenta nueva aunque ya esté registrada. |
 | **⚠ filas de aviso** | (v4.29.0) Cuentas que no se podrían renombrar (Owner Id inválido, sin fecha, ficheros `_unknown_`, errores). Al ejecutar se pregunta; si aceptas, esas carpetas solo se mueven sin renombrar. |
+
+**Regla (v4.30.0):** ningún archivo descargado con solo media id pasa a la biblioteca sin que lo aceptes; si no se pudo renombrar, la cuenta no se mueve y el resultado dice «NEEDS_DECISION».
 
 **Owner Id (v4.29.0):** en todos los campos editables solo se admiten dígitos 0-9; si se escribe o pega otra cosa, se rechaza y se avisa.
 | **Usar el índice de la app** | Usa el índice en lugar de leer G:. Automático si G: no está. |

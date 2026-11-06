@@ -10,6 +10,7 @@ from tkinter import messagebox
 from ig_orchestrator.db import connect
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.run.selective_rename_dialog import show_selective_rename_dialog
+from ig_orchestrator.gui.run.pending_folders_dialog import resolve_pending
 from ig_orchestrator.gui.run.rename_preview_dialog import confirm_blocked, show_rename_dialog
 from ig_orchestrator.renaming import NewAccountSpec, RenameJob, RenamePreview, RenameResult, RenameService
 from ig_orchestrator.renaming.settings import preview_required
@@ -108,6 +109,16 @@ class IntegratedRenameMixin:
         except ValueError as exc:
             messagebox.showerror(t("rename.dialog.title"), str(exc), parent=self.root)
             return
+        service = RenameService(self.connection)
+        while preview.pending:  # cases 1 and 3: the user picks a start date per folder (or leaves the account out)
+            if not resolve_pending(self.root, preview):
+                self._set_status(t("rename.blocked.cancelled"))
+                return
+            try:
+                preview = service.preview(preview.job, seed=preview.seed, now=preview.now)
+            except ValueError as exc:
+                messagebox.showerror(t("rename.dialog.title"), str(exc), parent=self.root)
+                return
         if not confirm_blocked(self.root, preview):
             self._set_status(t("rename.blocked.cancelled"))
             return

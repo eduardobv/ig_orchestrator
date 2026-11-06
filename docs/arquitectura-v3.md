@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.29.1** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.30.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -130,6 +130,8 @@ Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NO
 ---
 
 ## 4. Invariantes y reglas de diseño (no romper)
+
+- **Regla de renombrado (v4.30.0):** ningún archivo descargado que solo tenga media id (`{id}.ext`) pasa al destino (`G:`/almacén) sin que el usuario lo haya aceptado o permitido. La app ofrece modales (fecha de inicio por carpeta, «solo mover» con confirmación) para decidir; si no hay decisión, la carpeta no se mueve (`NEEDS_DECISION`).
 
 1. **bdapp es la fuente de verdad.** Nada se lee de `accounts_lite` para decidir; el espejo es solo de salida y se puede apagar.
 2. **Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService`** (plan → vista previa → ejecutar, con diario y deshacer). Excepciones documentadas: renombrado/mover de descargas (`renaming/`), volcado (`staging/`) y papelera (`trash.py`), que tienen su propia lógica de seguridad.

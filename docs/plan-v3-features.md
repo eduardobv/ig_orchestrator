@@ -51,6 +51,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 32 ✅ | [`feat-gui-32`](../tasks/done/v4/feat-gui-32.md) · Cuenta en descarga resaltada con el color de la barra (v4.27.0) | GUI | Saber de un vistazo qué cuenta se descarga | ⬤○○○ | 20 | 0,5 d |
 | 41 ✅ | [`feat-run-39`](../tasks/done/v3/feat-run-39.md) · Pausa entre URLs y modo espera con el bot sin respuesta (v4.16.0) | Descarga | no saturar al bot ni seguir enviando si no contesta | ⬤⬤⬤⬤ | 37 | 1 d |
 | 41 ✅ | [`feat-run-41`](../tasks/done/v4/feat-run-41.md) · Barra de estado con progreso/colores y log de ejecución depurado con estimación (v4.26.0) | GUI / Ejecución | Ver de un vistazo cuenta, avance, vía y tiempo restante | ⬤⬤○○ | 32 | 1 d |
+| 43 ✅ | [`feat-run-43`](../tasks/done/v3/feat-run-43.md) · Carpetas sin referencia piden fecha; nada con media id pasa a G: sin permiso (v4.30.0) | GUI / Ejecución | Evitar carpetas movidas sin renombrar | ⬤⬤⬤○ | 34 | 1 d |
 | 42 ✅ | [`feat-run-42`](../tasks/done/v3/feat-run-42.md) · Owner Id numérico, aviso de renombrado fallido, forzar nueva y renombrado selectivo (v4.29.0) | GUI / Ejecución | Evitar carpetas movidas sin renombrar | ⬤⬤○○ | 33 | 1 d |
 | 41 ✅ | [`feat-uc2-29`](../tasks/done/v3/feat-uc2-29.md) · Mover varias carpetas a la vez (v4.28.0) | UC2 | `plan_move_folders` + menú contextual múltiple | ⬤○○○ | 40 | 0.2 d |
 | 40 ✅ | [`feat-uc2-28`](../tasks/done/v3/feat-uc2-28.md) · Biblioteca completa recordada y carpetas existentes (v4.15.0) | UC2 | agregar carpetas ya existentes al catálogo | ⬤○○○ | 39 | 0.3 d |

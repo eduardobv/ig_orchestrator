@@ -681,6 +681,10 @@ Las reglas heredadas de `sc1` ahora se pueden cambiar en la base (`app_settings`
 
 ---
 
+## feat-run-43 · Carpetas sin fecha de referencia (v4.30.0)
+
+Dónde: *Lote → Renombrar* (y Renombrado selectivo) → vista previa. Si una carpeta del destino no tiene ningún fichero `AAAA-MM-DD HH.MM.SS id_owner.ext`, sale la modal con la fecha sugerida (la del fichero más antiguo según su media id). Ejemplo: cuenta `bob` registrada con la carpeta vacía y 3 descargas → sugiere la fecha del media id más antiguo; acepta → se renombran como nuevas con el Owner Id de `bob` y se mueven. Si hay ficheros con fecha y también solo-id en `G:`, los solo-id se renombran en sitio intercalados (aviso, sin preguntar). Probar con copias, nunca sobre `G:` real.
+
 ## Feat 9 · Renombrado integrado (v3.9.0)
 
 **Para qué sirve:** el botón **Renombrar** ya no lanza el script externo `ManualRenameFiles` (`sc2`). Hace lo mismo **dentro de la app**, con el **mismo resultado** (está probado contra `sc2` con la misma semilla), pero con una **vista previa** donde ves cada fichero y su nombre nuevo antes de tocar nada, y usando solo la base de datos de la app (no `accounts_lite`).

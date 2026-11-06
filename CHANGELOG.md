@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.30.0 - feat-run-43: carpetas sin referencia piden fecha, nada con media id pasa a G: sin permiso
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Añadido
+* **Caso 1 / 3** (la carpeta destino —cuenta, reels, story, highlights— no tiene ningún fichero con fecha en el nombre, tenga o no ficheros solo-id, o no existe): modal **Carpetas sin fecha de referencia** con una fecha de inicio sugerida por carpeta (la del fichero más antiguo, deducida del media id; si no, la fecha del fichero), editable, con «usar en todas» y «omitir cuenta». Esas carpetas se renombran como nuevas desde esa fecha con el Owner Id del catálogo. Se abre sola desde la vista previa y desde el botón **Resolver carpetas…**.
+* **Caso 2** (hay ficheros con fecha y también solo-id en el destino): los solo-id se renombran en sitio, intercalados por media id con los descargados; solo se avisa.
+* **Regla**: ningún fichero con media id llega a `G:`/almacén sin permiso: si quedan sin renombrar, la cuenta no se mueve (`NEEDS_DECISION`) salvo que aceptes «solo mover».
+* Mensajes con el nombre de la cuenta (`bob`, `bobeels`) en vez de `'.'`, más el motivo (nº de ficheros y ejemplos de nombres que no encajan en el patrón).
+* **Vista previa**: ⚠️ / ✅ junto a cada cuenta (las cuentas con aviso se abren solas), panel de detalle con el mensaje completo seleccionable, clic derecho/Ctrl+C para copiar el mensaje o todo; ventana más grande y botones siempre visibles.
+
+### Archivos creados
+* `renaming/suggest.py`, `gui/run/pending_folders_dialog.py`, `tests/renaming/test_feat_run_43.py`, `tasks/done/v3/feat-run-43.md`.
+
+### Archivos modificados
+* `renaming/planner.py`, `renaming/service.py`, `gui/run/rename_preview_dialog.py`, `gui/run/integrated_rename.py`, locales es/en, docs (CLAUDE.md, arquitectura §4, manual, tutorial, MODULE/CLAUDE de renaming) y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde (un test de temporización ajeno, `test_file_watcher`, es intermitente). Probada la vista previa y la resolución en Tk real con carpetas temporales. **No probado:** `G:` real ni el modal con una cuenta real.
+
 ## v4.29.1 - fix feat-gui-32 / feat-run-41: un único color de resaltado (verde claro)
 
 Fecha: 2026-11-06 · Rama: `v4/main`

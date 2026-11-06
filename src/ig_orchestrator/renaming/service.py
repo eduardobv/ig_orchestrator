@@ -38,12 +38,15 @@ from ig_orchestrator.renaming.planner import (
     DiskConsultProvider,
     DryOps,
     FileAction,
+    FolderPolicy,
     NewUser,
+    PendingFolder,
     RealOps,
     TreeResult,
     process_folder_tree,
     process_renew_tree,
 )
+from ig_orchestrator.renaming.files import FILENAME_MANUAL_RE
 from ig_orchestrator.renaming.owner_id import owner_id_problem
 from ig_orchestrator.renaming.timeline import TimelineContext
 
@@ -80,6 +83,8 @@ class RenameJob:
     force_new: bool = False
     # feat-run-42: accounts the user accepted to MOVE without renaming (their rename has a blocker).
     move_only_usernames: tuple[str, ...] = ()
+    # feat-run-43: start date chosen by the user for folders without a dated reference: {username.casefold(): {rel: date}}
+    folder_start_dates: dict = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -100,6 +105,9 @@ class AccountPlan:
     target_rel: str = ""
     blockers: list[str] = field(default_factory=list)  # reasons the files would NOT be renamed (user decides)
     skip_register: bool = False  # move-only with an invalid owner id: do not create the catalog account
+    owner_id: str = ""  # owner id used when a folder without reference is treated as new
+    folder_dates: dict = field(default_factory=dict)  # rel -> start date chosen by the user
+    pending: list[PendingFolder] = field(default_factory=list)  # folders waiting for a start date
 
     @property
     def renamed(self) -> int:
@@ -124,6 +132,12 @@ class RenamePreview:
     @property
     def runnable(self) -> bool:
         return any(a.status != SKIPPED for a in self.accounts)
+
+    @property
+    def pending(self) -> list[AccountPlan]:
+        """Accounts with folders that need a start date from the user (cases 1 and 3)."""
+
+        return [a for a in self.accounts if a.status != SKIPPED and a.pending]
 
     @property
     def blocked(self) -> list[AccountPlan]:
@@ -155,7 +169,7 @@ class RenameResult:
 
     @property
     def problems(self) -> list[AccountResult]:
-        return [a for a in self.accounts if a.status in ("SKIPPED", "MOVE_CONFLICT", "ERROR")]
+        return [a for a in self.accounts if a.status in ("SKIPPED", "MOVE_CONFLICT", "ERROR", "NEEDS_DECISION")]
 
     @property
     def ok(self) -> bool:
@@ -184,6 +198,19 @@ def is_path_inside(path: str, roots: list[str]) -> bool:
         except ValueError:
             continue
     return False
+
+
+def leftover_id_files(manual_path: str, renamed_old: set[str]) -> list[str]:
+    """Files under *manual_path* still named only by media id (``{id}.ext``) and not planned for renaming."""
+
+    skip = {os.path.normcase(os.path.normpath(p)) for p in renamed_old}
+    found = []
+    for current, _dirs, names in os.walk(manual_path):
+        for name in names:
+            path = os.path.join(current, name)
+            if FILENAME_MANUAL_RE.match(name) and os.path.normcase(os.path.normpath(path)) not in skip:
+                found.append(path)
+    return found
 
 
 def resolve_account_folder(configured: str, username: str) -> str:
@@ -229,10 +256,13 @@ class RenameService:
         for key, (name, manual_path) in folders.items():
             spec = specs.get(key)
             row = self.conn.execute(
-                "SELECT id, rel_path FROM catalog_accounts WHERE username = ? COLLATE NOCASE AND rel_path IS NOT NULL",
+                "SELECT id, rel_path, instagram_user_id FROM catalog_accounts"
+                " WHERE username = ? COLLATE NOCASE AND rel_path IS NOT NULL",
                 (name,),
             ).fetchone()
             plan = AccountPlan(name, name, manual_path, spec=spec, account_id=int(row["id"]) if row else None)
+            plan.owner_id = spec.owner_id if spec is not None and spec.owner_id else str(row["instagram_user_id"] or "") if row else ""
+            plan.folder_dates = dict(job.folder_start_dates.get(name.casefold(), {}))
             if spec is not None and spec.renew:
                 self._plan_renew(plan, spec, row)
             elif spec is not None:
@@ -290,8 +320,14 @@ class RenameService:
 
         if plan.status == RENEW or plan.status == SKIPPED:
             return
+        plan.pending = list(plan.tree.pending)
         if plan.tree.errors:
             plan.blockers.append(f"Errores al planificar el renombrado: {plan.tree.errors[0]}")
+        left = leftover_id_files(plan.manual_path, {a.old for a in plan.tree.actions})
+        if left:
+            plan.blockers.append(
+                f"{len(left)} ficheros con media id quedarian sin renombrar y no deben pasar a la biblioteca sin tu permiso"
+            )
         if any("_unknown_manual" in os.path.basename(a.new) for a in plan.tree.actions if a.kind == "RENAME"):
             plan.blockers.append("Hay ficheros sin Owner Id conocido: se llamarian *_unknown_manual")
         if not plan.renamed and not plan.duplicated and not plan.blockers:
@@ -302,7 +338,8 @@ class RenameService:
         ctx, new_user = self._context(rng, now, plan.spec)
         if plan.status == RENEW:
             return process_renew_tree(plan.manual_path, plan.consult_folder, ops, ctx, new_user, TreeResult())
-        return process_folder_tree(plan.manual_path, self._provider(plan), ops, ctx, new_user)
+        policy = FolderPolicy(plan.username, plan.owner_id.strip(), plan.folder_dates)
+        return process_folder_tree(plan.manual_path, self._provider(plan), ops, ctx, new_user, policy=policy)
 
     def _staging_target(self, plan: AccountPlan) -> None:
         """Where a renamed folder goes in the staging area: the same relative place it will have in the library."""
@@ -404,12 +441,12 @@ class RenameService:
         if plan.status == SKIPPED:
             return AccountResult(plan.username, "SKIPPED", detail=plan.reason)
         move_only = plan.username.casefold() in {u.casefold() for u in job.move_only_usernames}
-        if plan.blockers:
+        if plan.blockers or move_only:
             self._process_tree(plan, DryOps(), rng, now)  # keep the random sequence equal to the preview
             if not move_only:
                 return AccountResult(plan.username, "SKIPPED", detail="Sin renombrar: " + "; ".join(plan.blockers))
             tree = TreeResult()
-            tree.warnings.append("Sin renombrar (decision del usuario): " + "; ".join(plan.blockers))
+            tree.warnings.append("Sin renombrar (decision del usuario): " + "; ".join(plan.blockers or ["sin renombrar"]))
             plan.skip_register = plan.status == NEW_ACCOUNT and any("Owner Id" in b for b in plan.blockers)
         else:
             tree = self._process_tree(plan, RealOps(), rng, now)
@@ -429,8 +466,13 @@ class RenameService:
             outcome.deleted_duplicates = self._delete_duplicates(tree.duplicated_files, plan.manual_path, outcome)
         if not (outcome.renamed or outcome.duplicated) and outcome.status == plan.status:
             outcome.status = "NO_FILES" if plan.status == RENAMED else outcome.status
+        leftovers = [] if move_only else leftover_id_files(plan.manual_path, set())
         if tree.errors:  # a failed rename never moves the folder behind the user's back
             outcome.detail += " (la carpeta no se movio)"
+        elif leftovers:  # rule: no file with a media id reaches the library without the user's consent
+            outcome.status = "NEEDS_DECISION"
+            outcome.detail = f"{len(leftovers)} ficheros con media id sin renombrar: la carpeta no se movio"
+            outcome.warnings.append(outcome.detail)
         elif job.move_renamed and job.destination == "staging":
             self._stage(plan, outcome)
         elif job.move_renamed and not self._destination_online(plan):
