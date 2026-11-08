@@ -623,6 +623,9 @@ def _create_job(
 class _ParkingFallback:
     """Stands in for the HTTP fallback coordinator: parks after the second job."""
 
+    bot_blocked = False
+    aborted = False
+
     def __init__(self) -> None:
         self.parked = False
         self.seen: list[int] = []

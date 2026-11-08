@@ -14,6 +14,9 @@ MEDIA_NOT_FOUND_MAX_RETRIES = 3
 # The bot did not answer in time: usually a temporary glitch, but not forever.
 NO_BOT_RESPONSE_ERROR_TYPE = "NO_BOT_RESPONSE"
 NO_BOT_RESPONSE_MAX_RETRIES = 3
+# Text stored with that error: lets the silence be recognised even when the type
+# could not be persisted (databases created before v4.30.1 lack the lookup row).
+NO_BOT_RESPONSE_TEXT = "Telegram bot returned no response before timeout."
 # Stories expire, so they get at most 2 retries (a lower configured budget wins).
 STORY_MAX_RETRIES = 2
 

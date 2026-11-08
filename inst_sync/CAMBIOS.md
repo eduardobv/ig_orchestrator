@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v4.30.1 · Bot caído ahora se detecta
+Sin pasos manuales: al abrir la app se añaden solos los códigos internos a `bot_errors` y se recuperan los jobs «sin respuesta» antiguos. Si un lote estaba parado por esto, reanúdalo tras actualizar.
+
 ## v4.20.0 · Descarga HTTP y bot caído
 En cada instancia: *Configuración > Ejecución > Sesión HTTP* → pega la cookie `sessionid` de Instagram (puede ser otra cuenta) y pulsa **Probar sesión**. Sin ella la descarga HTTP no se usa (la detección de bot caído sí). La tabla `http_downloads` se crea sola; no hay SQL. Revisa que la URL de prueba (*Bot caído*) siga existiendo.
 

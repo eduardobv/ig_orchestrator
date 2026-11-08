@@ -384,6 +384,9 @@ class AccountOrchestrator:
                 if self._fallback is not None and self._fallback.is_parked(account_id):
                     logger.info("Account parked by the HTTP fallback: {}", account.username)
                     break
+                if self._fallback is not None and self._fallback.bot_blocked:
+                    logger.warning("Bot is down: no more URLs sent for {}", account.username)
+                    break
                 current_job = self._url_job_repository.get_by_id(_require_job_id(job))
                 if current_job is None or current_job.status in TERMINAL_URL_STATUSES:
                     continue
@@ -426,6 +429,14 @@ class AccountOrchestrator:
                 job = self._url_job_repository.get_by_id(job_id)
                 if job is None or job.status in TERMINAL_URL_STATUSES:
                     continue
+                if self._fallback is not None and (
+                    self._fallback.aborted or self._fallback.bot_blocked
+                ):
+                    logger.warning(
+                        "Retry skipped, the bot is down or the run was stopped: job_id={}",
+                        job_id,
+                    )
+                    break
 
                 notify_progress(job, is_retry=True)
 
@@ -462,6 +473,9 @@ class AccountOrchestrator:
                     job.url,
                 )
                 result = await self._url_job_processor.process(job_id)
+                if self._fallback is not None:
+                    # A silent retry also counts for the bot-down guard (v4.30.1).
+                    result = (await self._fallback.after_attempt(result, account)).result
                 processed_job_ids.append(_require_job_id(result.job))
                 if self._account_was_failed_externally(account_id):
                     self._mark_manually_removed_job(result.job)

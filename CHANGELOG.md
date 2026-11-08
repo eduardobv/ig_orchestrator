@@ -1,5 +1,26 @@
 # Changelog
 
+## v4.30.1 - fix feat-run-31: el bot caído no se detectaba en la BD de la GUI
+
+Fecha: 2026-11-08 · Rama: `v4/main`
+
+### Corregido
+* **Causa raíz:** en la BD v2 `url_jobs.last_error_type` es FK a `bot_errors` y `NO_BOT_RESPONSE` (y `RETRY_PENDING`, `NO_FILES_DETECTED`, `MOVE_FILES_FAILED`, `SEND_MESSAGE_FAILED`, `MANUAL_ACCOUNT_REMOVAL`) no tenían fila: se guardaban como NULL y `is_silent` nunca era cierto. Batch 184 (inst1) envió 219 URLs a un bot mudo y luego las reenvió en la ronda de reintentos. Ahora los códigos se siembran (`is_active=0`) por migración automática, se recuperan los jobs antiguos (backfill por texto), `lookups.optional_id_for` avisa de códigos desconocidos y `is_silent` reconoce también el texto del error.
+* **Estado del bot** (`BotHealth` UP/SUSPECT/DOWN) y compuerta en `UrlJobProcessor.process`: caído = no se envía nada salvo la comprobación del coordinador.
+* **Detección** según la regla: 1.ª URL muda -> se prueba la siguiente (sin reenvío); 2.ª muda -> URL de test; sin respuesta -> DOWN. Cuentan también stories/highlights.
+* **En DOWN:** HTTP hasta el máximo por ejecución; cada `botdown_wait_minutes` (60) 1 URL pendiente + la de test; si responde se reanuda; sin HTTP posible y caído -> FAILED y parada.
+* La ronda de reintentos pasa por el coordinador y se corta con el bot caído.
+
+### Archivos creados
+* `http_fallback/bot_health.py`, `tests/db/test_internal_error_codes.py`.
+
+### Archivos modificados
+* `http_fallback/coordinator.py`, `orchestration/{url_job_processor,account_orchestrator,batch_orchestrator,retry_policy}.py`, `db/{lookups,gui_migrations}.py`, `db/schema_v2.sql`, `db/v2/schema.sql`, tests, docs, `inst_sync/CAMBIOS.md`.
+
+### Pruebas
+* `python -m pytest -q`: 874 en verde. Migración y backfill probados sobre una copia de la BD de inst1 (218 jobs sin tipo -> 0). **No probado:** bot real caído (solo simulados).
+
+
 ## v4.30.0 - feat-run-43: carpetas sin referencia piden fecha, nada con media id pasa a G: sin permiso
 
 Fecha: 2026-11-06 · Rama: `v4/main`
@@ -8,7 +29,8 @@ Fecha: 2026-11-06 · Rama: `v4/main`
 * **Caso 1 / 3** (la carpeta destino —cuenta, reels, story, highlights— no tiene ningún fichero con fecha en el nombre, tenga o no ficheros solo-id, o no existe): modal **Carpetas sin fecha de referencia** con una fecha de inicio sugerida por carpeta (la del fichero más antiguo, deducida del media id; si no, la fecha del fichero), editable, con «usar en todas» y «omitir cuenta». Esas carpetas se renombran como nuevas desde esa fecha con el Owner Id del catálogo. Se abre sola desde la vista previa y desde el botón **Resolver carpetas…**.
 * **Caso 2** (hay ficheros con fecha y también solo-id en el destino): los solo-id se renombran en sitio, intercalados por media id con los descargados; solo se avisa.
 * **Regla**: ningún fichero con media id llega a `G:`/almacén sin permiso: si quedan sin renombrar, la cuenta no se mueve (`NEEDS_DECISION`) salvo que aceptes «solo mover».
-* Mensajes con el nombre de la cuenta (`bob`, `bobeels`) en vez de `'.'`, más el motivo (nº de ficheros y ejemplos de nombres que no encajan en el patrón).
+* Mensajes con el nombre de la cuenta (`bob`, `bob
+eels`) en vez de `'.'`, más el motivo (nº de ficheros y ejemplos de nombres que no encajan en el patrón).
 * **Vista previa**: ⚠️ / ✅ junto a cada cuenta (las cuentas con aviso se abren solas), panel de detalle con el mensaje completo seleccionable, clic derecho/Ctrl+C para copiar el mensaje o todo; ventana más grande y botones siempre visibles.
 
 ### Archivos creados

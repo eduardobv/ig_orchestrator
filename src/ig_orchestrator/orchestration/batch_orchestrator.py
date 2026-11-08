@@ -412,6 +412,11 @@ class BatchOrchestrator:
         skipped: set[int] = set()
         rounds = 0
         while True:
+            if self._fallback_aborted() or (
+                self._fallback is not None and self._fallback.bot_blocked
+            ):
+                logger.warning("Retry round stopped: the bot is down or the run was stopped")
+                break
             candidates = self._retry_candidates(batch_id, skipped)
             if not candidates:
                 break

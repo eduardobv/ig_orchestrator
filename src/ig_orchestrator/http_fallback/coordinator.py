@@ -8,10 +8,13 @@ Rules (all values come from Settings > Ejecución):
   account is *parked* (no more questions to the bot) and the batch moves on;
 * when only parked accounts are left, the final mode downloads their URLs over
   HTTP and asks the bot again every ``recheck_every`` downloads;
-* ``botdown_silences`` silent URLs in a row trigger a probe with a URL that
-  always works; if the bot does not answer it either, it is down: HTTP every
-  ``botdown_interval`` s in blocks, probing again after each block, until the
-  bot answers or the accounts are marked FAILED;
+* ``botdown_silences`` different URLs in a row left unanswered (the first one is
+  not re-sent: the next URL is tried) trigger a probe with a URL that always
+  works; if the bot does not answer it either, it is DOWN (``BotHealth``) and
+  nothing else is sent to it: HTTP every ``botdown_interval`` s; every
+  ``botdown_wait_minutes`` one pending URL and then the test URL are sent to see
+  whether the bot is back; when HTTP is exhausted and the bot is still down the
+  run stops (accounts FAILED, resumable);
 * 401/403 disable HTTP for the rest of the run (with a clear explanation).
 """
 
@@ -38,6 +41,7 @@ from ig_orchestrator.http_fallback.client import (
     InstagramHttpClient,
     MediaFile,
 )
+from ig_orchestrator.http_fallback.bot_health import BotHealth, BotState
 from ig_orchestrator.http_fallback.config import HttpFallbackConfig
 from ig_orchestrator.http_fallback.schedule import base_interval, with_jitter
 from ig_orchestrator.http_fallback.store import record_http_download
@@ -56,6 +60,7 @@ from ig_orchestrator.orchestration.processing_policy import (
 from ig_orchestrator.orchestration.retry_policy import (
     MEDIA_NOT_FOUND_ERROR_TYPE,
     NO_BOT_RESPONSE_ERROR_TYPE,
+    NO_BOT_RESPONSE_TEXT,
 )
 from ig_orchestrator.orchestration.url_job_processor import UrlJobProcessorResult
 
@@ -97,11 +102,17 @@ class AttemptOutcome:
     park_account: bool = False
 
 
-def is_silent(job: UrlJob) -> bool:
+def _has_silence_mark(job: UrlJob) -> bool:
+    # The text is the fallback: a database without the lookup row stores the
+    # error type as NULL (this hid every silence until v4.30.1).
     return (
         job.last_error_type == NO_BOT_RESPONSE_ERROR_TYPE
-        and job.status not in TERMINAL_URL_STATUSES
+        or (not job.last_error_type and job.last_error == NO_BOT_RESPONSE_TEXT)
     )
+
+
+def is_silent(job: UrlJob) -> bool:
+    return _has_silence_mark(job) and job.status not in TERMINAL_URL_STATUSES
 
 
 def bot_answered(job: UrlJob) -> bool:
@@ -145,6 +156,10 @@ class HttpFallbackCoordinator:
         self._consecutive: dict[int, int] = {}
         self._parked: set[int] = set()
         self._silent_streak = 0
+        self.health = BotHealth(on_change=self._on_health_change)
+        attach = getattr(processor, "attach_bot_health", None)
+        if callable(attach):
+            attach(self.health)
         self._last_probe: float | None = None
         self._last_http: float | None = None
         self._http_total = 0
@@ -174,6 +189,12 @@ class HttpFallbackCoordinator:
     @property
     def http_total(self) -> int:
         return self._http_total
+
+    @property
+    def bot_blocked(self) -> bool:
+        """True while the bot is down: callers must not send anything to it."""
+
+        return self.health.sending_blocked
 
     def parked_account_ids(self) -> list[int]:
         return sorted(self._parked)
@@ -223,20 +244,52 @@ class HttpFallbackCoordinator:
             if bot_answered(job):
                 self._note_answer(account.id)
             return AttemptOutcome(result)
-        if not self._config.active or not self.applies(job):
+        if not self._config.active:
             return AttemptOutcome(result)
         return await self._handle_silent(result, account)
 
     def _note_answer(self, account_id: int | None) -> None:
         self._silent_streak = 0
+        self.health.set(BotState.UP, "(the bot answered)")
         if account_id is not None:
             self._consecutive[account_id] = 0
+
+    def _detection_on(self) -> bool:
+        return self._config.botdown_enabled and self._probe is not None
 
     async def _handle_silent(
         self, result: UrlJobProcessorResult, account: Account
     ) -> AttemptOutcome:
         job = result.job
         job_id = _job_id(job)
+        # Every kind of URL (post, reel, story, highlight) counts for detecting a
+        # dead bot; only posts and reels can be rescued over HTTP.
+        can_http = self.applies(job)
+
+        if self._detection_on():
+            self._silent_streak += 1
+            logger.warning(
+                "Bot silent: job_id={} silent_streak={}/{}",
+                job_id,
+                self._silent_streak,
+                self._config.botdown_silences,
+            )
+            if self._silent_streak < self._config.botdown_silences:
+                # Do not insist with the same URL: the next one tells whether the
+                # bot is dead or just this URL is the problem.
+                self.health.set(BotState.SUSPECT, f"(job {job_id} unanswered)")
+                return AttemptOutcome(result)
+            if self._probe_allowed():
+                if await self._probe_bot():
+                    self._silent_streak = 0  # the bot lives: the problem is the URLs
+                    self.health.set(BotState.UP, "(the test URL answered)")
+                else:
+                    await self._bot_down_mode()
+                    return AttemptOutcome(self._fresh(result), park_account=self._aborted)
+
+        if not can_http:
+            return AttemptOutcome(result)
+
         for _ in range(max(0, self._config.bot_attempts - 1)):
             await self._sleep(self._config.retry_delay_seconds)
             result = await self._processor.process(job_id)
@@ -244,25 +297,9 @@ class HttpFallbackCoordinator:
                 if bot_answered(result.job):
                     self._note_answer(account.id)
                 return AttemptOutcome(result)
-        self._silent_streak += 1
         logger.warning(
-            "Bot silent after {} attempt(s): job_id={} silent_streak={}",
-            self._config.bot_attempts,
-            job_id,
-            self._silent_streak,
+            "Bot silent after {} attempt(s): job_id={}", self._config.bot_attempts, job_id
         )
-
-        if (
-            self._config.botdown_enabled
-            and self._probe is not None
-            and self._silent_streak >= self._config.botdown_silences
-            and self._probe_allowed()
-        ):
-            if await self._probe_bot():
-                self._silent_streak = 0  # the bot lives: the problem is the URLs
-            else:
-                await self._bot_down_mode()
-                return AttemptOutcome(self._fresh(result), park_account=self._aborted)
 
         if not self.http_available():
             return AttemptOutcome(result)
@@ -282,6 +319,9 @@ class HttpFallbackCoordinator:
         if park:
             self._park(account)
         return AttemptOutcome(fresh, park_account=park or self._aborted)
+
+    def _on_health_change(self, previous: BotState, state: BotState, reason: str) -> None:
+        self._notify(f"Estado del bot: {previous.value} -> {state.value} {reason}".strip())
 
     def _park(self, account: Account) -> None:
         if account.id is None or account.id in self._parked:
@@ -349,7 +389,7 @@ class HttpFallbackCoordinator:
         if not self.applies(job) or job.non_retryable or job.status not in _OPEN_STATUSES:
             return False
         if job.status is UrlJobStatus.RETRY_PENDING:
-            return job.last_error_type == NO_BOT_RESPONSE_ERROR_TYPE
+            return _has_silence_mark(job)
         return True
 
     # -- bot down -------------------------------------------------------
@@ -367,48 +407,70 @@ class HttpFallbackCoordinator:
         return alive
 
     async def _bot_down_mode(self) -> None:
+        """The bot is DOWN: HTTP while it lasts, one check per ``wait`` period."""
+
         cfg = self._config
+        self.health.set(BotState.DOWN, "(two URLs and the test URL went unanswered)")
         self._notify(
             "El bot no responde ni a la URL de prueba: se considera caído."
             + (" Se descarga por HTTP mientras tanto." if self.http_available() else "")
         )
-        blocks = 0
-        waits = 0
+        wait_seconds = cfg.botdown_wait_minutes * 60
         while True:
-            if self.http_available():
-                blocks += 1
-                nothing_left = await self._http_block(
-                    cfg.botdown_interval_seconds, cfg.botdown_block_minutes * 60
-                )
-                if nothing_left:
-                    self._notify("No quedan URLs por descargar.")
-                    return
-            else:
-                waits += 1
-                pending = self._count_open_jobs()
+            can_http = self.http_available() and self._next_open_job(set()) is not None
+            if can_http:
+                await self._http_block(cfg.botdown_interval_seconds, wait_seconds)
+            if self._count_pending_jobs() == 0:
+                self._notify("No quedan URLs por descargar.")
+                return
+            if not can_http and self.http_available():
+                # Only URLs HTTP cannot do (stories...) are left: wait, then check.
                 self._notify(
-                    f"Bot caído y sin descarga HTTP disponible: espera de "
-                    f"{cfg.botdown_wait_minutes} min ({pending} URL(s) pendientes)."
+                    f"Bot caído: espera de {cfg.botdown_wait_minutes} min "
+                    f"({self._count_pending_jobs()} URL(s) pendientes)."
                 )
-                await self._sleep(cfg.botdown_wait_minutes * 60)
-            if await self._probe_bot():
+                await self._sleep(wait_seconds)
+            if await self._recheck_bot():
                 self._notify("El bot vuelve a responder; se retoma el flujo normal.")
                 await self._sleep(_BOT_SETTLE_SECONDS)
+                self._silent_streak = 0
+                self.health.set(BotState.UP, "(the bot is back)")
                 self.unpark_all()
                 return
-            if self.http_available():
-                if blocks >= cfg.botdown_max_blocks:
-                    self._abort(
-                        f"El bot sigue caído tras {blocks} bloque(s) de "
-                        f"{cfg.botdown_block_minutes} min."
-                    )
-                    return
-            elif self._count_open_jobs() > cfg.botdown_wait_threshold and waits >= cfg.botdown_wait_attempts:
+            if not self.http_available() or self._next_open_job(set()) is None:
                 self._abort(
-                    f"El bot sigue caído tras esperar {waits * cfg.botdown_wait_minutes} min "
-                    "y no hay descarga HTTP disponible."
+                    "El bot sigue caído y ya no hay descarga HTTP posible "
+                    f"({self._http_total} URL(s) descargadas por HTTP)."
                 )
                 return
+
+    async def _recheck_bot(self) -> bool:
+        """Send one pending URL and then the test URL; True if the bot answers."""
+
+        with self.health.checking():
+            job = self._next_open_job(set()) or self._any_pending_job()
+            if job is not None:
+                self._notify("Comprobando si el bot responde (URL pendiente)...")
+                result = await self._processor.process(_job_id(job))
+                fresh = self._fresh(result).job
+                if not is_silent(fresh) and bot_answered(fresh):
+                    return True
+            return await self._probe_bot()
+
+    def _any_pending_job(self) -> UrlJob | None:
+        for account in self._batch_accounts():
+            for job in self._jobs.list_by_account(account.id):
+                if job.status in _OPEN_STATUSES and not job.non_retryable:
+                    return job
+        return None
+
+    def _count_pending_jobs(self) -> int:
+        return sum(
+            1
+            for account in self._batch_accounts()
+            for job in self._jobs.list_by_account(account.id)
+            if job.status in _OPEN_STATUSES and not job.non_retryable
+        )
 
     async def _http_block(self, interval: float, duration: float) -> bool:
         """HTTP downloads for ``duration`` s; True when no open job is left."""

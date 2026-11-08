@@ -411,7 +411,13 @@ INSERT OR IGNORE INTO bot_errors (
     (6, 'STORIES_NOT_FOUND', '\bstories\s+for\s+[^\r\n]+?\s+not\s+found\b', 'REGEX', 0, NULL, 0, NULL, 'No stories for that username; the username in the message varies.', 1, 6),
     (7, 'MEDIA_REMOVED', 'Instagram page of the post is unavailable', 'CONTAINS', 0, NULL, 0, NULL, 'Bot said media not found and the anonymous Instagram page confirms the post is gone; not retried.', 1, 7),
     (8, 'FILE_TOO_LARGE_LINK', 'error_file_too_large_link', 'CONTAINS', 1, NULL, 0, NULL, 'File over the bot limit; the bot sends a download link that the app downloads directly.', 1, 8),
-    (9, 'FILE_TOO_LARGE_DOWNLOAD_FAILED', 'Large file download failed', 'CONTAINS', 1, NULL, 0, NULL, 'Direct download of the bot link failed (expired link, cut, size mismatch); retried asking the bot for a new link.', 1, 9);
+    (9, 'FILE_TOO_LARGE_DOWNLOAD_FAILED', 'Large file download failed', 'CONTAINS', 1, NULL, 0, NULL, 'Direct download of the bot link failed (expired link, cut, size mismatch); retried asking the bot for a new link.', 1, 9),
+    (10, 'NO_BOT_RESPONSE', 'NO_BOT_RESPONSE', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: the bot did not answer before the timeout.', 0, 10),
+    (11, 'RETRY_PENDING', 'RETRY_PENDING', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: the job is waiting for a retry.', 0, 11),
+    (12, 'NO_FILES_DETECTED', 'NO_FILES_DETECTED', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: the bot answered but no file reached the download folder.', 0, 12),
+    (13, 'MOVE_FILES_FAILED', 'MOVE_FILES_FAILED', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: downloaded files could not be moved.', 0, 13),
+    (14, 'SEND_MESSAGE_FAILED', 'SEND_MESSAGE_FAILED', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: the URL could not be sent to the bot.', 0, 14),
+    (15, 'MANUAL_ACCOUNT_REMOVAL', 'MANUAL_ACCOUNT_REMOVAL', 'CONTAINS', 1, NULL, 0, NULL, 'Internal: the account was removed manually from the GUI.', 0, 15);
 
 INSERT OR IGNORE INTO path_roots (id, code, path, updated_at) VALUES
     (1, 'TELEGRAM_DESKTOP', '', datetime('now')),

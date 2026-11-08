@@ -13,3 +13,7 @@ Que el lote no se quede parado cuando el bot no responde a posts/reels: descarga
 * Contadores en memoria: al reanudar con `run_continue` empiezan de cero.
 * Sin pruebas contra bot caído real, franja nocturna real, 429/403 reales ni vídeos por HTTP.
 * Respuestas tardías del bot tras recuperarse (mensajes de sondas viejas) se mitigan con una espera de 15 s y el filtro `reply_to`; no hay garantía total.
+
+## Corrección v4.30.1 (fix)
+
+El bot caído nunca se activaba en la BD de la GUI: `NO_BOT_RESPONSE` no existía en `bot_errors` y se guardaba NULL (batch 184, inst1). Se siembran los códigos internos, se hace backfill, se añade `BotHealth` (UP/SUSPECT/DOWN) con compuerta en el procesador, la detección pasa a «2 URLs distintas + URL de test», en DOWN se comprueba cada hora con 1 URL real + la de test y se detiene la ejecución al agotar HTTP. La ronda de reintentos respeta el estado. Ver CHANGELOG v4.30.1.

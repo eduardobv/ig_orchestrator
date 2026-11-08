@@ -95,6 +95,12 @@ class UrlJobProcessor:
         self._file_mover = file_mover
         self._observer: RunObserver = observer or NullObserver()
         self._trace: AttemptTrace | None = None
+        self._bot_health = None
+
+    def attach_bot_health(self, health) -> None:
+        """Hard gate (v4.30.1): nothing is sent to the bot while it is DOWN."""
+
+        self._bot_health = health
 
     @property
     def stall_pending(self) -> bool:
@@ -104,6 +110,13 @@ class UrlJobProcessor:
 
     async def process(self, url_job_id: int) -> UrlJobProcessorResult:
         self._trace = None
+        health = self._bot_health
+        if health is not None and health.sending_blocked:
+            job = self._url_job_repository.get_by_id(url_job_id)
+            if job is None:
+                raise ValueError(f"URL job not found: {url_job_id}")
+            logger.warning("Bot is DOWN: job not sent to the bot: job_id={}", url_job_id)
+            return UrlJobProcessorResult(job=job)
         try:
             result = await self._process(url_job_id)
         except BaseException:

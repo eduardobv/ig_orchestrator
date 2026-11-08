@@ -349,26 +349,53 @@ async def _dead_probe() -> bool:
     return False
 
 
-def test_bot_down_downloads_in_blocks_and_fails_the_accounts_when_it_never_returns(
+def test_first_silent_url_is_not_resent_the_next_one_decides(tmp_path) -> None:
+    jobs = [_job(1), _job(2)]
+    account = _account()
+    config = _config(botdown_enabled=True, botdown_silences=2, probe_gap_minutes=0)
+    coordinator, processor, client, clock, *_ = _build(
+        tmp_path, jobs, [account], config=config, probe=_dead_probe
+    )
+
+    outcome = _attempt(coordinator, jobs[0], account)
+
+    assert processor.bot_calls == [] and processor.http_done == []  # no re-send, no HTTP
+    assert clock.sleeps == []
+    assert coordinator.health.state.value == "SUSPECT"
+    assert outcome.result.job.status is UrlJobStatus.RETRY_PENDING
+
+
+def test_silence_is_recognised_even_when_the_error_type_was_not_stored(tmp_path) -> None:
+    from ig_orchestrator.http_fallback.coordinator import is_silent
+    from ig_orchestrator.orchestration.retry_policy import NO_BOT_RESPONSE_TEXT
+
+    job = _job(1, error=None)
+    job.last_error = NO_BOT_RESPONSE_TEXT
+
+    assert is_silent(job)
+
+
+def test_two_silent_urls_and_a_dead_test_url_mean_down_then_http_until_exhausted(
     tmp_path,
 ) -> None:
     jobs = [_job(i) for i in range(1, 40)]
     account = _account()
     config = _config(
         botdown_enabled=True, botdown_silences=2, botdown_interval_seconds=120,
-        botdown_block_minutes=10, botdown_max_blocks=2, probe_gap_minutes=0, max_per_run=1000,
+        botdown_wait_minutes=10, probe_gap_minutes=0, max_per_run=5,
     )
     coordinator, processor, client, clock, messages, job_repo, accounts = _build(
         tmp_path, jobs, [account], config=config, probe=_dead_probe
     )
 
-    _attempt(coordinator, jobs[0], account)  # streak 1: plain HTTP
-    outcome = _attempt(coordinator, jobs[1], account)  # streak 2: probe -> dead
+    _attempt(coordinator, jobs[0], account)  # silence 1: next URL
+    outcome = _attempt(coordinator, jobs[1], account)  # silence 2: test URL dead -> DOWN
 
+    assert coordinator.health.is_down
     assert coordinator.aborted and outcome.park_account
     assert accounts.accounts[1].status is AccountStatus.FAILED
-    # 2 blocks of 10 min at one URL per 120 s (+ the first one before the probe)
-    assert 8 <= len(processor.http_done) <= 14
+    assert len(processor.http_done) == 5  # the configured maximum, no more
+    assert len(processor.bot_calls) == 1  # one real URL sent to check, then the test URL
     assert any("caído" in m for m in messages)
 
 
@@ -395,12 +422,11 @@ def test_bot_down_returns_to_normal_when_the_probe_answers(tmp_path) -> None:
     assert len(processor.http_done) >= 4  # one block of HTTP downloads happened
 
 
-def test_bot_down_without_http_waits_and_then_fails(tmp_path) -> None:
+def test_bot_down_without_http_checks_once_and_stops(tmp_path) -> None:
     jobs = [_job(i) for i in range(1, 4)]
     account = _account()
     config = _config(
-        enabled=False, botdown_enabled=True, botdown_silences=1, botdown_wait_threshold=0,
-        botdown_wait_minutes=60, botdown_wait_attempts=1, probe_gap_minutes=0,
+        enabled=False, botdown_enabled=True, botdown_silences=1, probe_gap_minutes=0,
     )
     coordinator, processor, client, clock, messages, _, accounts = _build(
         tmp_path, jobs, [account], config=config, probe=_dead_probe
@@ -409,9 +435,23 @@ def test_bot_down_without_http_waits_and_then_fails(tmp_path) -> None:
     _attempt(coordinator, jobs[0], account)
 
     assert coordinator.aborted
-    assert sum(clock.sleeps) >= 3600  # waited the hour once
     assert client.fetched == []
+    assert len(processor.bot_calls) == 1  # the check with a real URL (the test URL is the probe)
     assert accounts.accounts[1].status is AccountStatus.FAILED
+
+
+def test_down_bot_blocks_sending_except_inside_a_check() -> None:
+    from ig_orchestrator.http_fallback.bot_health import BotHealth, BotState
+
+    health = BotHealth()
+    assert not health.sending_blocked
+    health.set(BotState.DOWN)
+    assert health.sending_blocked
+    with health.checking():
+        assert not health.sending_blocked
+    assert health.sending_blocked
+    health.set(BotState.UP)
+    assert not health.sending_blocked
 
 
 def test_probe_alive_means_the_problem_is_the_urls(tmp_path) -> None:

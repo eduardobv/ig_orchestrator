@@ -83,6 +83,30 @@ def test_processor_moves_downloaded_files_and_marks_job_completed(
     assert stored.download_repo.list_by_url_job(stored.job.id) == list(result.files)
 
 
+def test_processor_sends_nothing_to_the_bot_while_it_is_down(tmp_path: Path) -> None:
+    from ig_orchestrator.http_fallback.bot_health import BotHealth, BotState
+
+    stored = _stored_entities(tmp_path)
+    service = FakeConversationService(BotConversationResult(job=stored.job))
+    processor = UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=service,
+    )
+    health = BotHealth()
+    processor.attach_bot_health(health)
+    health.set(BotState.DOWN)
+
+    result = asyncio.run(processor.process(stored.job.id))
+
+    assert service.jobs == []  # the gate stopped the message
+    assert result.job.status is stored.job.status
+    with health.checking():
+        asyncio.run(processor.process(stored.job.id))
+    assert len(service.jobs) == 1  # only the coordinator's own check gets through
+
+
 def test_processor_keeps_retry_pending_result_without_moving_files(
     tmp_path: Path,
 ) -> None:
