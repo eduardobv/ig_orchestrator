@@ -85,7 +85,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Informe de ejecución…** | Abre el informe de tiempos del lote actual (o del último medido): resumen por fases, más lentos, tipos, errores, reintentos y recomendaciones; exporta a Markdown/CSV. |
 | **Organizar stories…** | Modal *Stories Inbox*: elige la carpeta de entrada, *Guardar rutas* y *Ejecutar* para mover stories sueltas a la carpeta `story` de cada cuenta; al terminar muestra un **informe**: total movido, solo los ficheros con problema (duplicado, carpeta inexistente, cuenta no encontrada…), los ficheros que siguen en la carpeta (con nombre) o «carpeta vacía». **Forzar mover (sobrescribir)** reintenta los duplicados reemplazando el existente (pide confirmación). |
 | **Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). |
-| **Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. |
+| **Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. Desde v4.31.0 la lista tiene la columna **Pendientes** (URLs aún por descargar) y, si eliges lotes con pendientes, pide confirmación antes de publicar. |
 
 #### Modal «Lotes guardados y ejecuciones»
 

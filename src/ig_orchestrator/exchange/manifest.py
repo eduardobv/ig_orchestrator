@@ -53,6 +53,19 @@ class PackageInfo:
     problem: str = ""
     manifest: dict = field(default_factory=dict)
 
+    @property
+    def pending_urls(self) -> int:
+        """URLs of the package that were not finished on the source instance (still to download)."""
+
+        finals = {"COMPLETED", "FAILED_FINAL"}
+        return sum(
+            1
+            for batch in self.manifest.get("batches", [])
+            for account in batch.get("accounts", [])
+            for url in account.get("urls", [])
+            if str(url.get("status") or "PENDING") not in finals
+        )
+
 
 def new_package_id() -> str:
     return uuid.uuid4().hex

@@ -238,6 +238,8 @@ class PullDialogMixin:
                     status_text = t("pull.pkg.imported")
                 else:
                     status_text = t("pull.pkg.ready")
+                    if package.pending_urls:
+                        status_text = t("pull.pkg.ready_pending", pending=package.pending_urls)
                 item = tree.insert(
                     "",
                     tk.END,

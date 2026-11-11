@@ -14,7 +14,9 @@ from ig_orchestrator.exchange.publish import (
     PublishResult,
     local_exchange_root,
     publish_batches,
+    pending_url_counts,
     read_publish_settings,
+    split_by_pending,
     unpublished_batches,
 )
 from ig_orchestrator.gui.batch_queue_service import BatchQueueError, get_queue
@@ -87,6 +89,17 @@ class PublishDialogMixin:
         pending = [b for b in batch_ids if b in publishable]
         if not pending:
             return
+        try:
+            pending, blocked, limit = split_by_pending(self.connection, pending)
+        except Exception:  # noqa: BLE001 - without the count, do not publish a possibly unfinished batch
+            self._write_console(t("publish.auto.check_failed") + "\n")
+            return
+        for batch_id, count in blocked.items():
+            text = t("publish.auto.blocked", batch=batch_id, pending=count, limit=limit)
+            self._write_console(text + "\n")
+            self._set_status(text)
+        if not pending:
+            return
         self._write_console(f"Publicando {len(pending)} lote(s) en la carpeta compartida…\n")
 
         def done(result: PublishResult) -> None:
@@ -114,13 +127,16 @@ class PublishDialogMixin:
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
         ttk.Label(frame, text=t("publish.hint"), wraplength=580, justify="left").grid(row=0, column=0, sticky="w")
-        columns = ("id", "name", "status")
+        columns = ("id", "name", "status", "pending")
         tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="extended")
-        for column, width in zip(columns, (60, 360, 140), strict=True):
+        for column, width in zip(columns, (60, 320, 120, 90), strict=True):
             tree.heading(column, text=t(f"publish.col.{column}"))
             tree.column(column, width=width, anchor="w")
+        pending_counts = pending_url_counts(self.connection, [b for b, _n, _s in batches])
         for batch_id, name, status in batches:
-            tree.insert("", tk.END, iid=str(batch_id), values=(batch_id, name, status))
+            tree.insert(
+                "", tk.END, iid=str(batch_id), values=(batch_id, name, status, pending_counts.get(batch_id, 0))
+            )
         tree.grid(row=1, column=0, sticky="nsew", pady=8)
         tree.selection_set(tree.get_children()[0])
         mode_var = tk.StringVar(value=default_mode)
@@ -139,6 +155,25 @@ class PublishDialogMixin:
             ids = [int(i) for i in tree.selection()]
             if not ids:
                 messagebox.showinfo(t("publish.title"), t("publish.nothing_selected"), parent=window)
+                return
+            unfinished = {
+                batch_id: count
+                for batch_id, count in pending_url_counts(self.connection, ids).items()
+                if count > 0
+            }
+            if unfinished and not messagebox.askyesno(
+                t("publish.title"),
+                t(
+                    "publish.confirm_pending",
+                    detail="\n".join(
+                        t("publish.confirm_pending_line", batch=batch_id, pending=count)
+                        for batch_id, count in unfinished.items()
+                    ),
+                ),
+                icon="warning",
+                default="no",
+                parent=window,
+            ):
                 return
             run.configure(state="disabled")
             status_var.set("…")

@@ -1,5 +1,30 @@
 # Changelog
 
+## v4.31.0 - feat-uc4-8: la auto-publicación ya no publica lotes con muchas URLs pendientes
+
+Fecha: 2026-11-11 · Rama: `v4/main`
+
+### Qué pasó
+El lote `descargas_2026_11_10_update212` (inst1) se cortó por el guard de bot caído tras 200 descargas HTTP, quedó `PARTIAL` con 652 URLs sin descargar y se publicó solo 8 s después (la auto-publicación solo miraba «proceso sin error + lote sin publicar»). Los lotes 183, 184 y 188 también eran `PARTIAL` al publicarse, pero sin pendientes (solo `FAILED_FINAL`), así que eran legítimos.
+
+### Añadido
+* **Regla de publicación** (`exchange/publish.py`: `read_max_pending`, `write_max_pending`, `pending_url_counts`, `split_by_pending`): la auto-publicación solo publica lotes con ≤ `exchange.auto_publish_max_pending` URLs pendientes (def. **10**; `0` = solo terminados). Pendiente = estado distinto de `COMPLETED` y `FAILED_FINAL`. Si no se puede contar, no se publica.
+* **Avisos:** consola y barra de estado («Lote N NO publicado: quedan X URL(s)…»); diálogo *Publicar descargas…* con columna **Pendientes** y confirmación (por defecto «No») si hay pendientes; el pull del PC principal muestra «Listo · N URL(s) pendientes» (`PackageInfo.pending_urls`).
+* **Ajuste** en *Configuración > Instancias* (se guarda al instante).
+* `inst_sync/sql/001_reopen_publication_update212.sql` (reabre esa publicación, acotada por `package_id`) y entrada en `inst_sync/CAMBIOS.md` con los pasos manuales.
+
+### Archivos
+* Modificados: `exchange/{publish,manifest}.py`, `exchange/MODULE.md`, `gui/exchange/{publish_dialog,pull_dialog}.py`, `gui/settings/instances_tab.py`, `gui/shared/locales/{es,en}.json`, versión (`pyproject.toml`, `__init__.py`, smoke), `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `inst_sync/CAMBIOS.md`.
+* Creados: `tests/exchange/test_publish_pending_gate.py`, `inst_sync/sql/001_reopen_publication_update212.sql`, `tasks/done/v3/feat-uc4-8.md`.
+
+### Pruebas
+* `python -m pytest -q`: suite completa en verde. Nuevos: recuento (ignora completadas y finales), límite por defecto/inválido, bloqueo selectivo, caso 652 pendientes, `pending_urls` del manifiesto, SQL de reapertura (efecto y no-op en otra instancia).
+* No probado: la GUI con Tk real (diálogo, ajuste, aviso del pull) ni una publicación contra la compartida real de inst1.
+
+### Limitaciones
+* No se añadió «despublicar»: se reabre con SQL puntual. El código de salida del guard de bot caído no cambia (la regla se basa en el recuento).
+* Una cuenta con URLs pendientes sigue apareciendo `FAILED` en vez de `PARTIAL` (presentación; fuera de alcance).
+
 ## v4.30.1 - fix feat-run-31: el bot caído no se detectaba en la BD de la GUI
 
 Fecha: 2026-11-08 · Rama: `v4/main`

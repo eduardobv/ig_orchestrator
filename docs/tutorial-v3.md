@@ -462,6 +462,7 @@ C:\Eduardo\ig_orchestrator\tmp\inst1_<lote>_<fecha>\      ── compartida ─�
 | Carpeta compartida: ruta en ELLA misma | `C:\Eduardo\ig_orchestrator\tmp` (**obligatoria para publicar**) |
 | Casilla **Publicar automáticamente al terminar los lotes** | Marcada para que lo haga sola |
 | Modo | **MOVE** (mueve: borra la carpeta de descargas solo después de verificar el 100 %) o **COPY** (conserva el origen) |
+| **Máx. URLs pendientes para publicar solo** (v4.31.0, feat-uc4-8) | Por defecto **10**. Si un lote termina con más URLs sin descargar (p. ej. el bot cayó y se agotó el HTTP) **no** se publica solo; `0` = solo lotes terminados. Las `FAILED_FINAL` no cuentan |
 
 > La auto-publicación solo funciona si la instancia **local** es `WORKER`. En tu PC (rol MAIN) la casilla no tiene efecto.
 
@@ -471,6 +472,8 @@ C:\Eduardo\ig_orchestrator\tmp\inst1_<lote>_<fecha>\      ── compartida ─�
 |---|---|
 | **Automático** | Al terminar un lote (o una cola entera) sin errores, la consola dice «Publicando…» y luego «Paquete publicado: N cuenta(s), M fichero(s)». No bloquea el siguiente lote. |
 | **Manual** — `Lote → Publicar descargas…` | Lista los lotes terminados sin publicar. Elige uno o varios, el modo (mover/copiar) y pulsa **Publicar**. |
+
+Desde v4.31.0 (feat-uc4-8): si el lote termina con más pendientes que el máximo, la consola y la barra de estado dicen «Lote N NO publicado: quedan X URL(s) sin descargar (máximo 10)». Termínalo (p. ej. *Ver URLs pendientes… > Descargar por HTTP*) y publícalo a mano. En el diálogo manual, los lotes con pendientes piden confirmación. En el pull del PC principal, un paquete con pendientes se muestra como «Listo · N URL(s) pendientes». Cómo probarlo: pon el máximo en 0, termina un lote con una URL pendiente y comprueba que no se publica.
 
 Si la compartida está apagada, no se pierde nada: el origen no se toca y puedes repetirlo con `Publicar descargas…`.
 

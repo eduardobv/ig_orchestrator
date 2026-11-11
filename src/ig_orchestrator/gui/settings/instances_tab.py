@@ -16,6 +16,8 @@ from ig_orchestrator.exchange.compare import probe_path
 from ig_orchestrator.exchange.publish import (
     AUTO_PUBLISH_SETTING,
     PUBLISH_MODE_SETTING,
+    read_max_pending,
+    write_max_pending,
     write_publish_settings,
 )
 from ig_orchestrator.gui.i18n import t
@@ -82,13 +84,31 @@ class InstancesTab(ttk.Frame):
             box, textvariable=self.mode_var, values=("MOVE", "COPY"), state="readonly", width=8
         ).grid(row=1, column=0, sticky="w", pady=(6, 0))
         self.mode_var.trace_add("write", lambda *_: self._save_publish())
+        limit_row = ttk.Frame(box)
+        limit_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(limit_row, text=t("settings.instances.max_pending")).pack(side=tk.LEFT)
+        self.max_pending_var = tk.StringVar(value=str(read_max_pending(connection)))
+        ttk.Spinbox(limit_row, from_=0, to=9999, width=6, textvariable=self.max_pending_var).pack(
+            side=tk.LEFT, padx=(8, 0)
+        )
+        self.max_pending_var.trace_add("write", lambda *_: self._save_max_pending())
+        ttk.Label(box, text=t("settings.instances.max_pending_hint"), wraplength=520, justify="left").grid(
+            row=3, column=0, columnspan=2, sticky="w", pady=(4, 0)
+        )
         ttk.Label(box, text=t("settings.instances.publish_hint"), wraplength=520, justify="left").grid(
-            row=2, column=0, columnspan=2, sticky="w", pady=(6, 0)
+            row=4, column=0, columnspan=2, sticky="w", pady=(6, 0)
         )
         self.refresh()
 
     def _save_publish(self) -> None:
         write_publish_settings(self._connection, self.auto_var.get(), self.mode_var.get())
+
+    def _save_max_pending(self) -> None:
+        try:
+            value = int(self.max_pending_var.get().strip())
+        except ValueError:
+            return  # half-typed text: keep the stored value
+        write_max_pending(self._connection, value)
 
     def refresh(self) -> None:
         self.tree.delete(*self.tree.get_children())
