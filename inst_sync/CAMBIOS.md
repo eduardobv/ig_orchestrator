@@ -6,6 +6,8 @@ entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z 
 ## v4.31.0 · No publicar lotes con muchas URLs pendientes
 Nuevo ajuste en *Configuración > Instancias*: «Máx. URLs pendientes para publicar solo» (def. 10). Se crea solo. Incluye `sql/001_reopen_publication_update212.sql`: `sincronizar.bat` lo aplica una vez y reabre la publicación del lote `descargas_2026_11_10_update212` en inst1 (en otras instancias no hace nada). Después, a mano en inst1: **copia** (no muevas) las carpetas `data\<cuenta>` del paquete publicado a la carpeta de trabajo sin sobrescribir, retira ese paquete de la carpeta compartida y no lo importes en el PC principal.
 
+Tambien incluye `sql/002_resume_visible_update212.sql`: las cuentas de ese lote que el guard de bot caido dejo en FAILED con URLs pendientes pasan a PARTIAL, para que el lote vuelva a salir en la modal de lotes (pestaña de activos) y se pueda cargar y completar desde la GUI.
+
 ## v4.30.1 · Bot caído ahora se detecta
 Sin pasos manuales: al abrir la app se añaden solos los códigos internos a `bot_errors` y se recuperan los jobs «sin respuesta» antiguos. Si un lote estaba parado por esto, reanúdalo tras actualizar.
 

@@ -116,3 +116,31 @@ def test_reopen_sql_makes_the_batch_publishable_again_and_is_inert_elsewhere(tmp
     assert other.execute("SELECT status FROM exchange_publications").fetchone()[0] == "PUBLISHED"
     other.close()
     conn.close()
+
+
+def test_resume_sql_makes_the_stopped_batch_visible_in_the_batches_modal(tmp_path: Path) -> None:
+    from ig_orchestrator.gui.batches.resume import list_pending_batches
+
+    script = (SQL_DIR / "002_resume_visible_update212.sql").read_text(encoding="utf-8")
+    conn = make_db(tmp_path / "db.sqlite")
+    batch = add_batch(
+        conn, "descargas_2026_11_10_update212", "PARTIAL",
+        {"cut": _urls("COMPLETED", 3, "c") + _urls("PENDING", 4, "p"),   # stopped by the guard
+         "done": _urls("COMPLETED", 2, "d")},                              # really finished
+    )
+    other = add_batch(conn, "otro_lote", "PARTIAL", {"z": _urls("PENDING", 2, "z")})
+    failed = conn.execute("SELECT id FROM batch_account_statuses WHERE code = 'FAILED'").fetchone()[0]
+    conn.execute("UPDATE batch_accounts SET status_id = ? WHERE batch_id IN (?, ?)"
+                 " AND catalog_account_id IN (SELECT id FROM catalog_accounts WHERE username IN ('cut', 'z'))",
+                 (failed, batch, other))
+    conn.commit()
+    assert list_pending_batches(conn) == []  # the reported symptom
+
+    conn.executescript(script)
+    shown = {b.batch_id for b in list_pending_batches(conn)}
+    assert shown == {batch}  # the other batch (different name) is untouched
+    statuses = dict(conn.execute("SELECT username, status FROM accounts WHERE batch_id = ?", (batch,)).fetchall())
+    assert statuses == {"cut": "PARTIAL", "done": "COMPLETED"}
+    other_status = conn.execute("SELECT status FROM accounts WHERE batch_id = ?", (other,)).fetchone()[0]
+    assert other_status == "FAILED"
+    conn.close()
