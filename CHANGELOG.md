@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.32.1 - fix feat-uc2-30: el menú Preview daba AttributeError
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Qué pasó
+Al pulsar *Preview last post/reel*: `AttributeError: 'InstagramOrchestratorApp' object has no attribute '_catalog_preview'`. En v4.32.0 `MediaPreviewMixin` no se había añadido a `gui/shell/app.py` (el reemplazo no coincidió por los saltos de línea CRLF y no falló).
+
+### Corregido
+* `gui/shell/app.py`: importa y hereda `MediaPreviewMixin`.
+* Test de regresión `test_app_class_exposes_preview_action` (`tests/test_last_media.py`).
+
+### Pruebas
+* `python -m pytest -q tests/test_last_media.py tests/test_package_smoke.py` en verde; la clase de la app ya expone `_catalog_preview`.
+
+
 ## v4.32.0 - feat-uc2-30: Preview del último post / reel de una cuenta
 
 Fecha: 2026-11-12 · Rama: `v4/main`

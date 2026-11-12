@@ -43,3 +43,9 @@ def test_named_files_win_over_unnamed(tmp_path):
 def test_none_when_empty_or_missing(tmp_path):
     assert find_last_media(tmp_path, KIND_REEL) is None
     assert find_last_media(tmp_path / "nope", KIND_POST) is None
+
+
+def test_app_class_exposes_preview_action():
+    from ig_orchestrator.gui.shell.app import InstagramOrchestratorApp
+
+    assert callable(getattr(InstagramOrchestratorApp, "_catalog_preview", None))

@@ -149,6 +149,7 @@ from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
 from ig_orchestrator.gui.editor.panel import EditorPanelMixin
 from ig_orchestrator.gui.run.controller import RunControllerMixin
 from ig_orchestrator.gui.library.catalog_advanced import CatalogAdvancedMixin
+from ig_orchestrator.gui.library.media_preview import MediaPreviewMixin
 from ig_orchestrator.gui.library.index_actions import IndexActionsMixin
 from ig_orchestrator.gui.shared.window_position import install_auto_centering
 from ig_orchestrator.gui.library.staging_panel import StagingPanelMixin
@@ -208,6 +209,7 @@ class InstagramOrchestratorApp(
     IntegratedRenameMixin,
     IndexActionsMixin,
     CatalogAdvancedMixin,
+    MediaPreviewMixin,
     StagingPanelMixin,
     StoriesInboxMixin,
     LibraryAuditMixin,
