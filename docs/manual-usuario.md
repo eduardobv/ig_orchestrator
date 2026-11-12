@@ -178,6 +178,7 @@ El menú está dividido en seis grupos separados por líneas:
 | Estado | **Marcar como eliminada… / Restaurar cuenta eliminada…** | Ciclo de «eliminada en Instagram». |
 | Carpeta | **Abrir carpeta** | Abre la carpeta de la cuenta en el Explorador. |
 | Carpeta | **Copiar ruta** | Copia la ruta completa (una por línea si hay varias). |
+| Carpeta | **Preview ▸ Preview last post / Preview last reel** | Abre una modal con la foto o el vídeo más reciente de la cuenta (v4.32.0): ver «Modal Preview» abajo. |
 | Carpeta | **Mover a otra carpeta…** / **Mover las N cuentas a otra carpeta…** | Abre el **selector de carpeta destino** (§5.1.1). Con varias cuentas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) el menú dice «Mover las N cuentas…». |
 | Mantenimiento | **Verificar cuenta seleccionada** | Sincroniza esa cuenta con el disco. |
 | Mantenimiento | **Cambió de username…** | Ver menú Catálogo. |
@@ -380,3 +381,13 @@ Cuando el bot no responde a un post o reel, la app puede descargarlo directament
 * **Pausa entre URLs:** *Configuración > Ejecución > Bot y descargas > Pausa entre URLs (s)* (2 por defecto, 0 = sin pausa). La app espera ese tiempo entre una URL terminada y el envío de la siguiente, para no saturar al bot en cuentas con cientos de URLs.
 * **Bot sin respuesta:** si el bot no contesta a una URL, la app espera *Espera antes de probar de nuevo (s)* (10) y envía otra (la siguiente o, si no queda ninguna, la misma). Si esa sí recibe respuesta, la anterior queda en la cola de reintentos. Si **tampoco** contesta, la **barra de estado** muestra *«Bot sin respuesta: en espera (no se envían más URLs hasta que conteste)…»* y la app no envía nada más hasta que el bot responda (puede ser minutos u horas; para salir usa **Pausar** o **Detener**). Al responder, recoge el contenido de las dos URLs, aunque lleguen desordenadas, y continúa con normalidad (*«El bot volvió a responder; se continúa.»*).
 * Se desactiva con la casilla *Detectar bot sin respuesta* (entonces una URL sin respuesta va directa a reintentos, como antes). Los cambios se aplican a la **próxima ejecución**.
+
+### Modal Preview (último post / último reel) · v4.32.0
+
+Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* (archivos de la raíz de la carpeta de la cuenta) o *Preview last reel* (subcarpeta `reels`). Sirve para localizar en Instagram cuál fue la última publicación descargada.
+
+* **Qué archivo muestra:** el que tiene en el nombre la fecha/hora más reciente (`YYYY-MM-DD HH.MM.SS id_owner.ext`). Si ningún archivo tiene ese formato, el de fecha de modificación más reciente (la modal lo avisa).
+* **Contenido:** foto, o el primer fotograma del vídeo con el botón **▶ Play** (reproduce dentro de la modal, sin sonido; púlsalo de nuevo para detener). *Abrir con reproductor* lo abre en el programa de Windows (con sonido).
+* **Cajas copiables** (con botón Copiar): **Fecha** (grande, `YYYY-MM-DD HH:MM:SS`), archivo, tamaño y ruta.
+* **Abrir carpeta contenedora:** abre el Explorador de Windows con el archivo seleccionado.
+* Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.

@@ -87,3 +87,7 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 
 ## v3.25 (feat-uc2-25)
 - `account_card.py`: `ensure_private_column`, `list_private_usernames`, `set_account_private`, `card_summary_text`; `CardData.is_private`; `save_card(private=)`.
+
+## Preview (feat uc2-30)
+
+- `last_media.py` — `find_last_media(account_dir, kind)` → `LastMedia | None` (solo lectura). Post = raíz de la cuenta; reel = subcarpeta `reels`. Gana la mayor fecha del nombre (`parse_instagram_filename`); sin nombres válidos, la mayor mtime.

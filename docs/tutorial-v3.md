@@ -1339,6 +1339,14 @@ Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. e
 2. La fila de la cuenta en curso se pinta del color de la barra de progreso y cambia con ella; al pasar a la siguiente cuenta, el resaltado se mueve.
 3. Puedes seguir seleccionando otras filas: el resaltado es solo visual.
 
+## Feat uc2-30 · Preview del último post / reel de una cuenta (v4.32.0)
+
+**Dónde:** catálogo > clic derecho en una cuenta > **Preview** > *Preview last post* / *Preview last reel*.
+
+**Cómo probarlo:** elige una cuenta con archivos en `G:` (o una copia). *Last post* busca en la carpeta de la cuenta; *last reel* en su subcarpeta `reels`. Debe mostrarse el archivo con la fecha del nombre más reciente, y la caja **Fecha** copiable. Cuenta sin nombres con fecha: usa la fecha de modificación y lo indica. Vídeo: fotograma + ▶ Play. *Abrir carpeta contenedora* abre el Explorador con el archivo seleccionado.
+
+**Requisitos:** `pillow` y `opencv-python-headless` (`pip install -r requirements.txt`); si faltan, la modal muestra el aviso y los datos siguen visibles.
+
 ## Feat run-41 · Barra de estado con progreso y log depurado (v4.26.0)
 
 1. Ejecuta un lote o, con clic derecho, una cuenta: la barra inferior pasa a `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: … - Porcentaje descargado: …%` y una línea fina encima se va pintando.

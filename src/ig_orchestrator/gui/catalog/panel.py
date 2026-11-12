@@ -252,6 +252,10 @@ class CatalogPanelMixin:
         # 4. Its folder on disk
         menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
         menu.add_command(label=t("card.copy_path"), command=self._catalog_copy_path)
+        preview_menu = tk.Menu(menu, tearoff=False)
+        preview_menu.add_command(label=t("preview.last_post"), command=lambda: self._catalog_preview("post"))
+        preview_menu.add_command(label=t("preview.last_reel"), command=lambda: self._catalog_preview("reel"))
+        menu.add_cascade(label=t("preview.menu"), menu=preview_menu)
         menu.add_command(label=t("fsops.move_account"), command=self._catalog_move_selected)
         self._catalog_move_menu_index = menu.index("end")
         menu.add_separator()

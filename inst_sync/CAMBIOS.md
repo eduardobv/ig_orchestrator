@@ -29,3 +29,6 @@ Sin pasos manuales. Nuevos ajustes en *Configuración > Ejecución* (se crean co
 
 ## v4.4.0 · cryptg
 `cryptg` es obligatorio para descargas rápidas; el sync lo comprueba y lo instala.
+
+## v4.32.0 · Preview del último post/reel
+Paso manual: `pip install -r requirements.txt` (nuevas dependencias `pillow` y `opencv-python-headless`). Sin cambios de datos.

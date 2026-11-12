@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.32.0 - feat-uc2-30: Preview del último post / reel de una cuenta
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* Catálogo > clic derecho > **Preview** > *Preview last post* / *Preview last reel*: modal con la foto o el vídeo (primer fotograma + botón ▶ Play sin sonido), cajas copiables con **fecha**, archivo, tamaño y ruta, y **Abrir carpeta contenedora** (Explorador con el archivo seleccionado) y *Abrir con reproductor*.
+* Criterio: archivo con la fecha/hora más reciente en el nombre; si ninguno tiene el formato, el de mtime más reciente (se avisa en la modal). Post = raíz de la cuenta, reel = `reels`.
+* Dependencias nuevas: `pillow`, `opencv-python-headless` (`pyproject.toml`, `requirements.txt`).
+
+### Archivos
+* Creados: `library/last_media.py`, `gui/library/media_preview.py`, `tests/test_last_media.py`, `tasks/done/v3/feat-uc2-30.md`.
+* Modificados: `gui/catalog/panel.py`, `gui/shell/app.py`, `gui/shared/locales/{es,en}.json`, versión, `requirements.txt`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `library/MODULE.md`, `inst_sync/CAMBIOS.md`.
+
+### Pruebas
+* `python -m pytest -q`: 885 en verde + 5 nuevos de `last_media`; `test_file_watcher` falló una vez en la suite completa y pasa solo (intermitente, ajeno al cambio). Carga de fotograma con OpenCV+Pillow probada con un MP4 sintético.
+* Modal probada con Tk real sobre una foto temporal. No probado: vídeo en la modal, ni fotos/vídeos reales de `G:`.
+
+
 ## v4.31.0 - feat-uc4-8: la auto-publicación ya no publica lotes con muchas URLs pendientes
 
 Fecha: 2026-11-11 · Rama: `v4/main`

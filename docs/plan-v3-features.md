@@ -85,6 +85,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 17 ✅ | [`feat-uc2-17`](../tasks/done/v3/feat-uc2-17.md) · Pausa/reanudación de lotes sueltos y Ejecutar tras Detener (incremental) | UC2 | Corrige «No hay cola en ejecución» y «Batch name already exists» | ⬤○○○ | 16 | 0,5 d |
 | 15 ✅ | [`feat-uc2-15`](../tasks/done/v3/feat-uc2-15.md) · El estado también sigue a las carpetas `-Inactive` (incremental) | UC2 | Mover a `-Inactive` marca Inactiva; salir restaura | ⬤⬤○○ | 14 | 0.5 d |
 | 14 ✅ | [`feat-uc2-14`](../tasks/done/v3/feat-uc2-14.md) · Estado según carpeta `-Deleted`, color único de eliminadas y ventanas centradas (incremental) | UC2 | El estado sigue a la carpeta; ventanas en el centro del monitor | ⬤⬤○○ | 13 | 1 d |
+| 30 ✅ | [`feat-uc2-30`](../tasks/done/v3/feat-uc2-30.md) · Preview del último post/reel de una cuenta | UC2 | Modal con foto/vídeo, fecha copiable y carpeta contenedora | ⬤○○○ | — | 0.5 d |
 | 13 ✅ | [`feat-uc2-13`](../tasks/done/v3/feat-uc2-13.md) · Mover con sugerencias, búsqueda, nueva carpeta y multiselección (incremental) | UC2 | Selector de destino con sugerencias inversas; mover varias cuentas | ⬤⬤○○ | 12 | 1 d |
 | 12 ✅ | [`feat-uc2-12`](../tasks/done/v3/feat-uc2-12.md) · Catálogo avanzado | UC2 (fase 2) | Eliminar con cuarentena, fusionar, ficha editable, arrastrar y soltar | ⬤⬤⬤⬤ | **4**, **3**; rec.: 7, 8 | 8–10 d |
 
