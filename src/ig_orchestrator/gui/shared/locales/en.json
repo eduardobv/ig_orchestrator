@@ -130,8 +130,6 @@
   "settings.tabs.processing": "Processing",
   "settings.tabs.catalog": "Catalog",
   "settings.tabs.notify": "Notifications",
-  "catalog.show_deleted": "Deleted",
-  "catalog.show_inactive": "Inactive",
   "label.unrouted": "No path",
   "settings.colors": "Catalog colors",
   "settings.color_favorite": "Favorite",
@@ -1041,5 +1039,14 @@
   "preview.none": "No photos or videos in {folder}",
   "preview.no_pillow": "Pillow is not installed (pip install pillow).",
   "preview.no_opencv": "OpenCV is not installed (pip install opencv-python-headless).",
-  "preview.video_unreadable": "The video could not be read."
+  "preview.video_unreadable": "The video could not be read.",
+  "catalog.suffix_button": "Folders",
+  "catalog.suffix_tooltip": "Which -Deleted / -Inactive folders show in the tree",
+  "catalog.mode.normal": "Normal",
+  "catalog.mode.deleted": "+ Deleted",
+  "catalog.mode.inactive": "+ Inactive",
+  "catalog.mode.both": "+ Both",
+  "catalog.mode.only_deleted": "Only Deleted",
+  "catalog.mode.only_inactive": "Only Inactive",
+  "catalog.mode.only_both": "Only Deleted + Inactive"
 }

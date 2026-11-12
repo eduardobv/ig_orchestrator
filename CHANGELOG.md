@@ -1,5 +1,26 @@
 # Changelog
 
+## v4.34.0 - feat-uc2-31: modos de carpetas -Deleted / -Inactive en el catálogo
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* Botón de menú **Carpetas: …** en el catálogo (vista árbol) en lugar de las casillas Deleted / Inactive. Modos: Normal, + Deleted, + Inactive, + Ambas y, nuevos, **Solo Deleted**, **Solo Inactive**, **Solo Deleted + Inactive** para repasar esas carpetas. Fuera de Normal el botón se resalta (rojo, negrita).
+* El mismo menú como submenú «Carpetas» en el clic derecho de una carpeta.
+* `build_catalog_tree(only_suffix=...)` (str o tupla) y `path_has_suffix`.
+
+### Cambiado
+* Ajuste nuevo `ui.catalog_suffix_mode`; si no existe se deriva de los antiguos `ui.catalog_show_deleted` / `ui.catalog_show_inactive` (se conserva la elección previa). Locales: se eliminan `catalog.show_deleted`/`show_inactive`; nuevos `catalog.suffix_*` y `catalog.mode.*` (es/en).
+* La búsqueda sigue ignorando el modo.
+
+### Archivos
+* Nuevos: `tests/test_catalog_tree_suffix.py`, `tasks/done/v3/feat-uc2-31.md`.
+* Modificados: `gui/catalog/{panel,tree}.py`, `gui/library/fsops_actions.py`, `gui/shell/app.py`, locales es/en, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `gui/catalog/MODULE.md`.
+
+### Pruebas
+* `python -m pytest -q`: suite completa en verde; 6 tests nuevos (solo deleted/inactive/ambas, carpetas vacías, compatibilidad con ocultar).
+* GUI abierta y revisada por el usuario (menú, resaltado y modos). No probado: con `G:` real ni el clic derecho tras reiniciar con ajustes antiguos.
+
 ## v4.33.0 - feat-uc2-30: navegar entre archivos en el Preview y fecha sin hora
 
 Fecha: 2026-11-12 · Rama: `v4/main`

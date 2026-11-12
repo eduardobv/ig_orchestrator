@@ -137,18 +137,23 @@ class CatalogPanelMixin:
         self.catalog_view_button.pack(side=tk.RIGHT)
         self.catalog_suffix_row = ttk.Frame(parent)
         self.catalog_suffix_row.grid(row=1, column=0, sticky="ew", pady=(4, 0))
-        ttk.Checkbutton(
-            self.catalog_suffix_row,
-            text=t("catalog.show_deleted"),
-            variable=self.catalog_show_deleted_var,
-            command=self._on_catalog_suffix_toggle,
-        ).pack(side=tk.LEFT)
-        ttk.Checkbutton(
-            self.catalog_suffix_row,
-            text=t("catalog.show_inactive"),
-            variable=self.catalog_show_inactive_var,
-            command=self._on_catalog_suffix_toggle,
-        ).pack(side=tk.LEFT, padx=(8, 0))
+        style = ttk.Style(self.root)
+        style.configure("CatalogMode.TMenubutton", padding=(6, 1))
+        style.configure(
+            "CatalogModeActive.TMenubutton",
+            padding=(6, 1),
+            foreground="#b3261e",
+            font=("Segoe UI", 9, "bold"),
+        )
+        self.catalog_suffix_button = ttk.Menubutton(
+            self.catalog_suffix_row, style="CatalogMode.TMenubutton"
+        )
+        suffix_menu = tk.Menu(self.catalog_suffix_button, tearoff=False)
+        self._fill_catalog_suffix_menu(suffix_menu)
+        self.catalog_suffix_button.configure(menu=suffix_menu)
+        self.catalog_suffix_button.pack(side=tk.LEFT)
+        Tooltip(self.catalog_suffix_button, t("catalog.suffix_tooltip"))
+        self._update_catalog_suffix_button()
         filter_row = ttk.Frame(parent)
         filter_row.grid(row=2, column=0, sticky="ew", pady=(6, 6))
         filter_row.columnconfigure(0, weight=1)
@@ -360,25 +365,66 @@ class CatalogPanelMixin:
             self.catalog_suffix_row.grid_remove()
 
 
+    _CATALOG_SUFFIX_MODES = (
+        "normal", "deleted", "inactive", "both",
+        None,
+        "only_deleted", "only_inactive", "only_both",
+    )
+
+    def _fill_catalog_suffix_menu(self, menu: tk.Menu) -> None:
+        """Radio entries of the folder-suffix mode (shared by the button and the folder context menu)."""
+
+        for mode in self._CATALOG_SUFFIX_MODES:
+            if mode is None:
+                menu.add_separator()
+                continue
+            menu.add_radiobutton(
+                label=t(f"catalog.mode.{mode}"),
+                variable=self.catalog_suffix_mode_var,
+                value=mode,
+                command=self._on_catalog_suffix_toggle,
+            )
+
+    def _catalog_suffix_filter(self) -> tuple[bool, bool, str | tuple[str, ...] | None]:
+        """``(hide_deleted, hide_inactive, only_suffix)`` for the current mode."""
+
+        mode = self.catalog_suffix_mode_var.get()
+        if mode == "only_both":
+            return False, False, ("deleted", "inactive")
+        if mode == "only_deleted":
+            return False, False, "deleted"
+        if mode == "only_inactive":
+            return False, False, "inactive"
+        return (
+            mode not in ("deleted", "both"),
+            mode not in ("inactive", "both"),
+            None,
+        )
+
+    def _update_catalog_suffix_button(self) -> None:
+        mode = self.catalog_suffix_mode_var.get()
+        self.catalog_suffix_button.configure(
+            text=f"{t('catalog.suffix_button')}: {t(f'catalog.mode.{mode}')}",
+            style="CatalogMode.TMenubutton" if mode == "normal" else "CatalogModeActive.TMenubutton",
+        )
+
+
     def _on_catalog_suffix_toggle(self) -> None:
-        """Persist the "show -Deleted / -Inactive folders" checkboxes and redraw the tree."""
+        """Persist the folder-suffix mode, refresh the button and redraw the tree."""
 
         if is_gui_schema(self.connection):
-            for key, var in (
-                ("ui.catalog_show_deleted", self.catalog_show_deleted_var),
-                ("ui.catalog_show_inactive", self.catalog_show_inactive_var),
-            ):
-                self.connection.execute(
-                    """
-                    INSERT INTO app_settings (key, value, value_type, updated_at)
-                    VALUES (?, ?, 'BOOLEAN', datetime('now'))
-                    ON CONFLICT(key) DO UPDATE SET
-                        value = excluded.value,
-                        updated_at = excluded.updated_at
-                    """,
-                    (key, "1" if var.get() else "0"),
-                )
+            self.connection.execute(
+                """
+                INSERT INTO app_settings (key, value, value_type, updated_at)
+                VALUES ('ui.catalog_suffix_mode', ?, 'TEXT', datetime('now'))
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (self.catalog_suffix_mode_var.get(),),
+            )
             self.connection.commit()
+        self._update_catalog_suffix_button()
         self._refresh_catalog()
 
 
@@ -489,8 +535,9 @@ class CatalogPanelMixin:
             unrouted_label=t("label.unrouted"),
             extra_folder_paths=None if query.strip() else self.catalog_service.list_empty_folder_paths(),
             # A search always looks everywhere; the checkboxes only declutter the browsing tree.
-            hide_deleted=not query.strip() and not self.catalog_show_deleted_var.get(),
-            hide_inactive=not query.strip() and not self.catalog_show_inactive_var.get(),
+            hide_deleted=False if query.strip() else self._catalog_suffix_filter()[0],
+            hide_inactive=False if query.strip() else self._catalog_suffix_filter()[1],
+            only_suffix=None if query.strip() else self._catalog_suffix_filter()[2],
         )
         match = query.strip().casefold()
 

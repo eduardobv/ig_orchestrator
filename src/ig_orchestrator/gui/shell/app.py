@@ -284,11 +284,18 @@ class InstagramOrchestratorApp(
         )
         self.default_date_var = tk.StringVar(value=today)
         self.catalog_filter_var = tk.StringVar()
-        self.catalog_show_deleted_var = tk.BooleanVar(
-            value=_gui_setting(connection, "ui.catalog_show_deleted", "0") == "1"
+        # One mode instead of two checkboxes: normal | deleted | inactive | both | only_deleted | only_inactive
+        # (older installs keep their choice through the legacy show_deleted / show_inactive settings).
+        legacy_deleted = _gui_setting(connection, "ui.catalog_show_deleted", "0") == "1"
+        legacy_inactive = _gui_setting(connection, "ui.catalog_show_inactive", "0") == "1"
+        legacy_mode = (
+            "both" if legacy_deleted and legacy_inactive
+            else "deleted" if legacy_deleted
+            else "inactive" if legacy_inactive
+            else "normal"
         )
-        self.catalog_show_inactive_var = tk.BooleanVar(
-            value=_gui_setting(connection, "ui.catalog_show_inactive", "0") == "1"
+        self.catalog_suffix_mode_var = tk.StringVar(
+            value=_gui_setting(connection, "ui.catalog_suffix_mode", legacy_mode)
         )
         self.batch_filter_var = tk.StringVar()
         self.batch_count_var = tk.StringVar(value=t("label.batch_count", count=0))

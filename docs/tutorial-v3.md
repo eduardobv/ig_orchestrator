@@ -1094,6 +1094,8 @@ Probar: deja en el inbox un fichero cuyo nombre ya exista en `story` de su cuent
 
 ## Feat 23 · Ocultar carpetas -Deleted / -Inactive en el árbol (v3.23.0)
 
+> Desde v4.34.0 las casillas se sustituyeron por el menú «Carpetas»: ver Feat 31.
+
 En la vista **árbol** del catálogo, justo encima del buscador hay dos casillas: **Ver -Deleted** y **Ver -Inactive** (desmarcadas por defecto).
 
 1. Desmarca **Ver -Deleted** → desaparecen del árbol las carpetas cuyo nombre acaba en `-Deleted` (o `-Delete`) y las cuentas que contienen. Igual con **Ver -Inactive** (`-Inactive`, `-Inactiva`, `-Inactivo`).
@@ -1379,3 +1381,20 @@ Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con u
 4. Configuración > Notificaciones: pega *Token del bot* y *Chat ID*, activa los avisos y pulsa *Enviar prueba* (debe sonar). Guardar.
 
 Para volver al comportamiento anterior, vacía los dos campos.
+
+## Feat 31 · Modos de carpetas -Deleted / -Inactive (v4.34.0)
+
+Las dos casillas del catálogo (Feat 23) se sustituyen por un botón de menú **Carpetas: Normal ▾**, encima del buscador (vista árbol).
+
+| Modo | Qué se ve |
+|---|---|
+| Normal | Sin carpetas `-Deleted` ni `-Inactive` (por defecto) |
+| + Deleted / + Inactive / + Ambas | Lo normal más esas carpetas |
+| Solo Deleted / Solo Inactive / Solo Deleted + Inactive | **Únicamente** esas carpetas, con sus cuentas (para repasarlas) |
+
+1. Pulsa el botón y elige *Solo Deleted*: el árbol enseña solo las carpetas `-Deleted`. El botón se pone rojo y en negrita mientras el modo no sea Normal.
+2. El mismo menú está en el clic derecho de cualquier carpeta, submenú **Carpetas**.
+3. Escribir en el buscador ignora el modo y busca en todo.
+4. El modo se guarda (`ui.catalog_suffix_mode`); quien tenía las casillas antiguas conserva su elección.
+
+Probar: elige *Solo Deleted + Inactive*, comprueba que solo quedan esas carpetas; vuelve a *Normal*.

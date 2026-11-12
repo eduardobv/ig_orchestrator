@@ -265,16 +265,9 @@ class FsOpsActionsMixin:
             menu.add_command(label=t("scan.category"), command=self._sync_category)
             menu.add_command(label=t("acs.menu"), command=self._catalog_check_accounts)
             menu.add_separator()
-            menu.add_checkbutton(
-                label=t("catalog.show_deleted"),
-                variable=self.catalog_show_deleted_var,
-                command=self._on_catalog_suffix_toggle,
-            )
-            menu.add_checkbutton(
-                label=t("catalog.show_inactive"),
-                variable=self.catalog_show_inactive_var,
-                command=self._on_catalog_suffix_toggle,
-            )
+            suffix_menu = tk.Menu(menu, tearoff=False)
+            self._fill_catalog_suffix_menu(suffix_menu)
+            menu.add_cascade(label=t("catalog.suffix_button"), menu=suffix_menu)
             self.catalog_folder_menu = menu
         state = "normal" if self._fsops_online() else "disabled"
         for index in range(4):
