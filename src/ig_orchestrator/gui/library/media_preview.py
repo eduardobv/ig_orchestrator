@@ -1,8 +1,9 @@
-"""Catalog > right click > Preview > last post / last reel (feat-uc2-preview).
+"""Catalog > right click > Preview > last post / last reel (feat-uc2-30).
 
 Read-only: shows the last downloaded file of an account (photo, or a video frame with a Play button)
-with its name, size, path and date, to find it again on Instagram. Disk and decoding run in worker
-threads, never in the Tk thread.
+with its name, size, path and date, to find it again on Instagram. ``<`` / ``>`` (and the Left / Right
+keys) walk through the other files in file-name order. Disk and decoding run in worker threads,
+never in the Tk thread.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from ig_orchestrator.library.last_media import (
     KIND_POST,
     KIND_REEL,
     LastMedia,
-    find_last_media,
+    list_media,
     media_folder,
 )
 
@@ -89,14 +90,26 @@ class MediaPreviewMixin:
         window = tk.Toplevel(self.root)
         window.title(title)
         window.transient(self.root)
-        window.geometry("640x860")
+        window.geometry("700x880")
         frame = ttk.Frame(window, padding=12)
         frame.pack(fill=tk.BOTH, expand=True)
         frame.columnconfigure(1, weight=1)
-        state = {"closed": False, "playing": False, "stop": threading.Event()}
-        image_label = ttk.Label(frame, text=t("preview.loading"), anchor="center")
-        image_label.grid(row=0, column=0, columnspan=3, sticky="nsew", pady=(0, 8))
+        # items = media in navigation order (oldest first); gen discards loads of files already left
+        state = {"closed": False, "playing": False, "stop": threading.Event(), "items": [], "index": -1, "gen": 0}
+
+        carousel = ttk.Frame(frame)
+        carousel.grid(row=0, column=0, columnspan=3, sticky="nsew", pady=(0, 4))
+        carousel.columnconfigure(1, weight=1)
+        carousel.rowconfigure(0, weight=1)
         frame.rowconfigure(0, weight=1)
+        prev_button = ttk.Button(carousel, text="<", width=3, state="disabled", command=lambda: step(-1))
+        prev_button.grid(row=0, column=0, sticky="ns", padx=(0, 6))
+        image_label = ttk.Label(carousel, text=t("preview.loading"), anchor="center")
+        image_label.grid(row=0, column=1, sticky="nsew")
+        next_button = ttk.Button(carousel, text=">", width=3, state="disabled", command=lambda: step(1))
+        next_button.grid(row=0, column=2, sticky="ns", padx=(6, 0))
+        counter = tk.StringVar(value="")
+        ttk.Label(frame, textvariable=counter, anchor="center").grid(row=1, column=0, columnspan=3, sticky="ew")
         vars_ = {name: tk.StringVar(value="-") for name in ("date", "name", "size", "path", "note")}
 
         def copy(value: str) -> None:
@@ -115,15 +128,15 @@ class MediaPreviewMixin:
                 row=row_idx, column=2, padx=(6, 0), pady=2
             )
 
-        field(1, t("preview.date"), vars_["date"], big=True)
-        field(2, t("preview.name"), vars_["name"])
-        field(3, t("preview.size"), vars_["size"])
-        field(4, t("preview.path"), vars_["path"])
-        ttk.Label(frame, textvariable=vars_["note"], foreground="#666666", wraplength=600).grid(
-            row=5, column=0, columnspan=3, sticky="w", pady=(4, 0)
+        field(2, t("preview.date"), vars_["date"], big=True)
+        field(3, t("preview.name"), vars_["name"])
+        field(4, t("preview.size"), vars_["size"])
+        field(5, t("preview.path"), vars_["path"])
+        ttk.Label(frame, textvariable=vars_["note"], foreground="#666666", wraplength=640).grid(
+            row=6, column=0, columnspan=3, sticky="w", pady=(4, 0)
         )
         buttons = ttk.Frame(frame)
-        buttons.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        buttons.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         play_button = ttk.Button(buttons, text=t("preview.play"), state="disabled")
         play_button.pack(side=tk.LEFT)
         external_button = ttk.Button(buttons, text=t("preview.open_player"), state="disabled")
@@ -140,23 +153,69 @@ class MediaPreviewMixin:
         window.protocol("WM_DELETE_WINDOW", close)
         bind_escape_close(window, on_close=close)
 
+        def stop_playback() -> None:
+            state["stop"].set()
+            state["playing"] = False
+            play_button.configure(text=t("preview.play"))
+
         def show_photo(photo_image) -> None:
             image_label.configure(image=photo_image, text="")
             image_label.image = photo_image  # keep a reference
 
-        def apply(media: LastMedia | None, still, fps: float, error: str) -> None:
-            if state["closed"]:
-                return
-            if media is None:
-                image_label.configure(text=t("preview.none", folder=media_folder(account_dir, kind)))
-                return
-            vars_["date"].set(media.taken_at.strftime("%Y-%m-%d %H:%M:%S"))
+        def step(delta: int) -> None:
+            target = state["index"] + delta
+            if 0 <= target < len(state["items"]):
+                show(target)
+
+        def on_key(delta: int) -> str:
+            step(delta)
+            return "break"
+
+        window.bind("<Left>", lambda _e: on_key(-1))
+        window.bind("<Right>", lambda _e: on_key(1))
+
+        def show(index: int) -> None:
+            """Show item ``index``: its data right away, the picture from a worker thread."""
+
+            stop_playback()
+            state["index"] = index
+            state["gen"] += 1
+            gen = state["gen"]
+            media = state["items"][index]
+            total = len(state["items"])
+            counter.set(f"{index + 1} / {total}")
+            prev_button.configure(state="normal" if index > 0 else "disabled")
+            next_button.configure(state="normal" if index < total - 1 else "disabled")
+            vars_["date"].set(media.taken_at.strftime("%Y-%m-%d"))
             vars_["name"].set(media.path.name)
             vars_["size"].set(f"{human_size(media.size)} ({media.size:,} B)")
             vars_["path"].set(str(media.path))
             vars_["note"].set("" if media.from_name else t("preview.by_mtime"))
             folder_button.configure(state="normal", command=lambda: reveal(media))
             external_button.configure(state="normal", command=lambda: os.startfile(str(media.path)))  # noqa: S606
+            play_button.configure(state="disabled")
+            image_label.configure(image="", text=t("preview.loading"))
+            image_label.image = None
+
+            def worker() -> None:
+                still = None
+                fps = 0.0
+                error = ""
+                try:
+                    still, fps = load_still(str(media.path), media.is_video)
+                except Exception as exc:  # noqa: BLE001 - shown in the modal
+                    error = str(exc)
+                if not state["closed"]:
+                    try:
+                        self.root.after(0, lambda: apply_still(gen, media, still, fps, error))
+                    except (tk.TclError, RuntimeError):
+                        pass
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        def apply_still(gen: int, media: LastMedia, still, fps: float, error: str) -> None:
+            if state["closed"] or gen != state["gen"]:
+                return  # the user already moved to another file
             if still is None:
                 image_label.configure(text=error or t("preview.video_unreadable"))
                 return
@@ -174,9 +233,7 @@ class MediaPreviewMixin:
 
         def toggle_play(media: LastMedia, fps: float) -> None:
             if state["playing"]:
-                state["stop"].set()
-                state["playing"] = False
-                play_button.configure(text=t("preview.play"))
+                stop_playback()
                 return
             state["stop"] = stop = threading.Event()
             state["playing"] = True
@@ -232,24 +289,28 @@ class MediaPreviewMixin:
             show_photo(ImageTk.PhotoImage(item))
             window.after(delay, lambda: pump(frames, stop, delay))
 
-        def worker() -> None:
-            media = None
-            still = None
-            fps = 0.0
-            error = ""
+        def listing_worker() -> None:
             try:
-                media = find_last_media(account_dir, kind)
-                if media is not None:
-                    still, fps = load_still(str(media.path), media.is_video)
-            except Exception as exc:  # noqa: BLE001 - shown in the modal
-                error = str(exc)
+                items = list_media(account_dir, kind)
+            except Exception:  # noqa: BLE001 - treated as "nothing found"
+                items = []
             if not state["closed"]:
                 try:
-                    self.root.after(0, lambda: apply(media, still, fps, error))
+                    self.root.after(0, lambda: loaded(items))
                 except (tk.TclError, RuntimeError):
                     pass
 
-        threading.Thread(target=worker, daemon=True).start()
+        def loaded(items: list[LastMedia]) -> None:
+            if state["closed"]:
+                return
+            if not items:
+                image_label.configure(text=t("preview.none", folder=media_folder(account_dir, kind)))
+                return
+            state["items"] = items
+            show(len(items) - 1)  # open on the last one
+            window.focus_set()
+
+        threading.Thread(target=listing_worker, daemon=True).start()
 
 
 __all__ = ["MediaPreviewMixin", "KIND_POST", "KIND_REEL"]

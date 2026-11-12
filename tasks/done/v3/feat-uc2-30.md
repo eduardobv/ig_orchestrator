@@ -10,3 +10,6 @@
 
 ## Fix v4.32.1
 * El mixin no estaba enlazado en `gui/shell/app.py` (AttributeError al abrir Preview). Corregido y con test de regresión.
+
+## v4.33.0
+* Navegación `<` / `>` / ←→ por orden de filename (`list_media`), contador, fecha solo `YYYY-MM-DD`. No se hizo: saltar a una fecha concreta.

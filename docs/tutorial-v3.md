@@ -1339,11 +1339,13 @@ Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. e
 2. La fila de la cuenta en curso se pinta del color de la barra de progreso y cambia con ella; al pasar a la siguiente cuenta, el resaltado se mueve.
 3. Puedes seguir seleccionando otras filas: el resaltado es solo visual.
 
-## Feat uc2-30 · Preview del último post / reel de una cuenta (v4.32.0)
+## Feat uc2-30 · Preview del último post / reel de una cuenta (v4.32.0, navegación v4.33.0)
 
 **Dónde:** catálogo > clic derecho en una cuenta > **Preview** > *Preview last post* / *Preview last reel*.
 
 **Cómo probarlo:** elige una cuenta con archivos en `G:` (o una copia). *Last post* busca en la carpeta de la cuenta; *last reel* en su subcarpeta `reels`. Debe mostrarse el archivo con la fecha del nombre más reciente, y la caja **Fecha** copiable. Cuenta sin nombres con fecha: usa la fecha de modificación y lo indica. Vídeo: fotograma + ▶ Play. *Abrir carpeta contenedora* abre el Explorador con el archivo seleccionado.
+
+**Navegar (v4.33.0):** botones **<** / **>** junto a la imagen o teclas ←/→. Abre en el último; **<** retrocede por orden de filename (más antiguo), **>** avanza. Prueba con una cuenta con varios archivos: el contador (`n / total`) y la caja **Fecha** (solo `YYYY-MM-DD`) cambian con cada paso; al llegar al último, **>** se desactiva.
 
 **Requisitos:** `pillow` y `opencv-python-headless` (`pip install -r requirements.txt`); si faltan, la modal muestra el aviso y los datos siguen visibles.
 

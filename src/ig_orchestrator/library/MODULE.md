@@ -90,4 +90,4 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 
 ## Preview (feat uc2-30)
 
-- `last_media.py` — `find_last_media(account_dir, kind)` → `LastMedia | None` (solo lectura). Post = raíz de la cuenta; reel = subcarpeta `reels`. Gana la mayor fecha del nombre (`parse_instagram_filename`); sin nombres válidos, la mayor mtime.
+- `last_media.py` — `list_media(account_dir, kind)` → lista ordenada (antiguo→nuevo; solo archivos con fecha en el nombre, o todos por mtime si ninguno la tiene) y `find_last_media(account_dir, kind)` → `LastMedia | None` (el último; solo lectura). Post = raíz de la cuenta; reel = subcarpeta `reels`. Gana la mayor fecha del nombre (`parse_instagram_filename`); sin nombres válidos, la mayor mtime.

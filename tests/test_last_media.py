@@ -49,3 +49,28 @@ def test_app_class_exposes_preview_action():
     from ig_orchestrator.gui.shell.app import InstagramOrchestratorApp
 
     assert callable(getattr(InstagramOrchestratorApp, "_catalog_preview", None))
+
+
+def test_list_media_orders_by_name_stamp_oldest_first(tmp_path):
+    _touch(tmp_path / "2024-03-05 08.30.15 222_9.jpg")
+    _touch(tmp_path / "2023-12-31 23.59.59 100_9.mp4")
+    _touch(tmp_path / "2024-03-05 08.30.15 223_9.jpg")  # same second: media id breaks the tie
+    _touch(tmp_path / "loose.jpg")  # no stamp: not part of the navigation
+    from ig_orchestrator.library.last_media import list_media
+
+    names = [item.path.name for item in list_media(tmp_path, KIND_POST)]
+    assert names == [
+        "2023-12-31 23.59.59 100_9.mp4",
+        "2024-03-05 08.30.15 222_9.jpg",
+        "2024-03-05 08.30.15 223_9.jpg",
+    ]
+    assert find_last_media(tmp_path, KIND_POST).path.name == names[-1]
+
+
+def test_list_media_unnamed_ordered_by_mtime(tmp_path):
+    _touch(tmp_path / "b.jpg", mtime=1_500_000_000)
+    _touch(tmp_path / "a.jpg", mtime=1_000_000_000)
+    from ig_orchestrator.library.last_media import list_media
+
+    assert [i.path.name for i in list_media(tmp_path, KIND_POST)] == ["a.jpg", "b.jpg"]
+    assert list_media(tmp_path / "nope", KIND_POST) == []

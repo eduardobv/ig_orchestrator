@@ -31,4 +31,7 @@ Sin pasos manuales. Nuevos ajustes en *Configuración > Ejecución* (se crean co
 `cryptg` es obligatorio para descargas rápidas; el sync lo comprueba y lo instala.
 
 ## v4.32.0 · Preview del último post/reel
-Paso manual: `pip install -r requirements.txt` (nuevas dependencias `pillow` y `opencv-python-headless`). Sin cambios de datos.
+Nuevas dependencias: `pillow` y `opencv-python-headless` (menú *Preview* del catálogo).
+Tras `empujar.bat`, ejecuta `sincronizar.bat` en la instancia (parte 2): usa el Python de `.venv` e instala `requirements.txt` solo, porque cambió.
+Sin ese paso, *Preview* muestra «Pillow is not installed». Instalación manual, si hiciera falta, con el Python del entorno: `.venv\Scripts\python.exe -m pip install -r requirements.txt` (un `pip` global no sirve si la GUI arranca con `.venv`).
+Sin cambios de datos.

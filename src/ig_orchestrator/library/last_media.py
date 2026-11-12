@@ -33,8 +33,12 @@ def media_folder(account_dir: str | Path, kind: str) -> Path:
     return base / _REEL_SUBFOLDER if kind == KIND_REEL else base
 
 
-def find_last_media(account_dir: str | Path, kind: str) -> LastMedia | None:
-    """Return the last post (account root) or reel (``reels`` sub-folder), or ``None`` if none."""
+def list_media(account_dir: str | Path, kind: str) -> list[LastMedia]:
+    """Media of the folder in navigation order, oldest first (the last item is the "last" one).
+
+    Files whose name has a ``YYYY-MM-DD HH.MM.SS`` stamp are ordered by that stamp (then media id).
+    When none has it, every photo/video is ordered by modification time.
+    """
 
     folder = media_folder(account_dir, kind)
     named: list[tuple[datetime, int, os.DirEntry[str]]] = []
@@ -57,14 +61,22 @@ def find_last_media(account_dir: str | Path, kind: str) -> LastMedia | None:
                 else:
                     others.append((mtime, entry))
     except OSError:
-        return None
-    if named:
-        stamp, _media_id, entry = max(named, key=lambda item: (item[0], item[1]))
-        return _build(entry, stamp, True)
-    if others:
-        mtime, entry = max(others, key=lambda item: item[0])
-        return _build(entry, datetime.fromtimestamp(mtime), False)
-    return None
+        return []
+    try:
+        if named:
+            named.sort(key=lambda item: (item[0], item[1], item[2].name))
+            return [_build(entry, stamp, True) for stamp, _media_id, entry in named]
+        others.sort(key=lambda item: (item[0], item[1].name))
+        return [_build(entry, datetime.fromtimestamp(mtime), False) for mtime, entry in others]
+    except OSError:
+        return []
+
+
+def find_last_media(account_dir: str | Path, kind: str) -> LastMedia | None:
+    """Return the last post (account root) or reel (``reels`` sub-folder), or ``None`` if none."""
+
+    items = list_media(account_dir, kind)
+    return items[-1] if items else None
 
 
 def _build(entry: os.DirEntry[str], taken_at: datetime, from_name: bool) -> LastMedia:

@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.33.0 - feat-uc2-30: navegar entre archivos en el Preview y fecha sin hora
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* **Carrusel:** botones **<** / **>** a los lados de la imagen y teclas **←** / **→** para recorrer los archivos en orden de filename (solo los de nombre con fecha; si ninguno la tiene, todos por mtime). Abre en el último (**>** desactivado), con contador «n / total». Al cambiar de archivo se detiene la reproducción; una carga lenta de un archivo ya abandonado se descarta.
+* `library/last_media.py`: `list_media` (orden antiguo→nuevo, desempate por media id); `find_last_media` pasa a ser su último elemento.
+
+### Cambiado
+* La caja **Fecha** muestra solo `YYYY-MM-DD` (sin hora).
+
+### Archivos
+* Modificados: `library/last_media.py`, `gui/library/media_preview.py`, `tests/test_last_media.py`, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3}.md`, `library/MODULE.md`, `inst_sync/CAMBIOS.md` (nota de la entrada v4.32.0), `tasks/done/v3/feat-uc2-30.md`.
+
+### Pruebas
+* Tests nuevos de `list_media` (orden, desempate, sin fecha por mtime, carpeta inexistente).
+* Modal probada con Tk real sobre 3 fotos: abre en 3/3, ← y `<` retroceden, → avanza, botones se activan/desactivan en los extremos, fecha sin hora.
+* No probado: navegación con vídeos reales ni con `G:` real.
+
+
 ## v4.32.1 - fix feat-uc2-30: el menú Preview daba AttributeError
 
 Fecha: 2026-11-12 · Rama: `v4/main`
