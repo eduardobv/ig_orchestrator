@@ -86,16 +86,19 @@ class MediaPreviewMixin:
         except FsOpsError:
             messagebox.showinfo(t("plan.title"), t("fsops.offline"), parent=self.root)
             return
-        title = t("preview.title_post" if kind == KIND_POST else "preview.title_reel", username=username)
         window = tk.Toplevel(self.root)
-        window.title(title)
         window.transient(self.root)
         window.geometry("700x880")
         frame = ttk.Frame(window, padding=12)
         frame.pack(fill=tk.BOTH, expand=True)
         frame.columnconfigure(1, weight=1)
         # items = media in navigation order (oldest first); gen discards loads of files already left
-        state = {"closed": False, "playing": False, "stop": threading.Event(), "items": [], "index": -1, "gen": 0}
+        state = {"closed": False, "playing": False, "stop": threading.Event(), "items": [], "index": -1, "gen": 0, "kind": kind}
+
+        def set_title() -> None:
+            window.title(t("preview.title_post" if state["kind"] == KIND_POST else "preview.title_reel", username=username))
+
+        set_title()
 
         carousel = ttk.Frame(frame)
         carousel.grid(row=0, column=0, columnspan=3, sticky="nsew", pady=(0, 4))
@@ -143,6 +146,8 @@ class MediaPreviewMixin:
         external_button.pack(side=tk.LEFT, padx=(6, 0))
         folder_button = ttk.Button(buttons, text=t("preview.open_folder"), state="disabled")
         folder_button.pack(side=tk.LEFT, padx=(6, 0))
+        switch_button = ttk.Button(buttons, text="", command=lambda: switch_kind())
+        switch_button.pack(side=tk.LEFT, padx=(18, 0))
 
         def close() -> None:
             state["closed"] = True
@@ -289,28 +294,57 @@ class MediaPreviewMixin:
             show_photo(ImageTk.PhotoImage(item))
             window.after(delay, lambda: pump(frames, stop, delay))
 
-        def listing_worker() -> None:
+        def switch_label() -> None:
+            switch_button.configure(text=t("preview.switch_to_reel" if state["kind"] == KIND_POST else "preview.switch_to_post"))
+
+        def switch_kind() -> None:
+            """Swap post <-> reel inside the same window and open on the last file of the other kind."""
+
+            stop_playback()
+            state["kind"] = KIND_REEL if state["kind"] == KIND_POST else KIND_POST
+            state["items"] = []
+            state["index"] = -1
+            state["gen"] += 1
+            set_title()
+            switch_label()
+            counter.set("")
+            for var in vars_.values():
+                var.set("-")
+            prev_button.configure(state="disabled")
+            next_button.configure(state="disabled")
+            play_button.configure(state="disabled")
+            external_button.configure(state="disabled")
+            folder_button.configure(state="disabled")
+            image_label.configure(image="", text=t("preview.loading"))
+            image_label.image = None
+            start_listing()
+
+        def listing_worker(listed_kind: str) -> None:
             try:
-                items = list_media(account_dir, kind)
+                items = list_media(account_dir, listed_kind)
             except Exception:  # noqa: BLE001 - treated as "nothing found"
                 items = []
             if not state["closed"]:
                 try:
-                    self.root.after(0, lambda: loaded(items))
+                    self.root.after(0, lambda: loaded(items, listed_kind))
                 except (tk.TclError, RuntimeError):
                     pass
 
-        def loaded(items: list[LastMedia]) -> None:
-            if state["closed"]:
-                return
+        def loaded(items: list[LastMedia], listed_kind: str) -> None:
+            if state["closed"] or listed_kind != state["kind"]:
+                return  # the user already switched to the other kind
             if not items:
-                image_label.configure(text=t("preview.none", folder=media_folder(account_dir, kind)))
+                image_label.configure(text=t("preview.none", folder=media_folder(account_dir, listed_kind)))
                 return
             state["items"] = items
             show(len(items) - 1)  # open on the last one
             window.focus_set()
 
-        threading.Thread(target=listing_worker, daemon=True).start()
+        def start_listing() -> None:
+            threading.Thread(target=listing_worker, args=(state["kind"],), daemon=True).start()
+
+        switch_label()
+        start_listing()
 
 
 __all__ = ["MediaPreviewMixin", "KIND_POST", "KIND_REEL"]

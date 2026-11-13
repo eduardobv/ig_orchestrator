@@ -391,4 +391,5 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Navegación (v4.33.0):** botones **<** y **>** a los lados de la foto/vídeo y las teclas **←** / **→**. Recorren los archivos con fecha en el nombre en orden de filename: **<** va al anterior (más antiguo), **>** al siguiente (más nuevo). Abre en el último, así que **>** empieza desactivado; un contador («3 / 120») indica la posición. Si ningún archivo tiene fecha en el nombre, se recorren por fecha de modificación.
 * **Cajas copiables** (con botón Copiar): **Fecha** (grande, solo `YYYY-MM-DD`, sin hora), archivo, tamaño y ruta.
 * **Abrir carpeta contenedora:** abre el Explorador de Windows con el archivo seleccionado.
+* **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.

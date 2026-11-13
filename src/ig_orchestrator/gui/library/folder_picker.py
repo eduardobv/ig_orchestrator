@@ -92,7 +92,7 @@ def pick_folder(
     window = tk.Toplevel(parent)
     window.title(title)
     window.transient(parent)
-    window.geometry("520x640")
+    window.geometry(f"520x{min(860, max(640, window.winfo_screenheight() - 90))}")
     frame = ttk.Frame(window, padding=10)
     frame.pack(fill=tk.BOTH, expand=True)
     frame.columnconfigure(0, weight=1)

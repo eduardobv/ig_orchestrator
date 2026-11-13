@@ -1035,6 +1035,8 @@
   "preview.stop": "■ Detener",
   "preview.open_player": "Abrir con reproductor",
   "preview.open_folder": "Abrir carpeta contenedora",
+  "preview.switch_to_reel": "Cambiar a último reel",
+  "preview.switch_to_post": "Cambiar a último post",
   "preview.close": "Cerrar",
   "preview.none": "No hay fotos ni vídeos en {folder}",
   "preview.no_pillow": "Falta instalar Pillow (pip install pillow).",

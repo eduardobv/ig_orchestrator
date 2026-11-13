@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.35.0 - feat-uc2-32: alternar post/reel en Preview y modal «Move to…» más alta
+
+Fecha: 2026-11-13 · Rama: `v4/main`
+
+### Añadido
+* Modal **Preview**: botón **Cambiar a último reel / Cambiar a último post** (junto a «Abrir carpeta contenedora»). Cambia de tipo dentro de la misma ventana, abre en el último archivo del otro tipo y actualiza el título. Una carga lenta del tipo anterior se descarta.
+
+### Cambiado
+* Modal **Move to…** (selector de carpetas): alto inicial 860 px (antes 640), limitado a la altura de la pantalla, para ver el árbol completo sin ampliar a mano.
+
+### Archivos
+* Modificados: `gui/library/media_preview.py`, `gui/library/folder_picker.py`, `gui/shared/locales/{en,es}.json` (`preview.switch_to_reel`, `preview.switch_to_post`), `docs/manual-usuario.md`, versión.
+
+### Pruebas
+* Suite `python -m pytest -q`: 895 passed. Interfaz Tk no probada manualmente en esta sesión.
+
 ## v4.34.0 - feat-uc2-31: modos de carpetas -Deleted / -Inactive en el catálogo
 
 Fecha: 2026-11-12 · Rama: `v4/main`

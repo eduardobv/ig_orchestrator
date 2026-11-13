@@ -1035,6 +1035,8 @@
   "preview.stop": "■ Stop",
   "preview.open_player": "Open with player",
   "preview.open_folder": "Open containing folder",
+  "preview.switch_to_reel": "Switch to last reel",
+  "preview.switch_to_post": "Switch to last post",
   "preview.close": "Close",
   "preview.none": "No photos or videos in {folder}",
   "preview.no_pillow": "Pillow is not installed (pip install pillow).",
