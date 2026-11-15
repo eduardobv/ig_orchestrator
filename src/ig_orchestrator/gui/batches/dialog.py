@@ -45,6 +45,13 @@ from ig_orchestrator.gui.batches.extract import (
     list_completed_usernames,
     suggest_extract_name,
 )
+from ig_orchestrator.gui.batches.eta import (
+    average_seconds_per_url,
+    estimate_seconds,
+    format_batch_date,
+    format_duration,
+    pending_url_counts,
+)
 from ig_orchestrator.gui.batches.restart import restart_batch
 from ig_orchestrator.gui.batch_resume_service import (
     AccountRuntimeProgress,
@@ -133,9 +140,10 @@ from ig_orchestrator.gui.text_edit import (
     read_clipboard,
 )
 from ig_orchestrator.gui.theme import Tooltip, compact_icon_button, icon_button
-from ig_orchestrator.gui.treeview_sort import bind_treeview_sort
+from ig_orchestrator.gui.shared.treeview_sort import _sort_key, bind_treeview_sort
 from ig_orchestrator.input.batch_creation_service import DuplicateBatchNameError
 from ig_orchestrator.models import AccountHistoryStatus
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
@@ -192,15 +200,33 @@ class BatchesDialogMixin:
             tab.columnconfigure(0, weight=1)
             tab.rowconfigure(0, weight=1)
 
-        columns = ("date", "name", "id", "status", "urls", "progress")
+        columns = ("id", "name", "status", "urls", "eta", "date", "progress")
         column_defs = (
-            ("date", "Fecha", 170, "w"),
-            ("name", "Nombre", 240, "w"),
             ("id", "Batch ID", 75, "w"),
+            ("name", "Nombre", 240, "w"),
             ("status", "Estado", 120, "w"),
             ("urls", "URLs", 70, "e"),
+            ("eta", "Tiempo Estimado", 120, "e"),
+            ("date", "Fecha", 170, "w"),
             ("progress", "Cuentas", 250, "w"),
         )
+        column_titles = {column: title for column, title, _w, _a in column_defs}
+        eta_seconds: dict[str, float | None] = {}
+        tree_resorters: dict[int, object] = {}
+        cell_font = tkfont.nametofont("TkDefaultFont")
+
+        def fit_columns(tree: ttk.Treeview) -> None:
+            """Size every column to its widest content (heading included)."""
+            padding = 24
+            for column in columns:
+                widest = cell_font.measure(column_titles[column]) + 18  # sort arrow
+                for item in tree.get_children(""):
+                    widest = max(widest, cell_font.measure(str(tree.set(item, column))))
+                tree.column(column, width=widest + padding, stretch=column == "progress")
+
+        def _eta_key(iid: str):
+            seconds = eta_seconds.get(iid)
+            return (0, seconds) if seconds is not None else (1, 0)
 
         def make_tree(parent: ttk.Frame, *, selectmode: str = "browse") -> ttk.Treeview:
             tree = ttk.Treeview(
@@ -212,6 +238,14 @@ class BatchesDialogMixin:
             for column, title, width, anchor in column_defs:
                 tree.heading(column, text=title)
                 tree.column(column, width=width, anchor=anchor)
+            tree_resorters[id(tree)] = bind_treeview_sort(
+                tree,
+                columns,
+                title_for=lambda column: column_titles[column],
+                key_for=lambda iid, column, tr=tree: (
+                    _eta_key(iid) if column == "eta" else _sort_key(tr.set(iid, column))
+                ),
+            )
             tree.grid(row=0, column=0, sticky="nsew")
             scroll = ttk.Scrollbar(
                 parent,
@@ -260,20 +294,35 @@ class BatchesDialogMixin:
         def fill_tree(tree: ttk.Treeview, rows, empty_label: ttk.Label) -> None:
             for item in tree.get_children():
                 tree.delete(item)
+            pending = pending_url_counts(self.connection)
+            average = average_seconds_per_url(self.connection)
+            try:
+                between = float(
+                    load_run_settings(self.connection, self.settings).between_urls_seconds
+                )
+            except Exception:
+                between = 2.0
             for summary in rows:
+                seconds = estimate_seconds(
+                    pending.get(summary.batch_id, 0), average, between
+                )
+                eta_seconds[str(summary.batch_id)] = seconds
                 tree.insert(
                     "",
                     tk.END,
                     iid=str(summary.batch_id),
                     values=(
-                        summary.batch_date,
-                        summary.batch_name,
                         summary.batch_id,
+                        summary.batch_name,
                         summary.display_status,
                         summary.url_count,
+                        format_duration(seconds),
+                        format_batch_date(summary.batch_date),
                         progress_text(summary),
                     ),
                 )
+            tree_resorters[id(tree)]()
+            fit_columns(tree)
             if rows:
                 empty_label.place_forget()
             else:

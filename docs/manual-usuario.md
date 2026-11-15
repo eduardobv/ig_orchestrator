@@ -89,6 +89,8 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 
 #### Modal «Lotes guardados y ejecuciones»
 
+**Tabla de lotes (Activos e Históricos, v4.36.0):** columnas Batch ID, Nombre, Estado, URLs, **Tiempo Estimado**, Fecha (`YYYY-MM-DD HH:MM.SS`) y Cuentas, cada una ajustada a su contenido. Pulsa el título de una columna para ordenar A→Z (otro clic, Z→A). *Tiempo Estimado* = URLs pendientes × (tiempo medio por URL de los últimos intentos completados + pausa entre URLs de la configuración actual); `—` si no hay pendientes o aún no hay datos de telemetría.
+
 Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos** (COMPLETED). Ya no existe la cola de ejecución. Al seleccionar un lote activo, abajo aparece **Cuentas del lote**: username, prio, URLs, stories y start date; haz clic en el título de cualquier columna para ordenar (otra vez para invertir).
 
 | Elemento | Qué hace |

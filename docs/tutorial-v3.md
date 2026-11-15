@@ -1382,6 +1382,16 @@ Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con u
 
 Para volver al comportamiento anterior, vacía los dos campos.
 
+## Feat gui-33 · Tabla de lotes ordenable con tiempo estimado (v4.36.0)
+
+En *Lote > Lotes guardados y ejecuciones…*: columnas Batch ID, Nombre, Estado, URLs, Tiempo Estimado, Fecha, Cuentas.
+
+1. Pulsa el título **Nombre**: ordena A→Z (▲); otro clic, Z→A (▼). Igual en las demás; *Tiempo Estimado* ordena por duración real, no por texto.
+2. La fecha sale como `2026-11-15 10:20.30`.
+3. *Tiempo Estimado* usa la media de tus últimos intentos completados (telemetría) más *Pausa entre URLs* (*Configuración > Ejecución*). Cambia esa pausa y reabre la modal: el estimado cambia. Sin telemetría o sin URLs pendientes muestra `—`.
+
+Probar: crea dos lotes guardados con nombres distintos, ordena por Nombre y comprueba el cambio de orden y la flecha.
+
 ## Feat 31 · Modos de carpetas -Deleted / -Inactive (v4.34.0)
 
 Las dos casillas del catálogo (Feat 23) se sustituyen por un botón de menú **Carpetas: Normal ▾**, encima del buscador (vista árbol).

@@ -5,6 +5,7 @@ Diálogo “Lotes guardados y ejecuciones” (activos / históricos) e import/ex
 
 ## Archivos
 - `dialog.py` — mixin `_open_pending_batches` (lista de lotes, detalle de cuentas, nuevo/renombrar/borrar/mover/recuperar; sin colas desde v3.21)
+- `eta.py` — formato de fecha `YYYY-MM-DD HH:MM.SS`, media por URL (telemetría), URLs pendientes y estimación para la columna «Tiempo Estimado» (feat-gui-33). Test: `tests/gui/test_batches_eta.py`
 - `resume.py` — listados, load draft, runtime, finish/fail
 - `transfer.py` — export/import JSON
 - `manage.py` — nuevo lote vacío, renombrar, listar cuentas, borrar, recuperar del histórico (feat-uc2-21)

@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v4.36.0 · Tabla de lotes ordenable con tiempo estimado
+Sin pasos manuales (solo código; sin cambios de esquema ni ajustes). El estimado aparece cuando la instancia tiene telemetría de intentos completados.
+
 ## v4.31.0 · No publicar lotes con muchas URLs pendientes
 Nuevo ajuste en *Configuración > Instancias*: «Máx. URLs pendientes para publicar solo» (def. 10). Se crea solo. Incluye `sql/001_reopen_publication_update212.sql`: `sincronizar.bat` lo aplica una vez y reabre la publicación del lote `descargas_2026_11_10_update212` en inst1 (en otras instancias no hace nada). Después, a mano en inst1: **copia** (no muevas) las carpetas `data\<cuenta>` del paquete publicado a la carpeta de trabajo sin sobrescribir, retira ese paquete de la carpeta compartida y no lo importes en el PC principal.
 

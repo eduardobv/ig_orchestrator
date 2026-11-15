@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.36.0 - feat-gui-33: tabla de la modal de lotes ordenable, con tiempo estimado
+
+Fecha: 2026-11-15 · Rama: `v4/main`
+
+### Añadido
+* Modal **Lotes guardados y ejecuciones** (pestañas Activos e Históricos): todas las columnas se ordenan al pulsar su título (A→Z; segundo clic Z→A; ▲/▼). El orden se conserva al recargar la lista.
+* Columna nueva **Tiempo Estimado** (entre URLs y Fecha): URLs pendientes × (media de `t_total_ms` de los últimos 300 intentos COMPLETED de la telemetría + `run.bot.between_urls_seconds`). Muestra `—` si no hay URLs pendientes (p. ej. POR RENOMBRAR / históricos) o aún no hay telemetría. Ordena por su valor numérico.
+
+### Cambiado
+* Orden de columnas: Batch ID, Nombre, Estado, URLs, Tiempo Estimado, Fecha, Cuentas.
+* Fecha con formato `YYYY-MM-DD HH:MM.SS`.
+* Cada columna se ajusta a su contenido (la última, Cuentas, ocupa el resto).
+* `bind_treeview_sort` acepta `key_for` y devuelve una función para reaplicar el orden.
+
+### Archivos
+* Creados: `gui/batches/eta.py`, `tests/gui/test_batches_eta.py`.
+* Modificados: `gui/batches/dialog.py`, `gui/shared/treeview_sort.py`, `gui/batches/MODULE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* Tests nuevos de formato de fecha/duración, estimación, media y pendientes. Modal abierta con una base temporal (orden de columnas, ajuste de ancho, orden por Nombre). Suite `python -m pytest -q`: 898 passed, 1 skipped.
 ## v4.35.0 - feat-uc2-32: alternar post/reel en Preview y modal «Move to…» más alta
 
 Fecha: 2026-11-13 · Rama: `v4/main`
