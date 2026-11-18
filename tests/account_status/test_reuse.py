@@ -122,3 +122,21 @@ def test_old_table_gets_the_new_column() -> None:
                  " UNIQUE (run_id, username))")
     ensure_account_status_schema(conn)
     assert "source_run_id" in {r[1] for r in conn.execute("PRAGMA table_info(account_check_results)")}
+
+
+def test_path_filter_keeps_only_matching_accounts(service) -> None:
+    now = "2026-01-01T00:00:00"
+    root = str(service.conn.execute("SELECT path FROM path_roots WHERE code = 'LIBRARY'").fetchone()[0])
+    fav = service.conn.execute(
+        "INSERT INTO catalog_folders (parent_id, name, full_path, depth, created_at, updated_at, rel_path, kind)"
+        " VALUES (NULL, '00.FAVORITES', ?, 1, ?, ?, '00.FAVORITES', 'CATEGORY')", (root + BS + "00.FAVORITES", now, now)).lastrowid
+    for i, (name, sub) in enumerate((("dave", "A-Deleted"), ("erin", "B-Active")), start=10):
+        service.conn.execute(
+            "INSERT INTO catalog_accounts (username, folder_id, status_id, created_at, updated_at, rel_path,"
+            " legacy_lite_id) VALUES (?, ?, 1, ?, ?, ?, ?)",
+            (name, fav, now, now, "00.FAVORITES" + BS + sub + BS + name, i))
+    service.conn.commit()
+    everything = service.create_run(fav)
+    assert everything.total == 2
+    only = service.create_run(fav, path_filter=lambda rel: "-Deleted" in rel)
+    assert [r.username for r in service.results(only.id)] == ["dave"]

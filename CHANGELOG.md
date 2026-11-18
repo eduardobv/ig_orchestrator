@@ -1,5 +1,18 @@
 # Changelog
 
+## v4.38.1 - fix: Comprobar estado de las cuentas respeta «Folders: Only Deleted / Only Inactive»
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Corregido
+* Con el catálogo en *Folders: Only Deleted* (o *Only Inactive* / *Only both*), **Comprobar estado de las cuentas…** sobre una carpeta contenedora (p. ej. `00.FAVORITES`) analizaba todas sus cuentas. Ahora solo analiza las que están dentro de carpetas con ese sufijo (`-Deleted`, `-Inactive`). Los botones *Nuevo análisis* de la modal aplican el mismo filtro. En modo normal no cambia nada.
+
+### Archivos
+* Modificados: `account_status/service.py` (`create_run(path_filter=…)`), `gui/library/account_status_dialog.py`, `tests/account_status/test_reuse.py`, `docs/manual-usuario.md`, `tasks/done/v3/feat-uc2-31.md`, versión.
+
+### Pruebas
+* `python -m pytest -q tests/account_status tests/test_package_smoke.py` (21 passed). Sin probar a mano en la GUI real.
+
 ## v4.38.0 - feat-gui-35: ventana Run status más grande, total de URLs del lote y botón Normalizar
 
 Fecha: 2026-11-18 · Rama: `v4/main`

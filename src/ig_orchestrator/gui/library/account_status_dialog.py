@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import queue
+import re
 import threading
 import tkinter as tk
 import webbrowser
@@ -22,6 +23,7 @@ from ig_orchestrator.account_status.service import (
     run_checks,
 )
 from ig_orchestrator.db import connect
+from ig_orchestrator.gui.catalog.tree import folder_suffix_kind
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.library.folder_picker import pick_folder
 from ig_orchestrator.gui.library.fsops_actions import STATUS_TEXT
@@ -106,6 +108,16 @@ class AccountStatusMixin:
 
         service = AccountStatusService(self.connection)
         service.recover_interrupted()
+        # Catalog «Folders: Only Deleted / Only Inactive / Only both»: analyse just the accounts inside
+        # folders carrying that suffix, not every account under the selected container.
+        only_suffix = self._catalog_suffix_filter()[2] if folder_id is not None else None
+        path_filter = (
+            (lambda rel: any(
+                folder_suffix_kind(part) in ((only_suffix,) if isinstance(only_suffix, str) else only_suffix)
+                for part in re.split(r"[\\/]+", rel)
+            ))
+            if only_suffix else None
+        )
         folder_rel = self._fsops_service().folder(folder_id).rel_path if folder_id is not None else ""
         title = t("acs.title", folder=folder_rel or "/") if folder_id is not None else t("acs.title_all")
         window = tk.Toplevel(self.root)
@@ -343,7 +355,7 @@ class AccountStatusMixin:
             if folder_id is None:
                 return
             hours = reuse_hours(self.connection)
-            created = service.create_run(folder_id, reuse_hours=hours)
+            created = service.create_run(folder_id, reuse_hours=hours, path_filter=path_filter)
             if created.total == 0:
                 service.delete_run(created.id)
                 messagebox.showinfo(title, t("acs.empty_folder"), parent=window)

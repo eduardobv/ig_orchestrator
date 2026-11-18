@@ -208,7 +208,7 @@ El menú está dividido en seis grupos separados por líneas:
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
 | **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |
-| **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). |
+| **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). Si el catálogo está en *Folders: Only Deleted / Only Inactive / Only both*, solo analiza las cuentas de las carpetas con ese sufijo (`-Deleted`, `-Inactive`), no todas las de la carpeta elegida. |
 
 Las acciones sobre carpetas son estas siete.
 Todas las operaciones de disco muestran primero una **vista previa** (*Operación de disco*: acciones, de/a, cuentas y carpetas afectadas) y solo se ejecutan con **Ejecutar**.

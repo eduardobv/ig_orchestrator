@@ -116,8 +116,12 @@ class AccountStatusService:
         self.conn = connection
 
     # ----------------------------------------------------------------- runs
-    def create_run(self, folder_id: int, reuse_hours: int = 0) -> CheckRun:
+    def create_run(
+        self, folder_id: int, reuse_hours: int = 0, path_filter: "Callable[[str], bool] | None" = None
+    ) -> CheckRun:
         """Snapshot the accounts under ``folder_id`` (descendants included) as a new run.
+
+        ``path_filter`` (optional) keeps only the accounts whose ``rel_path`` it accepts.
 
         With ``reuse_hours`` > 0, an account already answered (exists / gone) by another analysis in that
         window keeps that answer (``source_run_id``) instead of being asked again.
@@ -126,6 +130,8 @@ class AccountStatusService:
         fs = FsOperationService(self.conn)
         folder = fs.folder(folder_id)
         accounts = fs.accounts_under(folder.rel_path)
+        if path_filter is not None:
+            accounts = [a for a in accounts if path_filter(str(a["rel_path"]))]
         now = _now()
         cursor = self.conn.execute(
             "INSERT INTO account_check_runs (folder_id, folder_rel, state, total, created_at, updated_at)"
