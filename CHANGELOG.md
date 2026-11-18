@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.37.0 - feat-gui-34: sin doble clic para ejecutar en la modal de lotes
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Cambiado
+* Modal **Lotes guardados y ejecuciones**, pestaña Activos: el doble clic sobre un lote ya no lanza el Run (se lanzaba sin querer cuando la modal tardaba en responder). Solo el botón **Ejecutar** ejecuta. El doble clic de Históricos (abrir solo lectura) no cambia.
+
+### Datos
+* Lote 276 (`descargas_2026_11_18_soffiibaby`) restaurado con `restart_batch`: PARTIAL → IMPORTED (1 cuenta, 534 URLs en PENDING, 0 registros de descarga). Copia previa: `data/orchestrator_gui.sqlite.bak_pre_restart276` (no versionada).
+
+### Archivos
+* Creado: `tests/gui/test_batches_no_double_click_run.py`. Modificados: `gui/batches/dialog.py`, `docs/manual-usuario.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` 900 passed. Sin probar a mano el clic en la GUI real.
+
 ## v4.36.0 - feat-gui-33: tabla de la modal de lotes ordenable, con tiempo estimado
 
 Fecha: 2026-11-15 · Rama: `v4/main`

@@ -1106,7 +1106,8 @@ class BatchesDialogMixin:
 
         for tree in (active_tree, history_tree):
             tree.bind("<Button-3>", lambda event, tr=tree: show_report_menu(tr, event))
-        active_tree.bind("<Double-Button-1>", lambda _event: resume_selected())
+        # v4.37.0: no double-click on an active batch (it launched Run by accident);
+        # execution only starts from the Run button.
         history_tree.bind("<Double-Button-1>", lambda _event: open_history_selected())
         notebook.bind("<<NotebookTabChanged>>", on_tab_changed)
 

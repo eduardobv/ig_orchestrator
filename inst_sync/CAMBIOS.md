@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v4.37.0 · Sin doble clic para ejecutar en la modal de lotes
+Sin pasos manuales (solo código).
+
 ## v4.36.0 · Tabla de lotes ordenable con tiempo estimado
 Sin pasos manuales (solo código; sin cambios de esquema ni ajustes). El estimado aparece cuando la instancia tiene telemetría de intentos completados.
 
