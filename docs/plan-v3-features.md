@@ -77,6 +77,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 32 ✅ | [`feat-run-32`](../tasks/done/v4/feat-run-32.md) · «Completar por http…» en Cuentas del lote y modal «Ver URLs pendientes…» (v4.21.0) | Orquestación | Con el bot caído se completa una cuenta entera en un paso | ⬤⬤○○ | 31 | 0,5 d |
 | 33 ✅ | [`feat-gui-33`](../tasks/done/v4/feat-gui-33.md) · Tabla de la modal de lotes ordenable, columna Tiempo Estimado y fecha `YYYY-MM-DD HH:MM.SS` (v4.36.0) | GUI | Ver cuánto falta de un lote | ⬤⬤○○ | 32 | 0,5 d |
 | 34 ✅ | [`feat-gui-34`](../tasks/done/v4/feat-gui-34.md) · Sin doble clic para ejecutar un lote en la modal de lotes (v4.37.0) | GUI | Evitar ejecuciones accidentales | ⬤○○○ | 33 | 0,1 d |
+| 35 ✅ | [`feat-gui-35`](../tasks/done/v4/feat-gui-35.md) · Run status más grande, total de URLs del lote y botón Normalizar (v4.38.0) | GUI | Ver todos los botones y el total de URLs | ⬤○○○ | 34 | 0,2 d |
 | 28 ✅ | [`feat-gui-28`](../tasks/done/v4/feat-gui-28.md) · Pegar URLs deja salto de línea; «Abrir en Chrome» (menú y doble clic) en Cuentas del lote (v4.19.0) | GUI | Menos pasos al pegar y abrir perfiles | ⬤○○○ | 27 | 0,2 d |
 | 27 ✅ | [`feat-gui-27`](../tasks/done/v4/feat-gui-27.md) · Casillas Deleted/Inactive, sin etiqueta URLs, nombre de lote y OwnerId más estrechos (v4.1.0) | GUI | Interfaz más limpia | ⬤○○○ | 26 | 0,2 d |
 | 26 ✅ | [`feat-gui-26`](../tasks/done/v4/feat-gui-26.md) · Iconos nuevos, botón único Ejecutar/Pausar, Pull en la botonera y Copiar junto a Pegar (v4.0.0) | GUI | Botonera más clara | ⬤⬤○○ | 25 | 0,5 d |

@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.38.0 - feat-gui-35: ventana Run status más grande, total de URLs del lote y botón Normalizar
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Cambiado
+* **Run status**: tamaño inicial 900×560 (mín. 520×320) y barra de botones anclada abajo, así *Limpiar / Advertencia / Error / Cerrar* se ven desde la primera apertura.
+* Cabecera de *Accounts in current batch*: nueva etiqueta **URLs: N** junto a **Cuentas: N** con el total de URLs (no vacías) de todas las cuentas; no depende del filtro.
+* Botón **Normalizar** (varita) de nuevo visible en la columna de acciones del editor, encima de *Limpiar editor*.
+
+### Archivos
+* Creado: `tests/gui/test_feat_gui_34.py`, `tasks/done/v4/feat-gui-35.md`. Modificados: `gui/shared/log_window.py`, `gui/batch_accounts/panel.py`, `gui/editor/panel.py`, `gui/shell/app.py`, `gui/locales/*.json`, `gui/shared/locales/*.json`, `docs/manual-usuario.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (903 passed). Sin probar a mano en la GUI real (sí en Tk de prueba: botones visibles).
+
 ## v4.37.0 - feat-gui-34: sin doble clic para ejecutar en la modal de lotes
 
 Fecha: 2026-11-18 · Rama: `v4/main`

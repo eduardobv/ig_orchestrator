@@ -362,14 +362,13 @@ class EditorPanelMixin:
             command=self._paste_urls,
             tooltip=t("tooltip.paste"),
         ).pack(side=tk.TOP, pady=1)
-        # Normalize is hidden (rarely used) but kept working: call ``_normalize_urls`` or
-        # ``self.normalize_button.pack(side=tk.TOP, pady=1)`` to bring it back.
         self.normalize_button = icon_button(
             self.url_actions,
             image=self.icons.get("wand"),
             command=self._normalize_urls,
             tooltip=t("tooltip.normalize"),
         )
+        self.normalize_button.pack(side=tk.TOP, pady=1)
         icon_button(
             self.url_actions,
             image=self.icons.get("eraser"),

@@ -299,6 +299,7 @@ class InstagramOrchestratorApp(
         )
         self.batch_filter_var = tk.StringVar()
         self.batch_count_var = tk.StringVar(value=t("label.batch_count", count=0))
+        self.batch_urls_var = tk.StringVar(value=t("label.batch_urls", count=0))
         self.username_var = tk.StringVar()
         self._editor_bound_username = ""
         self.account_date_var = tk.StringVar(value=today)

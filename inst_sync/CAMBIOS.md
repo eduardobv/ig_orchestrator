@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v4.38.0 · Run status más grande, URLs totales y botón Normalizar
+Sin pasos manuales (solo código).
+
 ## v4.37.0 · Sin doble clic para ejecutar en la modal de lotes
 Sin pasos manuales (solo código).
 

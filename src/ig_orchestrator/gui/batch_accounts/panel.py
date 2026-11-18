@@ -130,6 +130,7 @@ class BatchAccountsPanelMixin:
         header.columnconfigure(0, weight=1)
         ttk.Label(header, text=t("label.batch_accounts")).pack(side=tk.LEFT)
         ttk.Label(header, textvariable=self.batch_count_var).pack(side=tk.RIGHT)
+        ttk.Label(header, textvariable=self.batch_urls_var).pack(side=tk.RIGHT, padx=(0, 12))
         filter_row = ttk.Frame(parent)
         filter_row.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.batch_filter_entry = ttk.Entry(
@@ -313,6 +314,12 @@ class BatchAccountsPanelMixin:
 
     def _update_batch_count(self) -> None:
         total = len(self.accounts)
+        self.batch_urls_var.set(
+            t(
+                "label.batch_urls",
+                count=sum(len([u for u in a.urls if u.strip()]) for a in self.accounts),
+            )
+        )
         visible = len(self.tree.get_children()) if getattr(self, "tree", None) else total
         query = ""
         if getattr(self, "batch_filter_var", None) is not None:
