@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.39.0 - feat-gui-36: Traer descargas con botón Renombrar, «Solo nuevos» y Limpiar importados
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* **Renombrar** en la modal *Traer descargas*: tras *Importar paquetes*, carga el lote importado en la ventana principal y lanza el renombrado de siempre. Solo se habilita mientras el lote importado en esa sesión siga *Por renombrar* y sin cuentas renombradas; un paquete ya importado o un lote ya procesado no lo habilita. Con varios lotes importados, pregunta cuál.
+* Casilla **Solo nuevos** (activa por defecto): oculta los paquetes ya importados (`imported.json` o `exchange_imports`). Los incompletos o dañados siguen visibles.
+* **Limpiar importados…**: borra de la carpeta compartida (con confirmación; planificación y borrado en hilos de trabajo) los paquetes ya importados y sin archivos. Los importados con «Conservar copia en origen» no se tocan. Nunca borra carpetas sin `manifest.json` ni `.partial`.
+
+### Archivos
+* Creados: `exchange/package_filters.py`, `gui/exchange/pull_rename.py`, `tests/exchange/test_package_filters.py`, `tests/gui/test_pull_rename.py`, `tasks/done/v4/feat-gui-36.md`. Modificados: `gui/exchange/pull_dialog.py`, `gui/shared/locales/es.json` y `en.json`, `exchange/MODULE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `docs/arquitectura-v3.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (910 passed). Probado en Tk de prueba que la modal se construye con los botones. Sin probar a mano contra una compartida real ni con un lote real.
+
 ## v4.38.1 - fix: Comprobar estado de las cuentas respeta «Folders: Only Deleted / Only Inactive»
 
 Fecha: 2026-11-18 · Rama: `v4/main`

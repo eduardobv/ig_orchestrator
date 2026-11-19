@@ -15,6 +15,8 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 - `publish.py` — `publish_batches(conn, batch_ids, working, exchange_root, instance=, mode=MOVE|COPY)`: copia verificada a `<paquete>.partial`, manifiesto, **renombra** la carpeta, y solo entonces (MOVE) borra el origen. Registra `exchange_publications`. `unpublished_batches` evita publicar dos veces. `pending_url_counts` / `split_by_pending` (v4.31.0): la auto-publicación solo publica lotes con ≤ `exchange.auto_publish_max_pending` URLs pendientes (def. 10; no cuentan `COMPLETED` ni `FAILED_FINAL`); `PackageInfo.pending_urls` lo muestra el pull. Ajustes: `exchange.auto_publish`, `exchange.publish_mode` (la auto-publicación exige instancia local `WORKER`).
 - `result_import.py` — `import_package`: valida versión, verifica tamaños de `files[]`, copia a `WORKING` con `plan_pull/execute_pull`, crea o completa el lote (adjunta si existe como DRAFT/IMPORTED; si existe terminado crea `<lote>_<instancia>`), resuelve cuentas por `instagram_user_id` y luego username, crea `batch_urls` con los estados reales y **un** `batch_runs` («Imported from …»). Idempotente por `package_id` (`exchange_imports`, `imported.json`).
 
+- `package_filters.py` (v4.39.0, feat-gui-36) — `imported_package_ids`, `is_package_imported` (`imported.json` o `exchange_imports`), `filter_new_packages` (casilla «Solo nuevos»), `plan_cleanup` (importados sin datos = borrables; con datos = se respetan) y `remove_packages` (solo carpetas con `manifest.json`, nunca `.partial`). Toca el disco de la compartida: llamar desde un hilo de trabajo.
+
 ## Reglas
 
 - Cancelar deja el origen intacto para lo no procesado y sin `.part` en destino; los `.part` huérfanos se limpian en el siguiente intento.
@@ -23,4 +25,4 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 
 ## Tests
 
-`tests/exchange/test_pull.py`, `tests/gui/test_pull_dialog.py`.
+`tests/exchange/test_pull.py`, `tests/exchange/test_package_filters.py`, `tests/gui/test_pull_dialog.py`, `tests/gui/test_pull_rename.py`.

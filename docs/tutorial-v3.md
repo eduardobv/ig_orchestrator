@@ -137,6 +137,9 @@ Selecciona `inst1` y pulsa **Probar**: debe decir *accesible · escritura: Sí �
 | **Traer seleccionadas** | Trae solo las filas que marques (Ctrl/Mayús para varias). |
 | **Traer todas las listas** | Trae todas las que estén *Lista* o *Ya existe en destino*. |
 | **Cancelar** | Detiene el traspaso: lo no procesado sigue en la laptop y no quedan ficheros a medias. |
+| **Renombrar** (v4.39.0) | Se habilita tras **Importar paquetes** si el lote importado sigue *Por renombrar* y sin cuentas renombradas. Cierra la modal, carga el lote y lanza el renombrado como si pulsaras Renombrar en la ventana principal. Si importaste varios, pregunta cuál. Un paquete ya importado antes, o un lote ya procesado, no lo habilita. |
+| **Solo nuevos** (v4.39.0) | Activa por defecto: oculta de la tabla los paquetes ya importados (marcados con `imported.json` o registrados en `exchange_imports`). Desmárcala para verlos. Los paquetes incompletos o dañados siguen visibles. |
+| **Limpiar importados…** (v4.39.0) | Calcula en segundo plano qué paquetes están importados y sin archivos, los lista y, tras confirmar, los borra de la carpeta compartida. Los importados con «Conservar copia en origen» (aún con archivos) no se tocan. **Cómo probarlo:** importa un paquete de prueba, pulsa *Limpiar importados…* y comprueba que su carpeta desaparece de la compartida. |
 
 ### Qué ve (y qué NO ve) la app — importante
 
