@@ -454,6 +454,11 @@ def _patch_library_schema(connection: Connection) -> None:
         ), datetime('now')
         """
     )
+    # feat-gui-38: a published package can be updated in place (revision N+1) and the MAIN side
+    # imports only what is newer than the revision it already has.
+    _add_column_if_missing(connection, "exchange_publications", "revision", "INTEGER NOT NULL DEFAULT 1")
+    _add_column_if_missing(connection, "exchange_imports", "revision", "INTEGER NOT NULL DEFAULT 1")
+    _add_column_if_missing(connection, "exchange_imports", "batch_ids", "TEXT")
 
 
 def backup_before_library_migration(connection: Connection) -> Path | None:

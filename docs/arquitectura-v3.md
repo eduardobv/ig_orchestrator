@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.40.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.41.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -110,6 +110,10 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 
 `disk_state`: `PRESENT`, `MISSING`, `TRASHED`, `UNKNOWN`. `media_index.kind`: 0 raíz, 1 reels, 2 story, 3 highlights; `ext`: 0 jpg, 1 jpeg, 2 mp4; `taken_at`: fecha del nombre como segundos naive.
 Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NOT EXISTS` / `_add_column_if_missing`) y comprueba que una base antigua se actualiza. Se hace copia de seguridad antes de la migración de biblioteca v3.
+
+### Intercambio: revisiones del paquete (v4.41.0, feat-gui-38)
+
+Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1, 2…), cada entrada de `files[]` añadida después lleva `rev` y cada cuenta actualizada `updated_revision`. `publish_update.update_published_package` copia primero los ficheros y reescribe el manifiesto **al final** (atómico), así MAIN nunca ve un manifiesto sin sus ficheros. `exchange_publications.revision` y `exchange_imports.revision/batch_ids` (columnas aditivas, `_patch_library_schema`) dicen qué revisión hay en cada lado; `import_package` con `revision > importada` aplica solo la diferencia (verifica y copia solo las cuentas con `updated_revision` nuevo, actualiza las URLs de esas cuentas en el lote importado, las deja en *Por renombrar* y no repite los ficheros de revisiones previas). Un paquete sin `revision` vale 1. Limitaciones: la actualización se aplica al lote que se importó (necesita `exchange_imports.batch_ids` o el `imported.json`); no se puede actualizar un paquete borrado de la compartida ni uno que MAIN importó bajo otro nombre sin esos datos.
 
 ### Claves de `app_settings`
 

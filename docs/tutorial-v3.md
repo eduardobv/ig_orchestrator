@@ -1385,6 +1385,18 @@ Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con u
 
 Para volver al comportamiento anterior, vacía los dos campos.
 
+## Feat gui-38 · Agregar lo completado a un package ya publicado (v4.41.0)
+
+Caso: en INST1 un lote ya se publicó (pull automático o manual) y una cuenta quedó con URLs fallidas. Después las completas y quieres que MAIN reciba esos ficheros **sin crear otro package**.
+
+1. En INST1 carga el lote > clic derecho en la cuenta > **Completar por bot…** o **Completar por http…**.
+2. Al terminar con descargas nuevas aparece «¿Agregar lo descargado ahora de @X al package Y?». Responde **Sí**.
+3. INST1 copia a ese package solo los ficheros que aún no tenía (`data/<cuenta>/…`), reescribe `manifest.json` al final con `revision` + 1 y confirma «La cuenta @X ha sido agregada al package Y». Con *MOVE* los ficheros salen de la carpeta de trabajo; con *COPY* se quedan.
+4. En MAIN abre **Traer descargas…**: el package sale como **Actualizado (rev 2)** aunque ya lo importaste (y aunque hayas activado *Solo nuevos*). **Importar paquetes** trae solo esa cuenta, actualiza sus URLs en el lote importado, la deja en *Por renombrar* y muestra «Actualizado el package Y (rev 2): cuenta(s) @X agregada(s)…».
+5. Si respondes **No**, no se publica nada y los ficheros siguen en la carpeta de trabajo de INST1.
+
+Probar: publica un lote con `COPY`, importa en MAIN, completa una cuenta en INST1 y responde Sí; en MAIN comprueba «Actualizado (rev 2)», que se importan solo los ficheros nuevos y que una segunda importación dice que ya estaba importado. Con una copia de `exchange_imports` sin `revision` (BD antigua) se asume revisión 1. **MAIN e INST1 deben tener v4.41.0**: un MAIN anterior ignora la actualización. No se probó con la carpeta compartida ni con Telegram reales.
+
 ## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
 
 Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:

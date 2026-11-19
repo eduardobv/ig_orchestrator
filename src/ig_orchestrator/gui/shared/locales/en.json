@@ -1080,5 +1080,9 @@
   "catalog.mode.both": "+ Both",
   "catalog.mode.only_deleted": "Only Deleted",
   "catalog.mode.only_inactive": "Only Inactive",
-  "catalog.mode.only_both": "Only Deleted + Inactive"
+  "catalog.mode.only_both": "Only Deleted + Inactive",
+  "pull.pkg.updated": "Updated (rev {rev})",
+  "publish.update.title": "Update published package",
+  "publish.update.ask": "@{user}'s batch was already published in package {package}.\n\nAdd what was just downloaded for @{user} to that package? The same package is updated (no new one) and MAIN will see it as 'Updated'.",
+  "publish.update.running": "[Publish] Adding @{user} to package {package}…"
 }

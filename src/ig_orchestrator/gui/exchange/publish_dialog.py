@@ -10,6 +10,11 @@ from tkinter import messagebox, ttk
 
 from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
+from ig_orchestrator.exchange.publish_update import (
+    UpdateResult,
+    find_published_package,
+    update_published_package,
+)
 from ig_orchestrator.exchange.publish import (
     PublishResult,
     local_exchange_root,
@@ -73,6 +78,63 @@ class PublishDialogMixin:
             on_done(result)
 
         threading.Thread(target=work, name="exchange-publish", daemon=True).start()
+        self.root.after(300, poll)
+
+    # ------------------------------------------- update a published package
+    def _offer_publish_update(self, batch_id: int | None, username: str) -> None:
+        """After completing an account on a WORKER: offer to add its new files to the package already
+        published for that batch (feat-gui-38). Silent when there is nothing to offer."""
+
+        if batch_id is None or not username:
+            return
+        try:
+            local = InstanceRepository(self.connection).get_local()
+            if local is None or local.role != "WORKER" or self._publish_context() is None:
+                return
+            package = find_published_package(self.connection, int(batch_id))
+            _auto, mode = read_publish_settings(self.connection)
+        except Exception:  # noqa: BLE001 - never break the completion flow
+            return
+        if package is None:
+            return
+        if not messagebox.askyesno(
+            t("publish.update.title"),
+            t("publish.update.ask", user=username, package=package.path.name),
+            parent=self.root,
+        ):
+            return
+        gui_db = Path(self.settings.sqlite_gui_db_path)
+        working = Path(self.settings.working_folder)
+        results: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            try:
+                connection = connect(gui_db)
+                try:
+                    results.put(update_published_package(connection, package, username, working, mode=mode))
+                finally:
+                    connection.close()
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                results.put(UpdateResult(username=username, package_name=package.path.name, error=str(exc)))
+
+        def poll() -> None:
+            try:
+                result = results.get_nowait()
+            except queue.Empty:
+                self.root.after(300, poll)
+                return
+            text = result.message()
+            self._write_console(f"[Publish] {text}\n")
+            self._set_status(text)
+            if result.ok:
+                messagebox.showinfo(t("publish.update.title"), text, parent=self.root)
+            elif result.nothing_new:
+                messagebox.showinfo(t("publish.update.title"), text, parent=self.root)
+            else:
+                messagebox.showwarning(t("publish.update.title"), text, parent=self.root)
+
+        self._write_console(t("publish.update.running", user=username, package=package.path.name) + "\n")
+        threading.Thread(target=work, name="exchange-publish-update", daemon=True).start()
         self.root.after(300, poll)
 
     # ----------------------------------------------------------- automatic

@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.41.0 - feat-gui-38: Agregar lo completado a un package ya publicado
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* En INST1 (WORKER), al terminar **Completar por bot…** o **Completar por http…** con descargas nuevas en un lote ya publicado, pregunta si agregarlas al package existente. **Sí**: copia solo los ficheros nuevos de la cuenta al mismo package, reescribe `manifest.json` al final con `revision` + 1 y muestra «La cuenta @X ha sido agregada al package Y». No se crea otro package.
+* En MAIN, **Traer descargas…** muestra el package como **Actualizado (rev N)**, cuenta como «nuevo» (también con *Solo nuevos*), no lo borra *Limpiar importados…* e *Importar paquetes* trae solo la diferencia: actualiza las URLs de la cuenta, la deja en *Por renombrar* y muestra «Actualizado el package Y: cuenta(s) @X agregada(s)».
+
+### Datos / formato
+* `manifest.json`: `revision` (1 por defecto), `files[].rev`, `accounts[].updated_revision`. Sin `revision` = 1 (compatible hacia atrás).
+* Columnas aditivas `exchange_publications.revision`, `exchange_imports.revision` y `exchange_imports.batch_ids`. `imported.json` guarda también `revision`.
+* **MAIN e INST1 deben tener v4.41.0** (ver `inst_sync/CAMBIOS.md`).
+
+### Archivos
+* Creados: `exchange/publish_update.py`, `tests/exchange/test_publish_update.py`, `tests/gui/test_publish_update_offer.py`, `tasks/done/v4/feat-gui-38.md`.
+* Modificados: `exchange/manifest.py`, `exchange/result_import.py`, `exchange/package_filters.py`, `db/gui_migrations.py`, `gui/exchange/publish_dialog.py`, `gui/exchange/pull_dialog.py`, `gui/batch_accounts/bot_complete_actions.py`, `gui/batch_accounts/problem_urls.py`, locales es/en, `tests/gui/test_bot_complete_actions.py`, `exchange/MODULE.md`, `gui/CLAUDE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (936 passed). Ida y vuelta publicar → importar → completar → actualizar → importar la diferencia con SQLite y carpetas temporales; corte durante la actualización (sin huérfanos ni manifiesto tocado); oferta de la GUI con cuadros simulados. **No probado** con la carpeta compartida real, dos instancias reales ni Telegram.
+
 ## v4.40.0 - feat-gui-37: Completar por bot, Parar ejecución cuenta y estado por URL en la barra
 
 Fecha: 2026-11-19 · Rama: `v4/main`

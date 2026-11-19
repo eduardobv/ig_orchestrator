@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v4.41.0 · Agregar lo completado a un package ya publicado
+Sin pasos manuales de datos (las columnas `revision`/`batch_ids` de `exchange_publications` y `exchange_imports` se crean solas al abrir la app). **Actualiza INST1 y MAIN a la vez:** un MAIN anterior ignora las actualizaciones de un package ya importado.
+
 ## v4.38.0 · Run status más grande, URLs totales y botón Normalizar
 Sin pasos manuales (solo código).
 

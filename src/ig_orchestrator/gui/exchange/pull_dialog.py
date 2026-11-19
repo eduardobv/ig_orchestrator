@@ -24,7 +24,9 @@ from ig_orchestrator.exchange.manifest import PackageInfo, scan_packages
 from ig_orchestrator.exchange.package_filters import (
     filter_new_packages,
     imported_package_ids,
+    imported_revisions,
     is_package_imported,
+    is_package_updated,
     plan_cleanup,
     remove_packages,
 )
@@ -267,10 +269,13 @@ class PullDialogMixin:
             pkg_by_item: dict[str, PackageInfo] = {}
             try:
                 done_ids = imported_package_ids(self.connection)
+                revisions = imported_revisions(self.connection)
             except Exception:  # noqa: BLE001 - fall back to the imported.json marker only
                 done_ids = set()
+                revisions = {}
+            state["done_ids"], state["revisions"] = done_ids, revisions
             visible = (
-                {id(p) for p in filter_new_packages(state["packages"], done_ids)}
+                {id(p) for p in filter_new_packages(state["packages"], done_ids, revisions)}
                 if only_new_var.get()
                 else None
             )
@@ -279,6 +284,8 @@ class PullDialogMixin:
                     continue
                 if package.problem:
                     status_text = package.problem
+                elif is_package_updated(package, done_ids, revisions):
+                    status_text = t("pull.pkg.updated", rev=package.revision)
                 elif is_package_imported(package, done_ids):
                     status_text = t("pull.pkg.imported")
                 else:
@@ -394,9 +401,16 @@ class PullDialogMixin:
         def start_import() -> None:
             by_item: dict[str, PackageInfo] = state["pkg_by_item"]
             chosen = [by_item[i] for i in tree.selection() if i in by_item]
+            done_ids, revisions = state.get("done_ids", set()), state.get("revisions", {})
+
+            def importable(package: PackageInfo) -> bool:
+                return not package.problem and (
+                    not package.imported or is_package_updated(package, done_ids, revisions)
+                )
+
             if not chosen:
-                chosen = [p for p in by_item.values() if not p.problem and not p.imported]
-            chosen = [p for p in chosen if not p.problem and not p.imported]
+                chosen = [p for p in by_item.values() if importable(p)]
+            chosen = [p for p in chosen if importable(p)]
             if not chosen:
                 messagebox.showinfo(t("pull.title"), t("pull.pkg.none"), parent=window)
                 return
@@ -479,9 +493,10 @@ class PullDialogMixin:
                     connection = connect(gui_db)
                     try:
                         ids = imported_package_ids(connection)
+                        revisions = imported_revisions(connection)
                     finally:
                         connection.close()
-                    state["queue"].put(("clean_plan", plan_cleanup(packages, ids)))
+                    state["queue"].put(("clean_plan", plan_cleanup(packages, ids, revisions)))
                 except Exception as exc:  # noqa: BLE001 - shown to the user
                     state["queue"].put(("error", str(exc)))
 
@@ -543,7 +558,7 @@ class PullDialogMixin:
                         state["just_imported"] = [
                             bid
                             for _package, result in payload
-                            if result.ok and not result.skipped_duplicate
+                            if result.ok and not result.skipped_duplicate and not result.is_update
                             for bid in result.batch_ids
                         ]
                         set_busy(False)
@@ -595,18 +610,25 @@ class PullDialogMixin:
     def _finish_import(self, window: tk.Toplevel, results: list, status_var: tk.StringVar) -> None:
         lines = []
         imported_batches = 0
+        updates: list[str] = []  # «Actualizado el package ...» (feat-gui-38)
         for package, result in results:
             label = f"{package.source_instance} · {', '.join(package.batch_names)}"
             lines.append(f"{label}: {result.summary()}")
             lines.extend(f"    ! {warning}" for warning in result.warnings)
-            imported_batches += len(result.batch_ids) if result.ok and not result.skipped_duplicate else 0
+            if result.ok and result.is_update:
+                updates.append(result.summary())
+            elif result.ok and not result.skipped_duplicate:
+                imported_batches += len(result.batch_ids)
         body = "Importar paquetes:\n" + "\n".join(lines) + "\n"
         self._write_console(body)
         status_var.set(results[-1][1].summary() if results else "")
-        if imported_batches:
+        if imported_batches or updates:
             self._reload_catalog()
             self._update_pending_button_label()
-            messagebox.showinfo(t("pull.title"), t("pull.pkg.done", batches=imported_batches), parent=window)
+            text = t("pull.pkg.done", batches=imported_batches) if imported_batches else ""
+            if updates:
+                text = (text + "\n\n" if text else "") + "\n".join(updates)
+            messagebox.showinfo(t("pull.title"), text, parent=window)
         elif any(not r.ok for _p, r in results):
             messagebox.showwarning(t("pull.title"), body, parent=window)
 

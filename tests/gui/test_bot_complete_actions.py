@@ -41,6 +41,12 @@ class Host(AccountActionsMixin, BotCompleteMixin):
         self.cancel_requested = False
         self.run_monitor = None
         self._run_notice = ""
+        self.scheduled: list = []
+        self.root = SimpleNamespace(after=lambda delay, fn: self.scheduled.append(fn))
+        self.offers: list[tuple] = []
+
+    def _offer_publish_update(self, batch_id, username) -> None:
+        self.offers.append((batch_id, username))
 
     def _is_main_instance(self) -> bool:
         return False  # a WORKER: the new actions must not need MAIN
@@ -142,6 +148,9 @@ def test_finish_closes_the_run_and_reports(tmp_path: Path) -> None:
         assert "@alice" in host._bot_complete_summary and "1" in host._bot_complete_summary
         assert any("Por renombrar" in line for line in host.console)  # renamed account reopened
         assert conn.execute("SELECT status FROM url_jobs WHERE id = ?", (ids[1],)).fetchone()[0] == "FAILED_FINAL"
+        assert len(host.scheduled) == 1  # feat-gui-38: the publish-update offer is scheduled, not blocking
+        host.scheduled[0]()
+        assert host.offers == [(batch_id, "alice")]
         host._finish_bot_complete()  # idempotent
 
 

@@ -52,6 +52,16 @@ class PackageInfo:
     imported: bool = False
     problem: str = ""
     manifest: dict = field(default_factory=dict)
+    # feat-gui-38: a package grows in place (revision 1, 2, ...); ``imported_revision`` is what the
+    # ``imported.json`` marker says this side already imported (0 = not imported).
+    revision: int = 1
+    imported_revision: int = 0
+
+    def update_available(self, db_revision: int | None = None) -> bool:
+        """True when the package was imported but now holds a newer revision."""
+
+        done = self.imported_revision if db_revision is None else db_revision
+        return done > 0 and self.revision > done
 
     @property
     def pending_urls(self) -> int:
@@ -167,6 +177,7 @@ def build_manifest(
         "format": FORMAT,
         "format_version": FORMAT_VERSION,
         "package_id": package_id,
+        "revision": 1,
         "created_at": _now(),
         "source": {"instance": instance, "app_version": __version__, "schema_user_version": version},
         "min_reader_version": MIN_READER_VERSION,
@@ -208,6 +219,8 @@ def read_package(directory: Path, *, app_version: str = __version__) -> PackageI
     info = PackageInfo(directory, "", "", "", [], 0, 0, 0)
     manifest_path = directory / MANIFEST_NAME
     info.imported = (directory / IMPORTED_NAME).is_file()
+    if info.imported:
+        info.imported_revision = _marker_revision(directory / IMPORTED_NAME)
     if directory.name.endswith(PARTIAL_SUFFIX) or not manifest_path.is_file():
         info.problem = "Incompleto (sin manifiesto)"
         return info
@@ -218,6 +231,7 @@ def read_package(directory: Path, *, app_version: str = __version__) -> PackageI
         return info
     files = data.get("files") or []
     info.package_id = str(data["package_id"])
+    info.revision = manifest_revision(data)
     info.source_instance = str((data.get("source") or {}).get("instance", ""))
     info.created_at = str(data.get("created_at", ""))
     info.batch_names = [str(b.get("batch_name", "")) for b in data["batches"]]
@@ -226,6 +240,29 @@ def read_package(directory: Path, *, app_version: str = __version__) -> PackageI
     info.bytes = sum(int(f.get("size", 0)) for f in files)
     info.manifest = data
     return info
+
+
+def manifest_revision(data: dict) -> int:
+    try:
+        return max(1, int(data.get("revision") or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def file_revision(entry: dict) -> int:
+    """Revision in which a ``files[]`` entry was added (entries without ``rev`` are revision 1)."""
+
+    try:
+        return max(1, int(entry.get("rev") or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _marker_revision(path: Path) -> int:
+    try:
+        return max(1, int(json.loads(path.read_text(encoding="utf-8")).get("revision") or 1))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 1
 
 
 def scan_packages(root: Path, *, app_version: str = __version__) -> list[PackageInfo]:

@@ -222,3 +222,8 @@ class BotCompleteMixin:
         self._write_console(summary + "\n")
         if result.needs_rename:
             self._write_console(t("botc.needs_rename", user=ctx["username"]) + "\n")
+        if result.completed:
+            # feat-gui-38: WORKER only; asks whether to add the new files to the published package.
+            self.root.after(
+                300, lambda: self._offer_publish_update(ctx.get("batch_id"), str(ctx["username"]))
+            )

@@ -381,6 +381,9 @@ class ProblemUrlsMixin:
                             self._refresh_runtime_progress()
                     except Exception:  # noqa: BLE001 - informative only
                         pass
+                    # feat-gui-38: WORKER only; add the new files to the package already published.
+                    published_batch = self.active_batch_id
+                    self.root.after(300, lambda: self._offer_publish_update(published_batch, username))
                 if progress.error:
                     messagebox.showerror(
                         t("complete_http.title"),

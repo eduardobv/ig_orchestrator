@@ -1080,5 +1080,9 @@
   "catalog.mode.both": "+ Ambas",
   "catalog.mode.only_deleted": "Solo Deleted",
   "catalog.mode.only_inactive": "Solo Inactive",
-  "catalog.mode.only_both": "Solo Deleted + Inactive"
+  "catalog.mode.only_both": "Solo Deleted + Inactive",
+  "pull.pkg.updated": "Actualizado (rev {rev})",
+  "publish.update.title": "Actualizar package publicado",
+  "publish.update.ask": "El lote de @{user} ya se publicó en el package {package}.\n\n¿Agregar lo descargado ahora de @{user} a ese package? Se actualiza el mismo package (no se crea otro) y MAIN lo verá como «Actualizado».",
+  "publish.update.running": "[Publish] Agregando @{user} al package {package}…"
 }

@@ -35,14 +35,42 @@ def imported_package_ids(conn: sqlite3.Connection) -> set[str]:
         return set()
 
 
+def imported_revisions(conn: sqlite3.Connection) -> dict[str, int]:
+    """``{package_id: revision this instance imported}`` (feat-gui-38)."""
+
+    try:
+        return {str(r[0]): int(r[1] or 1) for r in conn.execute("SELECT package_id, revision FROM exchange_imports")}
+    except sqlite3.Error:
+        return {}
+
+
 def is_package_imported(package: PackageInfo, imported_ids: set[str]) -> bool:
     return package.imported or bool(package.package_id and package.package_id in imported_ids)
 
 
-def filter_new_packages(packages: list[PackageInfo], imported_ids: set[str]) -> list[PackageInfo]:
-    """Packages not imported yet (broken or incomplete ones stay visible: they need attention)."""
+def is_package_updated(
+    package: PackageInfo, imported_ids: set[str], revisions: dict[str, int] | None = None
+) -> bool:
+    """Imported before, but the package now holds a newer revision (an account was added to it)."""
 
-    return [p for p in packages if not is_package_imported(p, imported_ids)]
+    if package.problem or not is_package_imported(package, imported_ids):
+        return False
+    db_revision = (revisions or {}).get(package.package_id)
+    if db_revision is None and package.imported_revision == 0:
+        db_revision = 1  # known only by the database (no marker): revision 1 was imported
+    return package.update_available(db_revision)
+
+
+def filter_new_packages(
+    packages: list[PackageInfo], imported_ids: set[str], revisions: dict[str, int] | None = None
+) -> list[PackageInfo]:
+    """Packages not imported yet or updated since (broken or incomplete ones stay visible)."""
+
+    return [
+        p
+        for p in packages
+        if not is_package_imported(p, imported_ids) or is_package_updated(p, imported_ids, revisions)
+    ]
 
 
 def package_has_data(package: PackageInfo) -> bool:
@@ -55,11 +83,15 @@ def package_has_data(package: PackageInfo) -> bool:
     return False
 
 
-def plan_cleanup(packages: list[PackageInfo], imported_ids: set[str]) -> CleanupPlan:
+def plan_cleanup(
+    packages: list[PackageInfo], imported_ids: set[str], revisions: dict[str, int] | None = None
+) -> CleanupPlan:
     plan = CleanupPlan()
     for package in packages:
         if package.problem or not is_package_imported(package, imported_ids):
             continue
+        if is_package_updated(package, imported_ids, revisions):
+            continue  # a newer revision still waits to be imported
         (plan.with_data if package_has_data(package) else plan.removable).append(package)
     return plan
 
