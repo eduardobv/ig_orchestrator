@@ -175,9 +175,13 @@ class BatchOrchestrator:
                     accounts=processable_accounts,
                 )
             )
-            if self._fallback is not None:
+            if self._fallback is not None and not self._stopped_by_failures():
                 account_results.extend(await self._process_http_phase(batch_id))
-            if self._config.global_retry_queue and not self._fallback_aborted():
+            if (
+                self._config.global_retry_queue
+                and not self._fallback_aborted()
+                and not self._stopped_by_failures()
+            ):
                 account_results.extend(
                     await self._process_retry_round(batch_id=batch_id)
                 )
@@ -348,6 +352,11 @@ class BatchOrchestrator:
     def _fallback_aborted(self) -> bool:
         return bool(self._fallback is not None and self._fallback.aborted)
 
+    def _stopped_by_failures(self) -> bool:
+        """feat-gui-37: the account orchestrator hit its consecutive-failures limit."""
+
+        return bool(getattr(self._account_orchestrator, "stopped_by_failures", False) is True)
+
     async def _process_http_phase(self, batch_id: int) -> list[AccountOrchestratorResult]:
         """Finish the accounts parked by the HTTP fallback (HTTP-only final mode).
 
@@ -412,6 +421,9 @@ class BatchOrchestrator:
         skipped: set[int] = set()
         rounds = 0
         while True:
+            if self._stopped_by_failures():
+                logger.warning("Retry round stopped: too many consecutive failures")
+                break
             if self._fallback_aborted() or (
                 self._fallback is not None and self._fallback.bot_blocked
             ):
@@ -577,6 +589,8 @@ class BatchOrchestrator:
         for account_index, (account, scope) in enumerate(planned, start=1):
             if self._fallback_aborted():
                 logger.warning("Batch stopped by the bot-down guard")
+                break
+            if self._stopped_by_failures():
                 break
             current_account = self._account_repository.get_by_id(account.id)
             if (

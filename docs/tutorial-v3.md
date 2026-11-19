@@ -1385,6 +1385,18 @@ Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con u
 
 Para volver al comportamiento anterior, vacía los dos campos.
 
+## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
+
+Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:
+
+1. Carga el lote (no finalizado) > clic derecho en la cuenta > **Completar por bot…** (funciona en MAIN y en WORKER).
+2. Elige *Descargar todas* o *Solo las primeras N* y **Parar tras N fallos seguidos** (3; pon 0 para no parar solo). Pulsa **Iniciar**.
+3. Mira la barra de estado: `Bot @cuenta: URL 7/35 · ok 4 · media not found 3 · otros 0 · último: media not found`. Si el bot sigue dando «media not found», pulsa **clic derecho > Parar ejecución cuenta** (o espera al límite de fallos).
+4. Al terminar o parar, lo no alcanzado vuelve a quedar fallido. Para esas URLs usa **Completar por http…** (que ahora también se puede parar con **Parar ejecución cuenta**).
+5. Si la cuenta estaba renombrada y se descargó algo, vuelve a *Por renombrar* (la consola lo avisa).
+
+Probar: con una cuenta con URLs fallidas, lanza *Completar por bot…* con *Parar tras 2*; comprueba que el CLI imprime `[GUI_URL_RESULT]` y que la ejecución se corta tras dos fallos seguidos (`[GUI_RUN_STOP] 2`). Prueba también *Parar ejecución cuenta* durante un *Completar por http…* y comprueba que termina la URL en curso y no sigue. No se probó contra Telegram ni Instagram reales.
+
 ## Feat gui-33 · Tabla de lotes ordenable con tiempo estimado (v4.36.0)
 
 En *Lote > Lotes guardados y ejecuciones…*: columnas Batch ID, Nombre, Estado, URLs, Tiempo Estimado, Fecha, Cuentas.

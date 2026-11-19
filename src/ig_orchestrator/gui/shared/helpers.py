@@ -43,6 +43,11 @@ _ACCOUNT_PROGRESS_RE = re.compile(
 )
 _BOT_STATUS_RE = re.compile(r"\[GUI_BOT_STATUS\]\s+(?P<state>STALLED|RESUMED)")
 _HTTP_STATUS_RE = re.compile(r"\[GUI_HTTP_STATUS\]\s+(?P<text>.+)")
+_URL_RESULT_RE = re.compile(
+    r"\[GUI_URL_RESULT\]\s+(?P<username>[^:]+):\s+(?P<result>OK|FAIL)"
+    r"(?:\s+(?P<detail>[A-Za-z0-9_]+))?(?P<retry>\s+retry)?"
+)
+_RUN_STOP_RE = re.compile(r"\[GUI_RUN_STOP\]\s+(?P<count>\d+)")
 _ITEM_PROGRESS_RE = re.compile(
     r"\[GUI_ITEM_PROGRESS\]\s+(?P<username>[^:]+):\s+"
     r"(?P<percentage>\d+)%\s+\((?P<current>\d+)/(?P<total>\d+)\)"
@@ -539,6 +544,8 @@ __all__ = [
     "_BOT_STATUS_RE",
     "_HTTP_STATUS_RE",
     "_ITEM_PROGRESS_RE",
+    "_RUN_STOP_RE",
+    "_URL_RESULT_RE",
     "_account_display_status",
     "_batch_column_samples",
     "_batch_mode_details",

@@ -104,6 +104,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Comma-separated account ids of the batch: process only those.",
     )
+    run_continue_parser.add_argument(
+        "--stop-after-failures",
+        type=int,
+        default=0,
+        help="Stop the run after this many failed URLs in a row (0 = never).",
+    )
 
     audit_parser = subparsers.add_parser(
         "audit-library",
@@ -167,6 +173,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch_name=args.batch_name,
             dry_run=args.dry_run,
             account_ids=_parse_account_ids(args.accounts),
+            stop_after_failures=max(0, int(args.stop_after_failures or 0)),
         )
 
     if args.input is not None:
@@ -553,6 +560,7 @@ def _run_continue(
     batch_name: str | None = None,
     dry_run: bool = False,
     account_ids: frozenset[int] | None = None,
+    stop_after_failures: int = 0,
 ) -> int:
     execution_started_at = datetime.now(timezone.utc)
     configure_app_logging()
@@ -671,6 +679,12 @@ def _run_continue(
                     if os.environ.get("IG_ORCHESTRATOR_GUI_PROGRESS") == "1"
                     else None
                 ),
+                url_result_callback=(
+                    _print_url_result
+                    if os.environ.get("IG_ORCHESTRATOR_GUI_PROGRESS") == "1"
+                    else None
+                ),
+                stop_after_failures=stop_after_failures,
             ),
         )
         batch_orchestrator = BatchOrchestrator(
@@ -710,6 +724,16 @@ def _run_continue(
             return results
 
         results = asyncio.run(_process_all())
+        if account_orchestrator.stopped_by_failures:
+            # Read by the GUI (feat-gui-37) and by humans.
+            print(
+                f"[GUI_RUN_STOP] {account_orchestrator.consecutive_failures}",
+                flush=True,
+            )
+            print(
+                f"Run stopped after {account_orchestrator.consecutive_failures} "
+                "consecutive failed URLs (--stop-after-failures)."
+            )
         from ig_orchestrator.db.schema_mode import is_gui_schema
 
         if not is_gui_schema(connection):
@@ -944,6 +968,17 @@ def _print_bot_status(status: str) -> None:
         print("The bot stopped answering: waiting for it before sending more URLs.")
     else:
         print("The bot answered again: continuing.")
+
+
+def _print_url_result(account, job, is_retry: bool) -> None:
+    """One line per attempt for the GUI status bar (feat-gui-37): ``OK`` or ``FAIL <error>``."""
+
+    if job.status.value == "COMPLETED":
+        outcome = "OK"
+    else:
+        outcome = f"FAIL {(job.last_error_type or job.status.value).replace(' ', '_')}"
+    retry_text = " retry" if is_retry else ""
+    print(f"[GUI_URL_RESULT] {account.username}: {outcome}{retry_text}", flush=True)
 
 
 def _print_item_progress(current: int, total: int, account, job, is_retry: bool) -> None:

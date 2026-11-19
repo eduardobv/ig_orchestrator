@@ -83,6 +83,8 @@ from ig_orchestrator.gui.shared.helpers import (
     _BATCH_COLUMNS,
     _BOT_STATUS_RE,
     _HTTP_STATUS_RE,
+    _RUN_STOP_RE,
+    _URL_RESULT_RE,
     _CATALOG_COLORS,
     _ITEM_PROGRESS_RE,
     _account_display_status,
@@ -330,8 +332,18 @@ class RunControllerMixin:
         self._start_batch(batch_id)
 
 
-    def _start_batch(self, batch_id: int, *, account_ids: frozenset[int] | None = None) -> None:
-        """Run the batch; with ``account_ids`` only those accounts (right-click Run)."""
+    def _start_batch(
+        self,
+        batch_id: int,
+        *,
+        account_ids: frozenset[int] | None = None,
+        stop_after_failures: int = 0,
+    ) -> None:
+        """Run the batch; with ``account_ids`` only those accounts (right-click Run).
+
+        ``stop_after_failures`` (feat-gui-37, «Completar por bot») stops the run after that many
+        failed URLs in a row; 0 = never.
+        """
         if self.process_runner.is_running():
             return
 
@@ -372,7 +384,10 @@ class RunControllerMixin:
         self.account_run_ids = account_ids
         self.rename_button.configure(state="disabled")
         command = build_run_continue_command(
-            batch_id, dry_run=self.last_run_was_dry_run, account_ids=account_ids
+            batch_id,
+            dry_run=self.last_run_was_dry_run,
+            account_ids=account_ids,
+            stop_after_failures=stop_after_failures,
         )
         self._begin_run_monitor(batch_id, command, account_ids)
         self.account_progress_var.set("Cuentas: iniciando...")
@@ -433,6 +448,14 @@ class RunControllerMixin:
 
 
     def _handle_process_output(self, line: str) -> None:
+        result_match = _URL_RESULT_RE.search(line)
+        if result_match:
+            self._handle_url_result(result_match)  # status bar only; the log does not repeat it
+            return
+        stop_match = _RUN_STOP_RE.search(line)
+        if stop_match:
+            self._handle_run_stop(int(stop_match.group("count")))
+            return
         bot_match = _BOT_STATUS_RE.search(line)
         if bot_match:
             # The bot stopped answering: the run waits (no more URLs are sent).
@@ -504,6 +527,7 @@ class RunControllerMixin:
         self._end_run_monitor()
         if self.cancel_requested:
             mark_batch_interrupted(self.connection, batch_id)
+        self._finish_bot_complete()  # feat-gui-37: no-op unless «Completar por bot» ran
         self._refresh_runtime_progress()
         self._reload_catalog()
         self.batch_ready_for_rename = (
@@ -518,7 +542,10 @@ class RunControllerMixin:
         if not cancelled and exit_code == 0 and not self.last_run_was_dry_run:
             self._auto_publish_after_run([batch_id])
         if account_run:
-            text = t("acct.run.stopped" if cancelled else "acct.run.done", batch=batch_id)
+            text = getattr(self, "_bot_complete_summary", "") or t(
+                "acct.run.stopped" if cancelled else "acct.run.done", batch=batch_id
+            )
+            self._bot_complete_summary = ""
             self._set_status(text)
             self._write_console(text + "\n")
         elif cancelled and self.paused_batch_id == batch_id:

@@ -22,6 +22,8 @@ Lee `.env`, inicializa SQLite si falta, parsea y valida el JSON, importa el lote
 `run_continue --batch-id N` / `--batch-name X` procesa desde SQLite sin reimportar el JSON.
 `run_continue ... --accounts 3,5` (v4.25.0) procesa solo esas cuentas (ids) del lote.
 
+`run_continue ... --stop-after-failures N` (v4.40.0) para la ejecución tras N URLs fallidas seguidas (0 = nunca; lo usa «Completar por bot…»; imprime `[GUI_RUN_STOP] N`). Con `IG_ORCHESTRATOR_GUI_PROGRESS=1` cada intento imprime `[GUI_URL_RESULT]`.
+
 Tras importar un lote real se respalda el JSON en `config/bkp` y `batch.json` queda limpio (URLs fuera, metadata intacta).
 
 ## Logs y reportes

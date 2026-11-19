@@ -26,6 +26,7 @@ def build_run_continue_command(
     *,
     dry_run: bool = False,
     account_ids: frozenset[int] | None = None,
+    stop_after_failures: int = 0,
 ) -> list[str]:
     command = [
         sys.executable,
@@ -37,6 +38,8 @@ def build_run_continue_command(
     command.extend(["run_continue", "--batch-id", str(batch_id)])
     if account_ids:
         command.extend(["--accounts", ",".join(str(i) for i in sorted(account_ids))])
+    if stop_after_failures > 0:
+        command.extend(["--stop-after-failures", str(int(stop_after_failures))])
     return command
 
 

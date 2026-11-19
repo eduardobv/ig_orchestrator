@@ -60,6 +60,7 @@ from ig_orchestrator.gui.batch_resume_service import (
     mark_batch_interrupted,
     resolve_account_download_folder,
 )
+from ig_orchestrator.gui.batches.bot_complete import mark_account_needs_rename
 from ig_orchestrator.gui.batch_transfer_service import (
     BatchTransferError,
     export_batch_to_path,
@@ -295,7 +296,9 @@ class ProblemUrlsMixin:
                 )
                 return
             dialog.destroy()
-            self._start_complete_http(username, job_ids[:count], interval)
+            self._start_complete_http(
+                username, job_ids[:count], interval, account_id=runtime.account_id
+            )
 
         buttons = ttk.Frame(body)
         buttons.grid(row=6, column=0, columnspan=2, sticky="e", pady=(12, 0))
@@ -309,7 +312,11 @@ class ProblemUrlsMixin:
         bind_escape_close(dialog, on_close=dialog.destroy)
 
     def _start_complete_http(
-        self, username: str, job_ids: list[int], interval: float
+        self,
+        username: str,
+        job_ids: list[int],
+        interval: float,
+        account_id: int | None = None,
     ) -> None:
         progress_box: dict[str, object] = {"progress": None}
 
@@ -366,6 +373,14 @@ class ProblemUrlsMixin:
                 )
                 self._set_status(summary)
                 self._write_console(f"[HTTP] {summary}\n")
+                if progress.ok and account_id is not None:
+                    # feat-gui-37: new files for an already renamed account -> rename again.
+                    try:
+                        if mark_account_needs_rename(self.connection, account_id):
+                            self._write_console(t("botc.needs_rename", user=username) + "\n")
+                            self._refresh_runtime_progress()
+                    except Exception:  # noqa: BLE001 - informative only
+                        pass
                 if progress.error:
                     messagebox.showerror(
                         t("complete_http.title"),

@@ -11,5 +11,6 @@
 ## Reglas por área
 
 - **Lotes** (`gui/batches/`): *Reiniciar desde cero…* (`restart.py`, menú Lote y botón/clic derecho **Reiniciar…** del modal de lotes, cualquier estado salvo GUARDADO; v4.11.0–v4.12.1; no toca archivos, solo la base de la GUI). *Sacar completadas…* (`extract.py`, v4.22.0: de un lote PARTIAL a un lote nuevo POR RENOMBRAR; las incompletas se quedan). *Cargar* (v4.22.0) abre un lote activo en la ventana principal sin ejecutarlo. *Informe de ejecución…* (`execution_report.py`, menú Lote y clic derecho del modal de lotes; v4.10.0).
+- **Cuentas del lote (clic derecho)**: *Completar por bot…* (`batch_accounts/bot_complete_actions.py`, servicio `batches/bot_complete.py`, v4.40.0): reabre URLs `FAILED_FINAL`, lanza `run_continue --accounts` con `--stop-after-failures`, estado por URL en la barra (`[GUI_URL_RESULT]`) y cierre con `finish_bot_completion` (lo no alcanzado vuelve a `FAILED_FINAL`). Vale en cualquier instancia; *Ejecutar/Renombrar* siguen siendo solo MAIN. *Parar ejecución cuenta* cubre bot y HTTP.
 - **Estado de cuentas**: ver `account_status/CLAUDE.md`.
 - **Ajustes de ejecución** (*Configuración > Ejecución*): ver `orchestration/CLAUDE.md`.

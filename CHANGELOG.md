@@ -1,5 +1,26 @@
 # Changelog
 
+## v4.40.0 - feat-gui-37: Completar por bot, Parar ejecución cuenta y estado por URL en la barra
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* **Completar por bot…** (clic derecho en una cuenta con URLs fallidas, en MAIN y en WORKER): modal con *todas / primeras N* y **Parar tras N fallos seguidos** (3 por defecto, 0 = nunca). Reabre esas URLs (`FAILED_FINAL` → `PENDING`) y lanza el bot solo para esa cuenta (`run_continue --accounts`).
+* **Barra de estado por URL:** `Bot @cuenta: URL 7/35 · ok 4 · media not found 3 · otros 0 · último: …` y una línea por URL en la consola (cuenta intentos, reintentos incluidos).
+* **Parar ejecución cuenta** (antes *Parar*, ahora en cualquier instancia): detiene la ejecución de cuenta por bot **o** un *Completar por http…* en curso. Antes el HTTP manual no se podía parar (el evento de cancelación existía pero nada lo activaba).
+* CLI: `run_continue --stop-after-failures N`; con `IG_ORCHESTRATOR_GUI_PROGRESS=1` imprime `[GUI_URL_RESULT]` por intento y `[GUI_RUN_STOP] N` al cortar.
+
+### Cambiado
+* Al terminar o parar, las URLs reabiertas que la ejecución no alcanzó vuelven a `FAILED_FINAL` (nada queda a medias) y se pueden completar por http.
+* Una cuenta renombrada que descarga archivos nuevos (por bot o por http) vuelve a *Por renombrar* (la consola lo avisa).
+
+### Archivos
+* Creados: `gui/batches/bot_complete.py`, `gui/batch_accounts/bot_complete_actions.py`, `tests/orchestration/test_stop_after_failures.py`, `tests/gui/test_bot_complete.py`, `tests/gui/test_bot_complete_actions.py`, `tasks/done/v4/feat-gui-37.md`.
+* Modificados: `orchestration/account_orchestrator.py`, `orchestration/batch_orchestrator.py`, `cli/main.py`, `gui/run/process_runner.py`, `gui/run/controller.py`, `gui/batch_accounts/account_actions.py`, `panel.py`, `progress.py`, `problem_urls.py`, `gui/shell/app.py`, `gui/shared/helpers.py`, locales es/en, `CLAUDE.md` de `orchestration`, `cli`, `http_fallback` y `gui`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `docs/arquitectura-v3.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (926 passed). Menú contextual real construido en Tk de prueba (entrada presente, habilitada en WORKER con URLs fallidas). Sin probar contra Telegram ni Instagram reales ni con un lote real.
+
 ## v4.39.0 - feat-gui-36: Traer descargas con botón Renombrar, «Solo nuevos» y Limpiar importados
 
 Fecha: 2026-11-19 · Rama: `v4/main`

@@ -55,6 +55,7 @@ class AccountUrlJobProcessor(Protocol):
 
 RetryDelayHandler = Callable[[int], Awaitable[None]]
 ItemProgressCallback = Callable[[int, int, Account, UrlJob, bool], None]
+UrlResultCallback = Callable[[Account, UrlJob, bool], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,10 +75,16 @@ class AccountOrchestratorConfig:
     wait_between_retries: bool = False
     retry_delay_handler: RetryDelayHandler | None = None
     item_progress_callback: ItemProgressCallback | None = None
+    # feat-gui-37: called after every attempt with the job as it ended (OK or not).
+    url_result_callback: UrlResultCallback | None = None
+    # feat-gui-37: stop the run after this many failed attempts in a row (0 = never).
+    stop_after_failures: int = 0
     dry_run: bool = False
     create_folders_in_dry_run: bool = False
 
     def __post_init__(self) -> None:
+        if self.stop_after_failures < 0:
+            raise ValueError("stop_after_failures must not be negative")
         if self.default_working_folder is not None and not isinstance(
             self.default_working_folder, Path
         ):
@@ -127,6 +134,34 @@ class AccountOrchestrator:
         self._run_repository = run_repository
         self._url_job_processor = url_job_processor
         self._config = config or AccountOrchestratorConfig()
+        self._consecutive_failures = 0
+        self._stopped_by_failures = False
+
+    @property
+    def stopped_by_failures(self) -> bool:
+        """True once ``stop_after_failures`` failed attempts happened in a row."""
+
+        return self._stopped_by_failures
+
+    @property
+    def consecutive_failures(self) -> int:
+        return self._consecutive_failures
+
+    def _record_attempt(self, account: Account, job: UrlJob, *, is_retry: bool) -> None:
+        """Report the attempt result and apply the consecutive-failures stop (feat-gui-37)."""
+
+        completed = job.status is UrlJobStatus.COMPLETED
+        self._consecutive_failures = 0 if completed else self._consecutive_failures + 1
+        limit = self._config.stop_after_failures
+        if limit and self._consecutive_failures >= limit and not self._stopped_by_failures:
+            self._stopped_by_failures = True
+            logger.warning(
+                "Stopped after {} consecutive failed URLs (account {})",
+                self._consecutive_failures,
+                account.username,
+            )
+        if self._config.url_result_callback is not None:
+            self._config.url_result_callback(account, job, is_retry)
 
     def stall_pending(self) -> bool:
         """True while the bot is being probed after a URL it did not answer.
@@ -379,6 +414,8 @@ class AccountOrchestrator:
 
             main_pass_jobs = [] if single_retry else ordered_main_pass_jobs(jobs, scope)
             for job in main_pass_jobs:
+                if self._stopped_by_failures:
+                    break
                 if self._account_was_failed_externally(account_id):
                     break
                 if self._fallback is not None and self._fallback.is_parked(account_id):
@@ -408,8 +445,9 @@ class AccountOrchestrator:
                 if self._account_was_failed_externally(account_id):
                     self._mark_manually_removed_job(result.job)
                     break
+                self._record_attempt(account, result.job, is_retry=False)
                 self._enqueue_or_finalize_retry(result.job, retry_queue)
-                if park_account:
+                if park_account or self._stopped_by_failures:
                     break
 
             if single_retry:
@@ -421,7 +459,7 @@ class AccountOrchestrator:
             # Deferred mode: the batch runs the retry round once every account
             # finished its main pass; here the queue is only scheduled.
             while retry_queue and (single_retry or not deferred):
-                if self._account_was_failed_externally(account_id):
+                if self._stopped_by_failures or self._account_was_failed_externally(account_id):
                     break
                 job_id = retry_queue.pop_next()
                 if job_id is None:
@@ -480,6 +518,7 @@ class AccountOrchestrator:
                 if self._account_was_failed_externally(account_id):
                     self._mark_manually_removed_job(result.job)
                     break
+                self._record_attempt(account, result.job, is_retry=True)
                 if result.job.status in RETRYABLE_URL_STATUSES:
                     failed_retry = self._increment_retry_failure(result.job)
                     retry_decision = self._retry_decision(failed_retry)

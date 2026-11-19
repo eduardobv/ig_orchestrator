@@ -179,6 +179,7 @@ class BatchProgressMixin:
             ("acct.menu.run", actions.run),
             ("acct.menu.stop", actions.stop),
             ("acct.menu.rename", actions.rename),
+            ("botc.menu", actions.bot_complete),
         ):
             self.batch_menu.entryconfigure(t(key), state="normal" if allowed else "disabled")
         complete_state = "disabled" if self.history_readonly else "normal"

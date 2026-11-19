@@ -6,6 +6,7 @@ menu of the accounts table (never from the batches modal).
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import date
 from tkinter import messagebox
@@ -32,6 +33,7 @@ class AccountActionStates:
     run: bool
     stop: bool
     rename: bool
+    bot_complete: bool = False  # «Completar por bot…» (any instance, feat-gui-37)
 
 
 @dataclass(slots=True)
@@ -83,12 +85,26 @@ class AccountActionsMixin:
             and self.active_batch_id is not None
             and self._is_main_instance()
         )
+        # feat-gui-37: «Completar por bot» and «Parar ejecución cuenta» work on any instance.
+        usable_any = not self.history_readonly and self.active_batch_id is not None
+        http_running = self._complete_http_running()
         runtimes = [runtime for _name, runtime in self._selected_runtimes()]
         return AccountActionStates(
             run=usable and not running and bool(runnable_accounts(runtimes)),
-            stop=usable and bool(account_run),
+            stop=usable_any and (bool(account_run) or http_running),
             rename=usable and not running and any(rename_eligible(r) for r in runtimes),
+            bot_complete=(
+                usable_any
+                and not running
+                and not http_running
+                and len(runtimes) == 1
+                and runtimes[0].failed_items > 0
+            ),
         )
+
+    def _complete_http_running(self) -> bool:
+        thread = getattr(self, "_complete_http_thread", None)
+        return isinstance(thread, threading.Thread) and thread.is_alive()
 
     # --------------------------------------------------------------- run
     def _run_selected_accounts(self) -> None:
@@ -112,7 +128,15 @@ class AccountActionsMixin:
         self._start_batch(self.active_batch_id, account_ids=frozenset(r.account_id for r in runnable))
 
     def _stop_selected_accounts_run(self) -> None:
+        """«Parar ejecución cuenta»: stops the account bot run or the manual HTTP completion."""
+
         if not self._account_action_states().stop:
+            return
+        if self._complete_http_running():
+            event = getattr(self, "_complete_http_cancel", None)
+            if event is not None:
+                event.set()
+            self._write_console(t("acct.stop.http_requested"))
             return
         self._cancel_process()
         self._write_console(t("acct.stop.requested"))

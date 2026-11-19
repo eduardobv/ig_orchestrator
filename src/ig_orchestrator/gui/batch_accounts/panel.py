@@ -207,6 +207,9 @@ class BatchAccountsPanelMixin:
             label="Completar", command=self._complete_selected_account
         )
         self.batch_menu.add_command(
+            label=t("botc.menu"), command=self._complete_selected_by_bot
+        )
+        self.batch_menu.add_command(
             label="Completar por http…", command=self._complete_selected_by_http
         )
         self.batch_menu.add_command(
