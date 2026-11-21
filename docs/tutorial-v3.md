@@ -1397,6 +1397,10 @@ Caso: en INST1 un lote ya se publicó (pull automático o manual) y una cuenta q
 
 Probar: publica un lote con `COPY`, importa en MAIN, completa una cuenta en INST1 y responde Sí; en MAIN comprueba «Actualizado (rev 2)», que se importan solo los ficheros nuevos y que una segunda importación dice que ya estaba importado. Con una copia de `exchange_imports` sin `revision` (BD antigua) se asume revisión 1. **MAIN e INST1 deben tener v4.41.0**: un MAIN anterior ignora la actualización. No se probó con la carpeta compartida ni con Telegram reales.
 
+## Feat gui-39 · Modo fácil (v4.42.0)
+
+Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: márcala; en el catálogo en árbol haz un clic en una carpeta (se despliega, otro clic la pliega) y un clic en una cuenta (abre su perfil); pasa el cursor sobre un botón (p. ej. Pegar/Agregar) y se ejecuta; pasa el cursor sobre una casilla y cambia; los campos de texto solo toman foco al hacer clic. Código: `gui/shared/easy_mode.py` y `gui/catalog/panel.py`.
+
 ## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
 
 Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:

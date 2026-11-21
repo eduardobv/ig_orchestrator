@@ -60,6 +60,8 @@
   "edit.select_all": "Seleccionar todo",
   "label.batch_name": "Lote",
   "label.date": "Fecha",
+  "label.easy_mode": "Modo fácil",
+  "tooltip.easy_mode": "Modo fácil: pasar el cursor sobre botones y casillas los activa; en el catálogo un clic abre cuentas y pliega/despliega carpetas.",
   "label.catalog": "Catálogo",
   "label.editor": "Editor",
   "label.batch_accounts": "Cuentas del lote actual",

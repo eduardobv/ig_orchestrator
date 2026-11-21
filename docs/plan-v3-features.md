@@ -57,6 +57,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 41 ✅ | [`feat-uc2-29`](../tasks/done/v3/feat-uc2-29.md) · Mover varias carpetas a la vez (v4.28.0) | UC2 | `plan_move_folders` + menú contextual múltiple | ⬤○○○ | 40 | 0.2 d |
 | 40 ✅ | [`feat-uc2-28`](../tasks/done/v3/feat-uc2-28.md) · Biblioteca completa recordada y carpetas existentes (v4.15.0) | UC2 | agregar carpetas ya existentes al catálogo | ⬤○○○ | 39 | 0.3 d |
 | 39 ✅ | [`feat-uc2-27`](../tasks/done/v3/feat-uc2-27.md) · No repetir cuentas analizadas recientemente (v4.14.0) | UC2 | reutilizar análisis de las últimas 48 h | ⬤⬤○○ | 38 | 0.5 d |
+| 39 ✅ | [`feat-gui-39`](../tasks/done/v4/feat-gui-39.md) · Modo fácil: hover y un solo clic (v4.42.0) | GUI | Manejar la GUI más rápido | ⬤⬤⬤ | 20 | 0,5 d |
 | 38 ✅ | [`feat-uc2-26`](../tasks/done/v3/feat-uc2-26.md) · Estado de las cuentas de una carpeta y mover (v4.13.0) | UC2 | comprobar existencia en Instagram y reorganizar | ⬤⬤⬤ | 13 | 1 d |
 | 37 ✅ | [`feat-run-37`](../tasks/done/v3/feat-run-37.md) · Stories de 1-2 items (adjuntos tras las miniaturas) y Reiniciar lote (v4.11.0) | Descarga / Lotes | corrección + reinicio | ⬤⬤⬤ | 34 | 1 d |
 | 36 ✅ | [`feat-run-36`](../tasks/feat-run-30.md) · Informe de ejecución, recomendaciones y purga de telemetría (v4.10.0) | Telemetría | calibrar con datos | ⬤⬤⬤ | 32 | 1 d |

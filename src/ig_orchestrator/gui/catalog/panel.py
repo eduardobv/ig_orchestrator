@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
+import time
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import colorchooser, filedialog, messagebox, ttk
@@ -198,12 +199,8 @@ class CatalogPanelMixin:
         )
         self.catalog_list_scroll.grid(row=3, column=1, sticky="ns")
         self.catalog_list.configure(yscrollcommand=self.catalog_list_scroll.set)
-        self.catalog_list.bind(
-            "<ButtonRelease-1>", lambda _event: self._load_catalog()
-        )
-        self.catalog_list.bind(
-            "<Double-Button-1>", lambda _event: self._open_and_load_catalog_account()
-        )
+        self.catalog_list.bind("<ButtonRelease-1>", self._on_catalog_list_release)
+        self.catalog_list.bind("<Double-Button-1>", self._on_catalog_double_click)
         self.catalog_list.bind("<Button-3>", self._show_catalog_menu)
         self.catalog_tree = ttk.Treeview(
             parent, show="tree", selectmode="extended"
@@ -220,11 +217,11 @@ class CatalogPanelMixin:
         self.catalog_tree.bind(
             "<<TreeviewSelect>>", lambda _event: self._load_catalog()
         )
-        self.catalog_tree.bind(
-            "<Double-Button-1>", lambda _event: self._open_and_load_catalog_account()
-        )
+        self.catalog_tree.bind("<Double-Button-1>", self._on_catalog_double_click)
         self.catalog_tree.bind("<Button-3>", self._show_catalog_menu)
         self._setup_catalog_drag_and_drop()
+        # After the drag-and-drop release handler (it returns "break" while dragging).
+        self.catalog_tree.bind("<ButtonRelease-1>", self._on_catalog_tree_release, add="+")
         self._apply_catalog_view_visibility()
         self.catalog_menu = tk.Menu(self.root, tearoff=False)
         menu = self.catalog_menu
@@ -679,6 +676,60 @@ class CatalogPanelMixin:
         username = self._selected_catalog_username()
         if username is not None:
             _open_chrome_tab(_instagram_profile_url(username))
+
+
+    def _catalog_easy_on(self) -> bool:
+        check = getattr(self, "_easy_mode_on", None)
+        return bool(check()) if callable(check) else False
+
+
+    def _catalog_easy_repeat(self, key: str) -> bool:
+        """True when ``key`` was handled <350 ms ago (second click of a double click)."""
+        now = time.monotonic()
+        last = getattr(self, "_catalog_easy_last", ("", 0.0))
+        self._catalog_easy_last = (key, now)
+        return last[0] == key and now - last[1] < 0.35
+
+
+    def _on_catalog_double_click(self, _event: tk.Event | None = None) -> str | None:
+        if self._catalog_easy_on():
+            return "break"  # easy mode already acted on the single click
+        self._open_and_load_catalog_account()
+        return None
+
+
+    def _on_catalog_list_release(self, event: tk.Event) -> None:
+        self._load_catalog()
+        if not self._catalog_easy_on() or event.state & 0x0005:
+            return
+        index = self.catalog_list.nearest(event.y)
+        box = self.catalog_list.bbox(index) if index >= 0 else None
+        if box is None or not (box[1] <= event.y <= box[1] + box[3]):
+            return  # click on the empty area under the last row
+        if self._catalog_easy_repeat(f"list:{index}"):
+            return
+        self._open_catalog_account()
+
+
+    def _on_catalog_tree_release(self, event: tk.Event) -> None:
+        """Easy mode: one click opens an account or folds/unfolds a container."""
+        if not self._catalog_easy_on() or event.state & 0x0005:  # Shift / Ctrl: multi-select
+            return
+        tree = self.catalog_tree
+        row = tree.identify_row(event.y)
+        if not row or self._catalog_easy_repeat(f"tree:{row}"):
+            return
+        if row.startswith("user:"):
+            self._load_catalog()
+            self._open_catalog_account()
+            return
+        try:
+            on_indicator = "indicator" in str(tree.identify("element", event.x, event.y))
+        except tk.TclError:
+            on_indicator = False
+        if on_indicator:
+            return  # the +/- arrow already toggled it
+        tree.item(row, open=not bool(tree.item(row, "open")))
 
 
     def _open_and_load_catalog_account(self) -> None:

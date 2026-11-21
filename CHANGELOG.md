@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.42.0 - feat-gui-39: Modo fácil (hover y un solo clic)
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Añadido
+* Casilla **Modo fácil** (barra superior, a la derecha), global y solo de sesión: siempre apagada al arrancar y se mantiene mientras la app esté abierta.
+* Con ella activa: (1) clic simple en una carpeta del catálogo en árbol la pliega/despliega (volver a pulsarla la pliega); (2) clic simple en una cuenta (árbol o lista) la carga y abre su perfil; (4) clic derecho igual que siempre; (5) pasar el cursor sobre un botón (ttk/tk, también en modales) ejecuta su acción; (6) pasar el cursor sobre una casilla la marca/desmarca; (7) los campos de texto siguen sin foco hasta el clic.
+* Salvaguardas: el hover solo cuenta si hubo movimiento de ratón reciente (un modal que se abre bajo un cursor quieto no dispara nada), enfriamiento de 0,6 s entre botones disparados, se ignoran botones deshabilitados y la propia casilla Modo fácil (se cambia con clic). Ctrl/Shift+clic y arrastrar en el catálogo conservan la multiselección y el drag-and-drop; el doble clic no repite la acción.
+
+### Archivos
+* Nuevo `gui/shared/easy_mode.py`; modificados `gui/shell/app.py`, `gui/catalog/panel.py`, `gui/locales/{es,en}.json`, `tests/gui/test_feat_gui_39.py` (nuevo).
+
+### Pruebas
+* `tests/gui/test_feat_gui_39.py` (hover, exentos, árbol); suite completa verde. No probado a mano en la ventana real; los diálogos nativos del sistema (messagebox) no reciben hover.
+
 ## v4.41.1 - fix: el lote pasa a «Por renombrar» al completar sus cuentas fallidas y nunca desaparece
 
 Fecha: 2026-11-21 · Rama: `v4/main`

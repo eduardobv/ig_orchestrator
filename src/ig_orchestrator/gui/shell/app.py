@@ -153,6 +153,7 @@ from ig_orchestrator.gui.library.catalog_advanced import CatalogAdvancedMixin
 from ig_orchestrator.gui.library.media_preview import MediaPreviewMixin
 from ig_orchestrator.gui.library.index_actions import IndexActionsMixin
 from ig_orchestrator.gui.shared.window_position import install_auto_centering
+from ig_orchestrator.gui.shared.easy_mode import install_easy_mode_hover, mark_easy_exempt
 from ig_orchestrator.gui.library.staging_panel import StagingPanelMixin
 from ig_orchestrator.gui.run.integrated_rename import IntegratedRenameMixin
 from ig_orchestrator.gui.run.rename import RenameMixin
@@ -257,6 +258,8 @@ class InstagramOrchestratorApp(
         self.rename_new_accounts: tuple[NewAccountRenameParameters, ...] = ()
         self.last_run_was_dry_run = False
         self.dry_run_var = tk.BooleanVar(value=False)
+        # Easy mode: session-only (never persisted), always off at startup.
+        self.easy_mode_var = tk.BooleanVar(value=False)
         self.active_batch_id: int | None = None
         self.paused_batch_id: int | None = None
         self.cancel_requested = False
@@ -333,12 +336,20 @@ class InstagramOrchestratorApp(
         )
         self.root.minsize(860, 680)
         self._build_widgets()
+        install_easy_mode_hover(self.root, self._easy_mode_on)
         self.batch_name_var.trace_add("write", lambda *_: self._update_batch_context())
         self._refresh_catalog()
         self._refresh_table()
         self._update_pending_button_label()
         self._update_batch_context()
         self.root.after(600, self._fsops_startup)
+
+
+    def _easy_mode_on(self) -> bool:
+        try:
+            return bool(self.easy_mode_var.get())
+        except tk.TclError:
+            return False
 
 
     def _build_widgets(self) -> None:
@@ -440,6 +451,13 @@ class InstagramOrchestratorApp(
         ttk.Label(top, textvariable=self.default_date_var).grid(
             row=0, column=12, sticky="w", padx=(6, 0)
         )
+
+        self.easy_mode_check = ttk.Checkbutton(
+            top, text=t("label.easy_mode"), variable=self.easy_mode_var
+        )
+        mark_easy_exempt(self.easy_mode_check)
+        self.easy_mode_check.grid(row=0, column=13, sticky="e", padx=(12, 0))
+        Tooltip(self.easy_mode_check, t("tooltip.easy_mode"))
 
         body = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
         self.body_region = body
