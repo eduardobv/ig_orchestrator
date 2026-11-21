@@ -20,6 +20,28 @@ from ig_orchestrator.gui.batches.bot_complete import (
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close, center_modal_on_parent
 
+def _promote_batch_after_completion(app, batch_id) -> None:
+    """If every account is COMPLETED, the batch becomes «Por renombrar» and Rename is enabled."""
+
+    from ig_orchestrator.gui.batches.resume import (
+        is_batch_ready_for_rename,
+        promote_batch_if_ready,
+    )
+
+    try:
+        bid = int(batch_id if batch_id is not None else app.active_batch_id)
+        promoted = promote_batch_if_ready(app.connection, bid)
+        if bid == getattr(app, "active_batch_id", None):
+            app.batch_ready_for_rename = is_batch_ready_for_rename(app.connection, bid)
+            app.rename_button.configure(
+                state="normal" if app.batch_ready_for_rename else "disabled"
+            )
+        if promoted:
+            app._write_console(f"Lote {bid}: todas las cuentas completadas -> POR RENOMBRAR.\n")
+    except Exception:  # noqa: BLE001 - never break the completion flow
+        pass
+
+
 DEFAULT_STOP_AFTER = 3
 _STORY_LIKE = {"STORY", "HIGHLIGHTS"}
 
@@ -209,6 +231,7 @@ class BotCompleteMixin:
         except Exception as exc:  # noqa: BLE001 - reported; the run result is already stored
             self._write_console(t("botc.finish_error", error=str(exc)) + "\n")
             return
+        _promote_batch_after_completion(self, ctx.get("batch_id"))
         stopped = bool(ctx["stopped_at"]) or bool(getattr(self, "cancel_requested", False))
         summary = t(
             "botc.done",

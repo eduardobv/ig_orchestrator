@@ -156,6 +156,8 @@ def list_managed_batches(connection: Connection) -> list[PendingBatchSummary]:
         FROM input_batches b
         LEFT JOIN accounts a ON a.batch_id = b.id
         WHERE b.status IN ('DRAFT', 'AWAITING_RENAME')
+           OR (b.status NOT IN ('COMPLETED', 'PROCESSING')
+               AND b.id NOT IN ({', '.join(str(int(i)) for i in executions) or '-1'}))
         GROUP BY b.id
         ORDER BY b.created_at DESC, b.id DESC
         """
@@ -777,6 +779,30 @@ def complete_account_manually(
     return int(cursor.rowcount)
 
 
+def promote_batch_if_ready(connection: Connection, batch_id: int) -> bool:
+    """Move a PARTIAL/FAILED batch to «Por renombrar» once every account is COMPLETED.
+
+    Used after completing failed accounts by HTTP or bot, so the batch never stays in
+    a state that no list shows and the Rename button becomes available.
+    """
+
+    row = connection.execute(
+        "SELECT status FROM input_batches WHERE id = ?", (batch_id,)
+    ).fetchone()
+    if row is None or str(row["status"]) not in {"PARTIAL", "FAILED"}:
+        return False
+    counts = connection.execute(
+        "SELECT COUNT(*) AS total, "
+        "SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS done "
+        "FROM accounts WHERE batch_id = ?",
+        (batch_id,),
+    ).fetchone()
+    if not counts["total"] or int(counts["done"] or 0) != int(counts["total"]):
+        return False
+    mark_batch_awaiting_rename(connection, batch_id)
+    return True
+
+
 def is_batch_ready_for_rename(connection: Connection, batch_id: int) -> bool:
     """Rename is allowed when the batch is awaiting rename or fully closed."""
 
@@ -817,6 +843,7 @@ __all__ = [
     "ProblemUrlKind",
     "activate_draft_batch",
     "complete_account_manually",
+    "promote_batch_if_ready",
     "delete_draft_batch",
     "finish_batch",
     "fail_account_manually",

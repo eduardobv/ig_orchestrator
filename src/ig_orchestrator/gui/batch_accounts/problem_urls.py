@@ -374,6 +374,11 @@ class ProblemUrlsMixin:
                 self._set_status(summary)
                 self._write_console(f"[HTTP] {summary}\n")
                 if progress.ok and account_id is not None:
+                    from ig_orchestrator.gui.batch_accounts.bot_complete_actions import (
+                        _promote_batch_after_completion,
+                    )
+
+                    _promote_batch_after_completion(self, self.active_batch_id)
                     # feat-gui-37: new files for an already renamed account -> rename again.
                     try:
                         if mark_account_needs_rename(self.connection, account_id):

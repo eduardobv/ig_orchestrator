@@ -1,5 +1,16 @@
 # Changelog
 
+## v4.41.1 - fix: el lote pasa a «Por renombrar» al completar sus cuentas fallidas y nunca desaparece
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Corregido
+* Tras *Completar por http…* o *Completar por bot…* de la última cuenta fallida, el lote se quedaba `PARTIAL` aunque todas las cuentas estuvieran Completadas: Renombrar seguía deshabilitado. Ahora (`gui/batches/resume.py: promote_batch_if_ready`, llamada desde `bot_complete_actions.py` y `problem_urls.py`) un lote PARTIAL/FAILED con todas sus cuentas COMPLETED pasa a `AWAITING_RENAME` y se habilita Renombrar (igual que *Completar cuenta* manual).
+* Un lote `PARTIAL`/`FAILED`/`IMPORTED` sin URLs pendientes no aparecía en *Lotes y ejecuciones* ni en el histórico (solo se listaban DRAFT, AWAITING_RENAME, pendientes y COMPLETED). `list_managed_batches` ahora incluye cualquier lote no COMPLETED, así que ningún lote desaparece.
+
+### Pruebas
+* `tests/gui/test_resume.py::test_partial_batch_with_all_accounts_completed_is_visible_and_promoted`; suite completa 936 passed. Sin probar con Telegram/HTTP reales.
+
 ## v4.41.0 - feat-gui-38: Agregar lo completado a un package ya publicado
 
 Fecha: 2026-11-19 · Rama: `v4/main`

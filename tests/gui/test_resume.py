@@ -606,6 +606,39 @@ def test_gui_manual_completion_closes_stuck_account_and_enables_rename(
         )
 
 
+def test_partial_batch_with_all_accounts_completed_is_visible_and_promoted(
+    tmp_path: Path,
+) -> None:
+    from ig_orchestrator.gui.batches.resume import promote_batch_if_ready
+
+    db_path = tmp_path / "orchestrator.db"
+    init_database(db_path)
+    draft = BatchDraft(
+        batch_name="http_completed",
+        default_start_now_date="2026-11-21",
+        accounts=[
+            AccountDraft(username="http_user", urls=["https://www.instagram.com/reel/H1/"])
+        ],
+    )
+    with connect(db_path) as connection:
+        result = save_batch_draft(draft, connection)
+        activate_draft_batch(connection, result.batch.id)
+        mark_batch_interrupted(connection, result.batch.id)
+        account = result.accounts[0]
+        job = UrlJobRepository(connection).list_by_account(account.id)[0]
+        # Completed out-of-band (e.g. «Completar por HTTP»): batch stays PARTIAL.
+        UrlJobRepository(connection).update_status(job.id, UrlJobStatus.COMPLETED)
+        AccountRepository(connection).update_status(account.id, AccountStatus.COMPLETED)
+
+        assert any(i.batch_id == result.batch.id for i in list_managed_batches(connection))
+        assert promote_batch_if_ready(connection, result.batch.id) is True
+        assert (
+            BatchRepository(connection).get_by_id(result.batch.id).status
+            is InputBatchStatus.AWAITING_RENAME
+        )
+        assert is_batch_ready_for_rename(connection, result.batch.id) is True
+
+
 def test_gui_mark_executed_elsewhere_moves_to_awaiting_rename(tmp_path: Path) -> None:
     db_path = tmp_path / "orchestrator.db"
     init_database(db_path)
