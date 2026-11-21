@@ -10,7 +10,9 @@ from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
 from ig_orchestrator.gui.shared import easy_mode
 from ig_orchestrator.gui.shared.easy_mode import (
     install_easy_mode_hover,
-    mark_easy_exempt,
+    parse_easy_keys,
+    serialize_easy_keys,
+    tag_easy,
 )
 
 
@@ -31,11 +33,12 @@ def _enter(widget, hover):
 
 def test_hover_invokes_buttons_and_checks_only_when_enabled(root) -> None:
     on = {"v": False}
-    hover = install_easy_mode_hover(root, lambda: on["v"])
+    hover = install_easy_mode_hover(root, lambda: on["v"], lambda: {"b", "c"})
     clicks = []
     button = ttk.Button(root, command=lambda: clicks.append(1))
     var = tk.BooleanVar(root, value=False)
-    check = ttk.Checkbutton(root, variable=var)
+    check = tag_easy(ttk.Checkbutton(root, variable=var), "c")
+    tag_easy(button, "b")
     _enter(button, hover)
     _enter(check, hover)
     assert clicks == [] and var.get() is False  # off by default
@@ -47,13 +50,14 @@ def test_hover_invokes_buttons_and_checks_only_when_enabled(root) -> None:
 
 
 def test_hover_ignores_disabled_exempt_and_still_cursor(root) -> None:
-    hover = install_easy_mode_hover(root, lambda: True)
+    hover = install_easy_mode_hover(root, lambda: True, lambda: {"d", "p"})
     clicks = []
     disabled = ttk.Button(root, command=lambda: clicks.append("d"))
     disabled.state(["disabled"])
     exempt = ttk.Button(root, command=lambda: clicks.append("e"))
-    mark_easy_exempt(exempt)
-    plain = ttk.Button(root, command=lambda: clicks.append("p"))
+    tag_easy(disabled, "d")
+    tag_easy(exempt, "not_enabled")
+    plain = tag_easy(ttk.Button(root, command=lambda: clicks.append("p")), "p")
     _enter(disabled, hover)
     _enter(exempt, hover)
     hover._last_motion = 0.0  # no recent motion: Enter caused by a modal opening
@@ -62,7 +66,7 @@ def test_hover_ignores_disabled_exempt_and_still_cursor(root) -> None:
 
 
 def test_hover_ignores_text_entries(root) -> None:
-    hover = install_easy_mode_hover(root, lambda: True)
+    hover = install_easy_mode_hover(root, lambda: True, lambda: set())
     entry = ttk.Entry(root)
     _enter(entry, hover)
     assert root.focus_get() is not entry
@@ -99,3 +103,34 @@ def test_tree_single_click_toggles_container_and_opens_account(root) -> None:
     app._catalog_easy_last = ("", 0.0)
     CatalogPanelMixin._on_catalog_tree_release(app, event)
     assert opened == [1]
+
+
+def test_untagged_widgets_never_react(root) -> None:
+    hover = install_easy_mode_hover(root, lambda: True, lambda: {"b"})
+    clicks = []
+    other = ttk.Button(root, command=lambda: clicks.append(1))
+    _enter(other, hover)
+    assert clicks == []
+
+
+def test_parse_and_serialize_easy_keys() -> None:
+    assert parse_easy_keys("") == {"paste_add", "add_update", "stories"}
+    assert parse_easy_keys(None) == {"paste_add", "add_update", "stories"}
+    assert parse_easy_keys("-") == frozenset()
+    assert parse_easy_keys("paste,bogus,priority") == {"paste", "priority"}
+    assert serialize_easy_keys({"priority", "paste"}) == "paste,priority"
+    assert serialize_easy_keys(set()) == "-"
+    assert parse_easy_keys(serialize_easy_keys(set())) == frozenset()
+
+
+def test_easy_locale_keys_exist_in_real_locales() -> None:
+    from ig_orchestrator.gui.i18n import load_language, t
+    from ig_orchestrator.gui.shared.easy_mode import EASY_ITEMS
+
+    for lang in ("es", "en"):
+        load_language(lang)
+        for key, _kind, _on in EASY_ITEMS:
+            assert t(f"easy.item.{key}") != f"easy.item.{key}"
+        assert t("label.easy_mode") != "label.easy_mode"
+        assert t("settings.tabs.easy") != "settings.tabs.easy"
+    load_language("es")

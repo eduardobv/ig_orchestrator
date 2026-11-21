@@ -125,6 +125,12 @@ from ig_orchestrator.gui.treeview_sort import bind_treeview_sort
 from ig_orchestrator.input.batch_creation_service import DuplicateBatchNameError
 from ig_orchestrator.models import AccountHistoryStatus
 from ig_orchestrator.gui.settings.run_tab import RunSettingsTab
+from ig_orchestrator.gui.shared.easy_mode import (
+    EASY_ITEMS,
+    EASY_SETTING_KEY,
+    parse_easy_keys,
+    serialize_easy_keys,
+)
 from ig_orchestrator.settings import SettingsError, load_settings
 
 
@@ -155,6 +161,7 @@ class SettingsDialogWithTabs:
         self._build_catalog_tab()
         self._build_instances_tab()
         self._build_notify_tab()
+        self._build_easy_mode_tab()
 
         # Buttons
         button_frame = ttk.Frame(main_frame)
@@ -170,6 +177,30 @@ class SettingsDialogWithTabs:
             self.dialog, root_for_center, root_for_center.state() == "zoomed"
         )
         bind_escape_close(self.dialog, on_close=self._on_cancel)
+
+    def _build_easy_mode_tab(self) -> None:
+        frame = ttk.Frame(self.notebook, padding=12)
+        self.notebook.add(frame, text=t("settings.tabs.easy"))
+        enabled = parse_easy_keys(_gui_setting(self.connection, EASY_SETTING_KEY, ""))
+        self.easy_item_vars: dict[str, tk.BooleanVar] = {}
+        ttk.Label(frame, text=t("settings.easy.intro"), wraplength=420, justify="left").grid(
+            row=0, column=0, sticky="w", pady=(0, 8)
+        )
+        row = 1
+        for kind, title_key in (("button", "settings.easy.buttons"), ("check", "settings.easy.checks")):
+            ttk.Label(frame, text=t(title_key), font=("TkDefaultFont", 9, "bold")).grid(
+                row=row, column=0, sticky="w", pady=(6, 2)
+            )
+            row += 1
+            for key, item_kind, _default in EASY_ITEMS:
+                if item_kind != kind:
+                    continue
+                var = tk.BooleanVar(value=key in enabled)
+                self.easy_item_vars[key] = var
+                ttk.Checkbutton(frame, text=t(f"easy.item.{key}"), variable=var).grid(
+                    row=row, column=0, sticky="w", padx=(12, 0)
+                )
+                row += 1
 
     def _build_general_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
@@ -437,6 +468,23 @@ class SettingsDialogWithTabs:
                 (self.window_position.get(),),
             )
 
+            # Easy mode items (hover)
+            self.connection.execute(
+                """
+                INSERT INTO app_settings (key, value, value_type, updated_at)
+                VALUES (?, ?, 'TEXT', datetime('now'))
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    EASY_SETTING_KEY,
+                    serialize_easy_keys(
+                        {k for k, v in self.easy_item_vars.items() if v.get()}
+                    ),
+                ),
+            )
+
             # Run settings (includes processing.stories_first)
             self.run_tab.save() if self.run_tab is not None else None
 
@@ -584,6 +632,7 @@ class SettingsDialogMixin:
         if dialog.saved and dialog.language.get() != current_language():
             return
         if dialog.saved:
+            self.easy_keys = parse_easy_keys(_gui_setting(self.connection, EASY_SETTING_KEY, ""))
             self.catalog_colors = load_catalog_colors(self.connection)
             self._refresh_catalog()
 

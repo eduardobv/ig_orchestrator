@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.43.0 - feat-gui-39: Modo fácil restringido y configurable
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Cambiado
+* El hover ya no actúa sobre toda la GUI: solo sobre elementos del editor marcados (`tag_easy`) y activados. Por defecto: botones *Pegar/Agregar* y *Agregar/Actualizar* y casilla *Stories*. El catálogo no cambia.
+* Nueva pestaña *Configuración → Modo fácil* (ajuste `ui.easy_mode_items`, claves separadas por coma; `-` = ninguno) para activar/desactivar: botones *Pegar URLs*, *Normalizar URLs*, *Limpiar editor* y casillas *Cuenta nueva*, *Actualizar*, *Renew*, *Prioridad* además de los por defecto. Se aplica al guardar, sin reiniciar. Los demás botones (incluidos los pequeños de pegar/copiar/borrar junto a los campos) no son configurables ni reaccionan.
+
+### Corregido
+* Los textos de v4.42.0 estaban en `gui/locales` (no se leía); ahora en `gui/shared/locales` (es/en), y un test comprueba que existen.
+
+### Archivos
+* `gui/shared/easy_mode.py`, `gui/editor/panel.py`, `gui/settings/dialog.py`, `gui/shell/app.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_feat_gui_39.py`.
+
+### Pruebas
+* Suite completa verde (943 passed, 1 skipped por Tk intermitente); arranque real de la app y guardado de la pestaña probados con SQLite temporal. No probado a mano con el ratón.
+
 ## v4.42.0 - feat-gui-39: Modo fácil (hover y un solo clic)
 
 Fecha: 2026-11-21 · Rama: `v4/main`

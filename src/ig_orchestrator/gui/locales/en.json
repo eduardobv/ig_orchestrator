@@ -60,8 +60,6 @@
   "edit.select_all": "Select all",
   "label.batch_name": "Batch",
   "label.date": "Date",
-  "label.easy_mode": "Easy mode",
-  "tooltip.easy_mode": "Easy mode: hovering buttons and checkboxes activates them; in the catalog one click opens accounts and folds/unfolds folders.",
   "label.catalog": "Catalog",
   "label.editor": "Editor",
   "label.batch_accounts": "Accounts in current batch",

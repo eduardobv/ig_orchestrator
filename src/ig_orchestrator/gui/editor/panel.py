@@ -118,6 +118,7 @@ from ig_orchestrator.gui.editor.text_edit import (
     read_clipboard,
     with_trailing_newline,
 )
+from ig_orchestrator.gui.shared.easy_mode import tag_easy
 from ig_orchestrator.gui.theme import Tooltip, compact_icon_button, icon_button
 from ig_orchestrator.gui.treeview_sort import bind_treeview_sort
 from ig_orchestrator.input.batch_creation_service import DuplicateBatchNameError
@@ -145,6 +146,7 @@ class EditorPanelMixin:
             command=self._upsert_account,
             tooltip=t("tooltip.add_update"),
         )
+        tag_easy(self.add_update_button, "add_update")
         self.add_update_button.grid(row=1, column=0, sticky="n", padx=(0, 8), pady=(8, 0))
         ttk.Label(parent, text=t("label.username")).grid(
             row=1, column=1, sticky="w", pady=(8, 0)
@@ -213,36 +215,36 @@ class EditorPanelMixin:
         flags = ttk.Frame(parent)
         flags.grid(row=2, column=2, columnspan=2, sticky="w", pady=(8, 0))
         # tk.Checkbutton (not ttk): the label text toggles reliably on Windows.
-        tk.Checkbutton(
+        tag_easy(tk.Checkbutton(
             flags,
             text=t("label.stories"),
             variable=self.stories_var,
             command=self._update_indicators,
-        ).pack(side=tk.LEFT)
-        tk.Checkbutton(
+        ), "stories").pack(side=tk.LEFT)
+        tag_easy(tk.Checkbutton(
             flags,
             text=t("label.new_account"),
             variable=self.new_account_var,
             command=self._on_new_account_toggle,
-        ).pack(side=tk.LEFT, padx=(12, 0))
-        tk.Checkbutton(
+        ), "new_account").pack(side=tk.LEFT, padx=(12, 0))
+        tag_easy(tk.Checkbutton(
             flags,
             text=t("label.update"),
             variable=self.catalog_update_var,
             command=self._on_catalog_update_toggle,
-        ).pack(side=tk.LEFT, padx=(12, 0))
-        tk.Checkbutton(
+        ), "update").pack(side=tk.LEFT, padx=(12, 0))
+        tag_easy(tk.Checkbutton(
             flags,
             text=t("label.renew"),
             variable=self.renew_var,
             command=self._on_renew_toggle,
-        ).pack(side=tk.LEFT, padx=(12, 0))
-        tk.Checkbutton(
+        ), "renew").pack(side=tk.LEFT, padx=(12, 0))
+        tag_easy(tk.Checkbutton(
             flags,
             text=t("label.priority"),
             variable=self.priority_var,
             command=self._update_indicators,
-        ).pack(side=tk.LEFT, padx=(12, 0))
+        ), "priority").pack(side=tk.LEFT, padx=(12, 0))
 
         self.new_account_frame = ttk.LabelFrame(
             parent,
@@ -355,26 +357,28 @@ class EditorPanelMixin:
             command=self._paste_and_upsert,
             tooltip=t("tooltip.paste_add"),
         )
+        tag_easy(self.paste_add_button, "paste_add")
         self.paste_add_button.pack(side=tk.TOP, pady=1)
-        icon_button(
+        tag_easy(icon_button(
             self.url_actions,
             image=self.icons.get("clipboard"),
             command=self._paste_urls,
             tooltip=t("tooltip.paste"),
-        ).pack(side=tk.TOP, pady=1)
+        ), "paste").pack(side=tk.TOP, pady=1)
         self.normalize_button = icon_button(
             self.url_actions,
             image=self.icons.get("wand"),
             command=self._normalize_urls,
             tooltip=t("tooltip.normalize"),
         )
+        tag_easy(self.normalize_button, "normalize")
         self.normalize_button.pack(side=tk.TOP, pady=1)
-        icon_button(
+        tag_easy(icon_button(
             self.url_actions,
             image=self.icons.get("eraser"),
             command=self._clear_editor,
             tooltip=t("tooltip.clear_editor"),
-        ).pack(side=tk.TOP, pady=1)
+        ), "clear_editor").pack(side=tk.TOP, pady=1)
 
         self.urls_text = tk.Text(parent, height=9, wrap="none", undo=True)
         self.urls_text.grid(

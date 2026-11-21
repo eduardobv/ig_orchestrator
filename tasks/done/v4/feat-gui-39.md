@@ -14,3 +14,6 @@ Casilla global «Modo fácil» (apagada al arrancar, recordada solo durante la s
 * Radiobuttons y menubuttons no reaccionan al hover (no pedido).
 * No se persiste el modo entre sesiones (por diseño).
 * Sin prueba manual en la ventana real.
+
+## v4.43.0 (ajuste)
+* Hover restringido a elementos etiquetados con `tag_easy` y activados en *Configuración → Modo fácil* (`ui.easy_mode_items`). Por defecto: Pegar/Agregar, Agregar/Actualizar, Stories. Configurables además: Pegar URLs, Normalizar URLs, Limpiar editor y las casillas Cuenta nueva, Actualizar, Renew, Prioridad. Textos movidos a `gui/shared/locales`.
