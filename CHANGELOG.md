@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.44.0 - feat-run-44: Stories mixtas ya no pierden las fotos
+
+Fecha: 2026-11-23 · Rama: `v4/main`
+
+### Corregido (tratado como feat a petición)
+* En stories con videos y fotos mezclados, las fotos (1 o 2) no llegaban a disco: el bot envía el álbum con los videos como documento con nombre y las fotos como `PHOTO` sin nombre, y desde v4.11.0 `_finish_downloads_inner` las descartaba como «miniaturas» si había adjuntos con nombre y `len(previews) <= 2`. Casos: `joellperry`, `mellifelice`. Impacto histórico: 177 intentos, ≈241 fotos.
+* Ahora una foto sin nombre se considera contenido real (se descarga) si comparte `grouped_id` con un documento con nombre; las miniaturas de stories de 1-2 items (sin ese grupo) se siguen omitiendo.
+
+### Archivos
+* `telegram/bot_conversation_service.py` (`_named_group_ids`), `telegram/CLAUDE.md`, `tests/telegram/test_bot_conversation_service.py`, `tasks/spikes/spike_stories_fotos_no_descargadas.md`, `tasks/done/v4/feat-run-44.md`.
+
+### Pruebas
+* Suite completa verde (946 passed). Tests nuevos: álbum 1 video + 2 fotos (falla sin el fix) y miniatura de story de 1 item. Replay de la regla sobre 776 intentos reales de stories (BD): 331 recuperan todas sus fotos, 0 anomalías. No probado con Telegram real. Las fotos ya perdidas hay que re-descargarlas reiniciando esas URLs.
+
 ## v4.43.0 - feat-gui-39: Modo fácil restringido y configurable
 
 Fecha: 2026-11-21 · Rama: `v4/main`

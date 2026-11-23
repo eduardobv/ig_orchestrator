@@ -17,7 +17,9 @@ El bot responde `error_file_too_large_link` + URL; se descarga directo como `<me
 
 ## Stories (v4.11.0)
 
-El bot responde con miniaturas y, con 1-2 items, un 2.º mensaje con los adjuntos; con 3+ solo miniaturas. En `STORY` solo cuentan como items las miniaturas sin nombre, y se esperan los adjuntos (`run.bot.story_attachment_wait_seconds`).
+El bot responde con miniaturas y, con 1-2 items, un 2.º mensaje con los adjuntos; con 3+ llega un álbum (videos como documento, fotos como `PHOTO` sin nombre = contenido real). En `STORY` solo cuentan como items las miniaturas sin nombre, y se esperan los adjuntos (`run.bot.story_attachment_wait_seconds`).
+
+**v4.44.0:** las fotos sin nombre solo se omiten como miniaturas si no comparten `grouped_id` con un documento con nombre (antes se perdían 1-2 fotos junto a un video).
 
 ## Bot sin respuesta (v4.16.0)
 

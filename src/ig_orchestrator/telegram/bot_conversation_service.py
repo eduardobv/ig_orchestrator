@@ -225,6 +225,7 @@ class BotConversationService:
         self._lock = asyncio.Lock()
         self._subscription: Any | None = None
         self._download_tasks: list[asyncio.Task[_MediaDownload]] = []
+        self._named_group_ids: set[int] = set()
         self._status_callback = status_callback
         self._sleeper: Sleeper = sleeper or asyncio.sleep
         self._unanswered: _UnansweredSend | None = None
@@ -708,6 +709,7 @@ class BotConversationService:
         previews: list[Any] = []
         semaphore = asyncio.Semaphore(self._config.parallel_downloads)
         self._download_tasks = []
+        self._named_group_ids = set()
         last_media_at: float | None = None
         bot_responded = False
 
@@ -813,6 +815,9 @@ class BotConversationService:
                         standalone_counted = True
                     if file_name is not None:
                         named_files.add(file_name.casefold())
+                        named_group = _int_or_none(getattr(message, "grouped_id", None))
+                        if named_group is not None:
+                            self._named_group_ids.add(named_group)
                     if file_name is None:
                         # Unnamed media are previews; downloaded only if needed.
                         previews.append(message)
@@ -1048,8 +1053,15 @@ class BotConversationService:
         ]
         if self._story_job and bool(named_paths) and len(previews) <= 2:
             # 1-2 item stories: the named attachments are the content and the
-            # unnamed media are their thumbnails; 3+ items only have thumbnails.
-            skip_previews = True
+            # unnamed media is its thumbnail. Unnamed photos that share the grouped_id
+            # of a named document are real content of a mixed story
+            # (videos as named documents + photos as PHOTO) and are kept
+            # (feat-run-44; previously 1-2 photos next to a video were lost).
+            skip_previews = not any(
+                _int_or_none(getattr(message, "grouped_id", None))
+                in self._named_group_ids
+                for message in previews
+            )
         elif self._story_like:
             # Highlights: unnamed photos of the album are real content unless
             # every named file is an image.

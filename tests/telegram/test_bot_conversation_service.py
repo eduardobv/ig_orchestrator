@@ -42,6 +42,7 @@ class FakeMessage:
     media: object | None = None
     document: object | None = None
     photo: object | None = None
+    grouped_id: int | None = None
 
 
 class FakeTelegramClient:
@@ -288,6 +289,76 @@ def test_process_story_job_keeps_video_document_and_photo_previews(
     ]
 
 
+def _story_service(tmp_path: Path, messages: list[FakeMessage]):
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    job = _stored_job(
+        job_repo,
+        url="https://www.instagram.com/stories/joellperry/",
+        publication_type=PublicationType.STORY,
+        source=UrlSource.GENERATED_STORY,
+        username="joellperry",
+    )
+    service = _service(
+        tmp_path,
+        job_repo,
+        download_repo,
+        messages=messages,
+        watcher=lambda *_args: [],
+        enable_direct_download=True,
+    )
+    return service, job
+
+
+def test_mixed_story_album_keeps_the_two_photos_next_to_the_video(
+    tmp_path: Path,
+) -> None:
+    # Regression (joellperry): 1 video document + 2 PHOTO of the same album.
+    service, job = _story_service(
+        tmp_path,
+        [
+            _incoming_media(
+                101,
+                document=_document("3924073435592992042.mp4", "video/mp4"),
+                grouped_id=777,
+            ),
+            _incoming_media(102, photo=object(), grouped_id=777),
+            _incoming_media(103, photo=object(), grouped_id=777),
+        ],
+    )
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert result.job.status == UrlJobStatus.DOWNLOADED
+    assert [file.media_type for file in result.files] == [
+        MediaType.VIDEO,
+        MediaType.IMAGE,
+        MediaType.IMAGE,
+    ]
+
+
+def test_single_item_story_still_skips_its_ungrouped_thumbnail(
+    tmp_path: Path,
+) -> None:
+    service, job = _story_service(
+        tmp_path,
+        [
+            _incoming_media(101, photo=object()),
+            _incoming_media(
+                102,
+                document=_document("3924073435592992042.jpg", "image/jpeg"),
+            ),
+        ],
+    )
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert [file.original_path.name for file in result.files] == [
+        "3924073435592992042.jpg"
+    ]
+
+
 def test_process_url_job_marks_non_retryable_error_as_failed_final(
     tmp_path: Path,
 ) -> None:
@@ -467,6 +538,7 @@ def _incoming_media(
     *,
     document: object | None = None,
     photo: object | None = None,
+    grouped_id: int | None = None,
 ) -> FakeMessage:
     return FakeMessage(
         id=message_id,
@@ -475,6 +547,7 @@ def _incoming_media(
         media=object(),
         document=document,
         photo=photo,
+        grouped_id=grouped_id,
     )
 
 
