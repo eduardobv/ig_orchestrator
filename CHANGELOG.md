@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.44.1 - fix: el username del Editor solo admite usernames (no enlaces)
+
+Fecha: 2026-11-24 · Rama: `v4/main`
+
+### Corregido
+* El desplegable *username* del Editor aceptaba enlaces (`https://www.instagram.com/natynaturista`) y creaba una cuenta de catálogo duplicada con el mismo owner id. Ahora `validate_username` (`gui/draft/service.py`) exige `^[A-Za-z0-9._]{1,30}$` (se quita `@` inicial y espacios laterales); rechaza `www`, `/`, `\`, espacios y cualquier otro carácter. Se aplica al agregar/actualizar en el Editor (antes de resolver alias), a `validate_batch_draft` y al guardado de metadatos de catálogo (New account / Update / Renew).
+
+### Datos (batch 291, BD GUI local)
+* El lote se importó desde INST1 con la cuenta nombrada como URL, y el import la duplicó junto a `natynaturista` (catálogo 1250 y 1251, mismo owner `22717534968`). Se fusionó: la cuenta completada (395 URLs COMPLETED) apunta a catálogo 1251, se borraron la cuenta pendiente duplicada, el catálogo 1250 y su historial de username. Copia previa: `data/orchestrator_gui.sqlite.bak_pre_dup291`. Quedan 0 usernames con `/` o `www` y un solo catálogo por ese owner.
+* Pendiente en INST1: corregir allí el username con enlace (la misma validación evita que se repita).
+
+### Pruebas
+* Suite completa verde; tests nuevos en `tests/gui/test_username_validation.py`.
+
 ## v4.44.0 - feat-run-44: Stories mixtas ya no pierden las fotos
 
 Fecha: 2026-11-23 · Rama: `v4/main`

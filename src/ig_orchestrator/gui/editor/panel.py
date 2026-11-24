@@ -29,6 +29,7 @@ from ig_orchestrator.gui.batch_draft_service import (
     inspect_account_draft,
     normalize_url_lines,
     normalize_username,
+    validate_username,
     save_catalog_metadata_to_history,
     save_new_account_to_catalog,
     save_batch_draft,
@@ -555,6 +556,11 @@ class EditorPanelMixin:
         if self._history_guard("agregar o actualizar cuentas"):
             return
         account = self._editor_account()
+        try:
+            validate_username(account.username)
+        except BatchDraftValidationError as exc:
+            messagebox.showerror("Validation", str(exc))
+            return
         if self._block_private_urls(account):
             return
         resolved = self._resolve_editor_alias(account.username)

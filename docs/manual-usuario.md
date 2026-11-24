@@ -153,7 +153,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | Campo | Para qué |
 |---|---|
 | **Lote / Fecha** | Nombre del lote (único; cuadro de 48 caracteres) y fecha de inicio (`startNowDate`, usada al renombrar). |
-| **Username** | Cuenta a añadir. Botones: pegar y limpiar. A la derecha, **OwnerId:** muestra el id de Instagram de la cuenta (solo lectura, se puede seleccionar y copiar). |
+| **Username** | Cuenta a añadir. Solo letras, números, punto (.) y guion bajo (_), máx. 30 (desde v4.44.1): enlaces, `www`, `/`, `\` u otros caracteres se rechazan al agregar. Botones: pegar y limpiar. A la derecha, **OwnerId:** muestra el id de Instagram de la cuenta (solo lectura, se puede seleccionar y copiar). |
 | **URLs** | Una por línea. Si alguna es de una publicación de una **cuenta privada** (id muy largo, p. ej. `/p/Deh0qN5tt…/`), al Agregar sale un aviso, **no se agrega** la cuenta y se ofrece marcarla como privada; el contador muestra «privadas: N». |
 | **Stories** (casilla) / **Priority** | Genera la story de la cuenta y/o la prioriza. |
 | **New account** | Marca una cuenta nueva. Muestra *Datos de cuenta nueva*: **Owner Id**, **Fecha del primer post**, **Ruta** (carpeta de la biblioteca donde irá). La Ruta es un campo con sugerencias: escribe `models-d` y lista esa carpeta primero, luego su contenido y el resto por orden alfabético; vacío (o con ▾) muestra primero las contenedoras (`00.MODELS-A`, `00.MODELS-B`…) y luego las demás. Flechas ↑↓ + Enter, clic para elegir, Esc para cerrar. |

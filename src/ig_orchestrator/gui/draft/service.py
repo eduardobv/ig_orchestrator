@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass
 from datetime import date
 from io import StringIO
@@ -144,17 +145,13 @@ def save_catalog_metadata_to_history(
     """Persist New account, Update or Renew metadata into account_history."""
     _check_exclusive_flags(account)
     if account.is_renew:
-        username = _normalize_username(account.username)
-        if not username:
-            raise BatchDraftValidationError("username must not be blank")
+        username = validate_username(account.username)
         AccountHistoryRepository(connection).update_start_init_date(
             username, start_init_date=validate_renew_details(account)
         )
         return
     if account.is_new_account:
-        username = _normalize_username(account.username)
-        if not username:
-            raise BatchDraftValidationError("username must not be blank")
+        username = validate_username(account.username)
         details = validate_new_account_details(account)
         AccountHistoryRepository(connection).update_rename_metadata(
             username,
@@ -164,9 +161,7 @@ def save_catalog_metadata_to_history(
         )
         return
     if account.is_catalog_update:
-        username = _normalize_username(account.username)
-        if not username:
-            raise BatchDraftValidationError("username must not be blank")
+        username = validate_username(account.username)
         details = validate_catalog_update_details(account)
         AccountHistoryRepository(connection).update_identity_and_path(
             username,
@@ -232,9 +227,10 @@ def _validate_account(
     default_date: date,
 ) -> BatchCreationAccount:
     context = f"account #{index}"
-    username = _normalize_username(account.username)
-    if not username:
-        raise BatchDraftValidationError(f"{context}: username must not be blank")
+    try:
+        username = validate_username(account.username)
+    except BatchDraftValidationError as exc:
+        raise BatchDraftValidationError(f"{context}: {exc}") from exc
 
     try:
         _check_exclusive_flags(account)
@@ -358,6 +354,33 @@ def _normalize_username(value: str) -> str:
     return normalize_username(value)
 
 
+_VALID_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+
+
+def is_valid_username(value: str) -> bool:
+    """True when *value* (already normalized) is a plain Instagram username."""
+
+    return _VALID_USERNAME.match(value) is not None
+
+
+def validate_username(value: str) -> str:
+    """Return the normalized username or raise if it is not a plain username.
+
+    Only letters, digits, dot and underscore (max 30) are accepted: no links,
+    ``www``, slashes or any other character.
+    """
+
+    username = normalize_username(value)
+    if not username:
+        raise BatchDraftValidationError("username must not be blank")
+    if not is_valid_username(username):
+        raise BatchDraftValidationError(
+            f"invalid username '{username}': only letters, digits, '.' and '_' "
+            "(max 30); links, www, slashes or other characters are not allowed"
+        )
+    return username
+
+
 def _normalized_urls(values: list[str]) -> tuple[list[str], list[str]]:
     urls: list[str] = []
     duplicates: list[str] = []
@@ -439,6 +462,8 @@ __all__ = [
     "inspect_account_draft",
     "normalize_url_lines",
     "normalize_username",
+    "is_valid_username",
+    "validate_username",
     "save_catalog_metadata_to_history",
     "save_new_account_to_catalog",
     "save_batch_draft",
