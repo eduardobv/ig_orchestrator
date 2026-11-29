@@ -635,6 +635,7 @@ class SettingsDialogMixin:
             self.easy_keys = parse_easy_keys(_gui_setting(self.connection, EASY_SETTING_KEY, ""))
             self.catalog_colors = load_catalog_colors(self.connection)
             self._refresh_catalog()
+            self._update_batch_eta()  # the pauses may have changed
 
 
     def _pick_catalog_color(self, parent: tk.Toplevel, key: str) -> None:

@@ -1403,6 +1403,12 @@ Caso: en INST1 un lote ya se publicó (pull automático o manual) y una cuenta q
 
 Probar: publica un lote con `COPY`, importa en MAIN, completa una cuenta en INST1 y responde Sí; en MAIN comprueba «Actualizado (rev 2)», que se importan solo los ficheros nuevos y que una segunda importación dice que ya estaba importado. Con una copia de `exchange_imports` sin `revision` (BD antigua) se asume revisión 1. **MAIN e INST1 deben tener v4.41.0**: un MAIN anterior ignora la actualización. No se probó con la carpeta compartida ni con Telegram reales.
 
+## Feat gui-40 · Tiempo estimado del lote (v4.45.0)
+
+En la cabecera de *Accounts in current batch*, a la izquierda de *URLs*. Por cada URL suma la duración media reciente de su tipo (reel, post, story…; sin historial, un valor según *Configuración → Ejecución*) y la pausa entre URLs; añade la espera entre cuentas. El filtro de la tabla no lo cambia. En un lote cargado solo cuenta lo que falta (las fallidas definitivas y las cuentas renombradas no cuentan). No prevé reintentos ni esperas del bot.
+
+Probar: con el lote vacío muestra `--`; agrega una cuenta y luego otra y comprueba que sube; elimina una y baja; cambia la pausa entre URLs en la Configuración y guarda.
+
 ## Feat gui-39 · Modo fácil (v4.42.0; restringido y configurable en v4.43.0)
 
 Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: márcala; en el catálogo en árbol haz un clic en una carpeta (se despliega, otro clic la pliega) y un clic en una cuenta (abre su perfil); pasa el cursor sobre *Pegar/Agregar*, *Agregar/Actualizar* o la casilla *Stories* y reaccionan (los demás botones/casillas no, salvo los que actives en *Configuración → Modo fácil*, guardado en `ui.easy_mode_items`); los campos de texto solo toman foco al hacer clic. Código: `gui/shared/easy_mode.py` y `gui/catalog/panel.py`.

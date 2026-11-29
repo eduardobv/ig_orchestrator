@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.45.0 - feat-gui-40: tiempo estimado del lote en la tabla de cuentas
+
+Fecha: 2026-11-29 · Rama: `v4/main`
+
+### Añadido
+* Cabecera de *Accounts in current batch*: **Time estimated / Tiempo estimado** a la izquierda de *URLs*, con tooltip. Se recalcula al agregar, cambiar o quitar cuentas, con el progreso de una ejecución y al guardar la Configuración.
+* Cuenta las URLs del lote más la URL de stories automática; usa la media reciente por tipo de URL, la pausa entre URLs y la espera entre cuentas. En un lote cargado cuenta solo lo pendiente o en reintento y las URLs añadidas después.
+
+### Archivos
+* Nuevos: `gui/batch_accounts/estimate.py`, `tests/gui/test_batch_estimate.py`, `tasks/done/v4/feat-gui-40.md`.
+* Modificados: `gui/run/run_monitor.py` (el cálculo se comparte con el «Tiempo estimado» del log), `gui/batch_accounts/panel.py`, `gui/shell/app.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_feat_gui_34.py`.
+
+### Pruebas
+* Suite completa verde. Método del panel ejecutado sobre un lote real (53 cuentas, base en solo lectura): 22 s con 1 cuenta, 23m con 26, 50m con 53. No se probó a mano en la ventana.
+
 ## v4.44.2 - fix: fusión de cuentas repetidas en el mismo lote y eliminar del catálogo la ya fusionada
 
 Fecha: 2026-11-29 · Rama: `v4/main`

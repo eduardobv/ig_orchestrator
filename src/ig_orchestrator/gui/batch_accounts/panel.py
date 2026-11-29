@@ -15,7 +15,10 @@ from ig_orchestrator.gui.account_catalog_service import (
     filter_catalog_entries,
     list_usernames_active_on_date,
 )
+from ig_orchestrator.gui.batch_accounts.estimate import estimate_batch_seconds
 from ig_orchestrator.gui.batch_draft import AccountDraft, BatchDraft
+from ig_orchestrator.gui.run.run_monitor import format_duration, telemetry_averages
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.gui.batch_draft_service import (
     BatchDraftValidationError,
     inspect_account_draft,
@@ -131,6 +134,9 @@ class BatchAccountsPanelMixin:
         ttk.Label(header, text=t("label.batch_accounts")).pack(side=tk.LEFT)
         ttk.Label(header, textvariable=self.batch_count_var).pack(side=tk.RIGHT)
         ttk.Label(header, textvariable=self.batch_urls_var).pack(side=tk.RIGHT, padx=(0, 12))
+        eta_label = ttk.Label(header, textvariable=self.batch_eta_var)
+        eta_label.pack(side=tk.RIGHT, padx=(0, 12))
+        Tooltip(eta_label, t("tooltip.batch_eta"))
         filter_row = ttk.Frame(parent)
         filter_row.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.batch_filter_entry = ttk.Entry(
@@ -323,6 +329,7 @@ class BatchAccountsPanelMixin:
                 count=sum(len([u for u in a.urls if u.strip()]) for a in self.accounts),
             )
         )
+        self._update_batch_eta()
         visible = len(self.tree.get_children()) if getattr(self, "tree", None) else total
         query = ""
         if getattr(self, "batch_filter_var", None) is not None:
@@ -333,6 +340,21 @@ class BatchAccountsPanelMixin:
             )
             return
         self.batch_count_var.set(t("label.batch_count", count=total))
+
+
+    def _update_batch_eta(self) -> None:
+        if getattr(self, "batch_eta_var", None) is None:
+            return
+        try:
+            seconds = estimate_batch_seconds(
+                self.accounts,
+                self.runtime_progress,
+                load_run_settings(self.connection, self.settings),
+                telemetry_averages(self.connection),
+            )
+        except Exception:  # noqa: BLE001 - the table must refresh even if the estimate fails
+            seconds = None
+        self.batch_eta_var.set(t("label.batch_eta", time=format_duration(seconds)))
 
 
     def _reveal_batch_row(self, index: int) -> None:

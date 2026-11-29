@@ -34,6 +34,7 @@ def test_batch_urls_label_sums_urls_of_all_accounts() -> None:
         batch_filter_var=_Var(),
         batch_count_var=_Var(),
         batch_urls_var=_Var(),
+        _update_batch_eta=lambda: None,
     )
     BatchAccountsPanelMixin._update_batch_count(app)
     assert app.batch_urls_var.value == "URLs: 3"

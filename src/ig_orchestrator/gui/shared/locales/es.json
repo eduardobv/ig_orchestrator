@@ -96,6 +96,8 @@
   "label.batch_accounts": "Cuentas del lote actual",
   "label.batch_count": "Cuentas: {count}",
   "label.batch_urls": "URLs: {count}",
+  "label.batch_eta": "Tiempo estimado: {time}",
+  "tooltip.batch_eta": "Tiempo orientativo para ejecutar lo que falta de las cuentas del lote: duración media reciente de cada tipo de URL más las pausas configuradas. No prevé reintentos.",
   "label.batch_count_filtered": "Cuentas: {visible} / {count}",
   "label.username": "Username",
   "label.stories": "Stories",

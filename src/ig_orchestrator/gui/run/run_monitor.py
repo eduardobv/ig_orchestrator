@@ -88,6 +88,54 @@ def run_config_lines(run: RunSettings) -> list[str]:
     ]
 
 
+# ---------------------------------------------------------------- estimate
+def telemetry_averages(connection: Connection) -> dict[str, float]:
+    """Mean seconds per URL type over the latest completed attempts ({} without data)."""
+
+    try:
+        rows = connection.execute(
+            """
+            SELECT publication_type, AVG(t_total_ms) / 1000.0 FROM (
+                SELECT publication_type, t_total_ms FROM url_job_attempts
+                WHERE outcome = 'COMPLETED' AND t_total_ms > 0
+                ORDER BY id DESC LIMIT 400)
+            GROUP BY publication_type
+            """
+        ).fetchall()
+    except Exception:  # noqa: BLE001 - telemetry tables may not exist
+        return {}
+    return {str(r[0]): float(r[1]) for r in rows if r[0] is not None and r[1]}
+
+
+def _config_seconds(run: RunSettings, publication_type: str) -> float:
+    kind = (publication_type or "").upper()
+    first = (
+        run.first_response_story_seconds
+        if "STOR" in kind
+        else run.first_response_carousel_seconds
+        if "CAROUSEL" in kind or "ALBUM" in kind
+        else run.first_response_seconds
+    )
+    return float(min(first, 15) + run.stable_seconds)
+
+
+def estimate_urls_seconds(
+    by_type: dict[str, float], run: RunSettings, averages: dict[str, float]
+) -> float:
+    """Time for ``by_type`` URLs, including the pause after each one (not between accounts)."""
+
+    pause = float(run.between_urls_seconds)
+    total = 0.0
+    for kind, count in by_type.items():
+        per_url = averages.get(kind) or _config_seconds(run, kind) or _FALLBACK_URL_SECONDS
+        total += count * (per_url + pause)
+    return total
+
+
+def estimate_accounts_wait_seconds(accounts: int, run: RunSettings) -> float:
+    return max(0, accounts - 1) * float(run.accountcheck_interval_seconds)
+
+
 # ---------------------------------------------------------------- snapshot
 @dataclass(frozen=True, slots=True)
 class RunSnapshot:
@@ -138,7 +186,7 @@ class RunMonitor:
         self.initial_open = stats["open"]
         self.baseline_failed = stats["failed"]
         self.baseline_retries = stats["retries"]
-        self._avg = self._telemetry_averages()
+        self._avg = telemetry_averages(connection)
 
     # -- scope ----------------------------------------------------------
     def _scope_account_ids(self) -> list[int]:
@@ -187,33 +235,6 @@ class RunMonitor:
         return {str(r[0]): int(r[1]) for r in rows}
 
     # -- estimate -------------------------------------------------------
-    def _telemetry_averages(self) -> dict[str, float]:
-        try:
-            rows = self.connection.execute(
-                """
-                SELECT publication_type, AVG(t_total_ms) / 1000.0 FROM (
-                    SELECT publication_type, t_total_ms FROM url_job_attempts
-                    WHERE outcome = 'COMPLETED' AND t_total_ms > 0
-                    ORDER BY id DESC LIMIT 400)
-                GROUP BY publication_type
-                """
-            ).fetchall()
-        except Exception:  # noqa: BLE001 - telemetry tables may not exist
-            return {}
-        return {str(r[0]): float(r[1]) for r in rows if r[0] is not None and r[1]}
-
-    def _config_seconds(self, publication_type: str) -> float:
-        run = self.run
-        kind = (publication_type or "").upper()
-        first = (
-            run.first_response_story_seconds
-            if "STOR" in kind
-            else run.first_response_carousel_seconds
-            if "CAROUSEL" in kind or "ALBUM" in kind
-            else run.first_response_seconds
-        )
-        return float(min(first, 15) + run.stable_seconds)
-
     def estimate_seconds(self, open_total: int | None = None, accounts_left: int | None = None) -> float | None:
         by_type = self._open_by_type()
         remaining = sum(by_type.values()) if open_total is None else open_total
@@ -224,13 +245,10 @@ class RunMonitor:
         if done_now >= _MIN_SAMPLES_FOR_PACE and elapsed > 0:
             # Observed pace already contains pauses, waits and retries.
             return remaining * (elapsed / done_now)
-        pause = float(self.run.between_urls_seconds)
-        total = 0.0
-        for kind, count in by_type.items():
-            per_url = self._avg.get(kind) or self._config_seconds(kind) or _FALLBACK_URL_SECONDS
-            total += count * (per_url + pause)
         left = accounts_left if accounts_left is not None else self._accounts_left()
-        return total + max(0, left - 1) * float(self.run.accountcheck_interval_seconds)
+        return estimate_urls_seconds(by_type, self.run, self._avg) + estimate_accounts_wait_seconds(
+            left, self.run
+        )
 
     def _accounts_left(self) -> int:
         marks, params = self._in(self._scope)

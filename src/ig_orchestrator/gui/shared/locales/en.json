@@ -96,6 +96,8 @@
   "label.batch_accounts": "Accounts in current batch",
   "label.batch_count": "Accounts: {count}",
   "label.batch_urls": "URLs: {count}",
+  "label.batch_eta": "Time estimated: {time}",
+  "tooltip.batch_eta": "Rough time to run what is left for the accounts in this batch: recent average time per URL type plus the configured pauses. Retries are not predicted.",
   "label.batch_count_filtered": "Accounts: {visible} / {count}",
   "label.username": "Username",
   "label.stories": "Stories",
