@@ -132,6 +132,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | **Verificar índice con el disco** | Compara el índice de ficheros de la cuenta seleccionada con su carpeta (§8). |
 | **Cambió de username…** | Renombra la cuenta (misma cuenta, nuevo username) o la fusiona con otra existente; renombra la carpeta. |
 | **Revisar ids repetidos…** | Modal con cuentas distintas que comparten id de Instagram (probable cambio de username); *Resolver…* fusiona o *No es renombrado* las ignora. |
+| **Eliminar del catálogo (ya fusionada)…** | Quita del catálogo una cuenta que ya se fusionó en disco pero sigue listada (también en el clic derecho de la cuenta, §5.5). |
 | **Marcar como eliminada… / varias… / Restaurar cuenta eliminada…** | Ciclo «eliminada en Instagram»: mueve la carpeta a su carpeta *-Deleted* o a la de eliminadas (modal con destino editable) y cambia el estado; restaurar lo deshace. |
 | **Sugerir eliminadas…** | Lista cuentas que fallaron con «no encontrada» en ≥2 lotes. |
 | **Etiquetar 09.DELETED…** | Marca como eliminadas las cuentas que ya están en esa carpeta (sin mover nada). |
@@ -256,6 +257,7 @@ En el árbol, arrastra una o varias cuentas seleccionadas (o una carpeta) sobre 
 |---|---|
 | **Eliminar (a la papelera)…** | Mueve la carpeta a `.trash\<fecha>__<usuario>` (instantáneo, mismo disco). La cuenta queda como *Eliminada* y sin carpeta. Bloqueada si está en un lote en ejecución, tiene datos pendientes en el almacén o G: no está disponible. |
 | **Catálogo → Papelera…** | Lista lo eliminado (ficheros, tamaño, fecha, **caducidad**, sitio original). **Restaurar** devuelve la carpeta si su sitio sigue libre. **Eliminar definitivamente / Vaciar papelera… / Vaciar caducadas…** borra de verdad y exige escribir `ELIMINAR`; después pregunta si quitar también las cuentas del **catálogo** (se conservan las que estén en algún lote). La caducidad se configura en Ajustes → Catálogo; la app **nunca borra sola**, solo avisa. |
+| **Eliminar del catálogo (ya fusionada)…** | Para una cuenta que quedó listada tras fusionarla (*Revisar ids repetidos…* o *Cambió de username…*). Solo funciona si su carpeta **ya no está en disco** y hay una fusión suya en *Operaciones de disco*; si no, explica por qué. Pide confirmación, pasa sus lotes, URLs y nombre anterior a la cuenta destino y borra su fila. No toca archivos y no se puede deshacer. |
 
 Para quitar una cuenta del **catálogo y del disco**: *Eliminar (a la papelera)…* y después *Papelera… → Vaciar* (la carpeta se borra de G:). La fila de la cuenta queda en el catálogo como *Eliminada* (no se borra de la base de datos).
 
@@ -362,6 +364,8 @@ No existe «Analizar carpeta» como opción propia: se usa la **sincronización*
 **¿Cómo sabe la app que una carpeta está vacía?** Al deshacer la creación de una carpeta se usa el borrado de carpeta vacía del sistema operativo: solo se elimina si **no contiene nada** (ni ficheros ni subcarpetas). No se mira ningún `media_id`.
 
 **¿Cómo cambio un ownerId equivocado?** Clic derecho en la cuenta → **Ficha de la cuenta…** → campo *Id de Instagram* → *Guardar*. No renombra ficheros. Si varias cuentas comparten id: *Catálogo → Revisar ids repetidos…*.
+
+**Fusioné una cuenta y la antigua sigue en el catálogo.** Clic derecho en la antigua → **Eliminar del catálogo (ya fusionada)…**.
 
 **¿Cómo elimino una cuenta del catálogo y del disco?** *Eliminar (a la papelera)…* y luego *Papelera… → Vaciar*.
 

@@ -40,7 +40,8 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 - `account_rename.py` — `plan_rename(account_id, new_username, survivor=auto|old|new, confirm_unverified=)` → `RenamePlan` (`RENAME` simple, `MERGE`, `STATUS_ONLY`).
   Simple: `RENAME_DIR` + misma fila de `catalog_accounts` + alias en `account_usernames` + reescritura de URLs de stories en lotes borrador.
   Fusión: ambos ids de Instagram deben coincidir (o confirmación explícita si falta uno); se conserva la ubicación aún en uso (no `09.DELETED`/`-Deleted`), luego la de más contenido;
-  `MERGE_DIR` (fichero a fichero con `merge.py`) + `RENAME_DIR`; en BD se re-apuntan lotes (filas del mismo lote se unen), alias e índice de ficheros y se elimina la fila sobrante.
+  `MERGE_DIR` (fichero a fichero con `merge.py`) + `RENAME_DIR`; en BD se re-apuntan lotes (filas del mismo lote se unen), alias e índice de ficheros y se elimina la fila sobrante. En filas del mismo lote, de cada URL repetida queda la más avanzada (`URL_RANK`). Si la BD falla, `_revert_disk` deshace el disco y repone `rel_path` (v4.44.2).
+  `plan_remove_leftover(id)` (v4.44.2): resto de una fusión; exige carpeta ausente y un `MERGE_DIR` `COMMITTED` suyo; bloqueos `FOLDER_ON_DISK`, `NOT_MERGED`, `NO_SURVIVOR`.
   Deshacer: `FsOperationService.undo` + `restore_after_undo` (snapshot en `account_lifecycle.payload`); `undo_blocker` explica por qué no se puede (p. ej. filas del mismo lote fusionadas).
 - `merge.py` — `plan_merge` / `execute_merge` / `can_undo` / `undo_merge`: `IDENTICAL`, `SUFFIXED` (`_1`), `DUPLICATE` (mismo `media_id` → `_duplicates/`), `MOVED`.
 - `owner_groups.py` — `find_owner_groups` (pistas `RENAME_PROBABLE`, `SAME_CATEGORY`, `CROSS_CATEGORY`, `ALL_DELETED`), `ignore_group`.

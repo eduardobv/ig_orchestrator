@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.44.1** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.44.2** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -66,7 +66,7 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 | `rules.py` | Reglas de sc1 configurables (`library.*`): carpetas no-cuenta (incluye `.trash`), subcarpetas de medios, extensiones, profundidad. |
 | `filenames.py` | Parser de nombres `AAAA-MM-DD HH.MM.SS {media_id}_{owner}{sufijo}.{ext}`. |
 | `account_lifecycle.py` | «Eliminada en Instagram»: mover a carpeta `-Deleted`/eliminadas con destino editable; restaurar; sugerir; etiquetar. **El estado sigue a la carpeta** tras un `MOVE_DIR` hecho desde la app: `location_kind` (deleted/inactive/normal), `_transition` (reglas: a `-Deleted` → DELETED; a `-Inactive` → INACTIVE; de `-Deleted`/`-Inactive` a normal → estado previo, según el **origen**), `preview_status_changes` (vista previa), `sync_with_location` (aplica; filas `DELETE`/`INACTIVATE`/`RESTORE` en `account_lifecycle`), `affected_accounts(grupo)`; se llama desde `gui/library/fsops_actions._run_plan` y tras deshacer. |
-| `account_rename.py` | «Cambió de username»: renombrar la cuenta (misma PK) o fusionarla con otra; reasigna `media_index`. |
+| `account_rename.py` | «Cambió de username»: renombrar la cuenta (misma PK) o fusionarla con otra; reasigna `media_index`; une las filas de un mismo lote (gana la URL completada); si la base falla, deshace el cambio en disco. `plan_remove_leftover` quita del catálogo una cuenta ya fusionada en disco cuya fila quedó. |
 | `merge.py` | Fusión de carpetas sin sobrescribir (idéntico → omitir; mismo `media_id` → `_duplicates`; mismo nombre distinto tamaño → sufijo) con manifiesto para deshacer. |
 | `owner_groups.py` | Detección y resolución de ids de Instagram repetidos. |
 | `folder_suggestions.py` | Sugerencias de carpeta destino (inversas `X ↔ X-Deleted/-Inactive`, hasta 3; crea la hermana si falta) y búsqueda de carpetas por nombre. Usado por `gui/library/folder_picker.pick_folder`. |

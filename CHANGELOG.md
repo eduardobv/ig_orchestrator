@@ -1,5 +1,24 @@
 # Changelog
 
+## v4.44.2 - fix: fusión de cuentas repetidas en el mismo lote y eliminar del catálogo la ya fusionada
+
+Fecha: 2026-11-29 · Rama: `v4/main`
+
+### Corregido
+* *Revisar ids repetidos…* / *Cambió de username…* fallaba con `UNIQUE constraint failed: batch_urls.batch_account_id, batch_urls.url` si las dos cuentas estaban en el mismo lote con URLs iguales. El disco ya se había fusionado, así que la cuenta vieja quedaba en el catálogo sin carpeta y sin forma de quitarla; el error no se mostraba. Ahora, por cada URL repetida, queda la copia más avanzada (gana la completada), su historial se reapunta y la cuenta del lote toma el mejor estado.
+* Si la parte de base de datos de un renombrado o fusión falla, se deshace el cambio en disco, se repone la ruta y se muestra el error.
+* Importar un paquete de otra instancia elegía, entre varias cuentas con el mismo id de Instagram, la de menor id (podía ser la antigua eliminada). Ahora prefiere la del mismo username y, si no hay, una no eliminada ni archivada.
+* La fusión reapunta `staged_accounts` y `trash_items` de la cuenta eliminada (bloqueaban el borrado de su fila).
+
+### Añadido
+* *Eliminar del catálogo (ya fusionada)…* (menú Catálogo y clic derecho de la cuenta): solo si su carpeta ya no está en disco **y** el diario tiene una fusión suya confirmada. Pasa lotes, URLs y nombre anterior a la cuenta destino sin tocar archivos ni sumar contadores. Si no se puede, explica el motivo.
+
+### Archivos
+* `library/account_rename.py`, `exchange/result_import.py`, `gui/library/rename_actions.py`, `gui/catalog/panel.py`, `gui/chrome/menubar.py`, `gui/shared/locales/{es,en}.json`, `tests/library/test_account_merge_same_batch.py` (nuevo).
+
+### Pruebas
+* Fallo reproducido y opción nueva ejecutada sobre una copia de la base GUI real (cuentas 497 → 1273, lote 322; `foreign_key_check` e `integrity_check` correctos). `G:` real solo en lectura. No se probó a mano en la ventana.
+
 ## v4.44.1 - fix: el username del Editor solo admite usernames (no enlaces)
 
 Fecha: 2026-11-24 · Rama: `v4/main`

@@ -340,8 +340,12 @@ def _resolve_account(conn: sqlite3.Connection, account: dict, result: ImportResu
     username = str(account["username"]).strip()
     row = None
     if owner:
+        # several rows may share the id (old name not merged yet): same name first, then one still alive
         row = conn.execute(
-            "SELECT id, username FROM catalog_accounts WHERE instagram_user_id = ? ORDER BY id LIMIT 1", (owner,)
+            "SELECT a.id, a.username FROM catalog_accounts a"
+            " JOIN catalog_account_statuses s ON s.id = a.status_id WHERE a.instagram_user_id = ?"
+            " ORDER BY a.username = ? COLLATE NOCASE DESC, s.code IN ('DELETED', 'ARCHIVED'), a.id LIMIT 1",
+            (owner, username),
         ).fetchone()
         if row is not None and str(row["username"]).casefold() != username.casefold():
             result.warnings.append(f"@{username} se llama @{row['username']} en esta instancia (mismo id de Instagram)")

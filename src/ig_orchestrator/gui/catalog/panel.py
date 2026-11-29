@@ -267,6 +267,7 @@ class CatalogPanelMixin:
         menu.add_separator()
         # 6. Destructive, on its own
         menu.add_command(label=t("trash.delete"), command=self._catalog_delete_to_trash)
+        menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
 
 
     def _clear_catalog_filter(self) -> None:

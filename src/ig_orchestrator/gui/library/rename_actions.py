@@ -64,6 +64,35 @@ class AccountRenameActionsMixin:
         self._refresh_table()
         self._update_batch_context()
 
+    def _catalog_remove_leftover(self) -> None:
+        """Remove an account that was merged on disk but is still listed in the catalog."""
+
+        account_id = self._selected_catalog_account_id()
+        if account_id is None or not self._fsops_guard():
+            return
+        title = t("leftover.title")
+        service = self._rename_service()
+        try:
+            plan = service.plan_remove_leftover(account_id)
+        except FsOpsError as exc:
+            messagebox.showerror(title, str(exc), parent=self.root)
+            return
+        if plan.plan.blocking:
+            reasons = "\n".join(c.message for c in plan.plan.blocking)
+            messagebox.showinfo(title, t("leftover.blocked", reasons=reasons), parent=self.root)
+            return
+        question = t("leftover.confirm", old=plan.old_username, new=plan.new_username)
+        if not messagebox.askyesno(title, question, icon="warning", parent=self.root):
+            return
+        try:
+            service.execute(plan, lite_path=lite_path_from_settings(self.connection))
+        except FsOpsError as exc:
+            messagebox.showerror(title, str(exc), parent=self.root)
+            return
+        self._write_console(f"{plan.plan.title}: OK\n")
+        self._set_status(plan.plan.title)
+        self._after_account_rename(plan.old_username, plan.new_username)
+
     def _open_owner_groups(self) -> None:
         open_owner_groups(self)
 

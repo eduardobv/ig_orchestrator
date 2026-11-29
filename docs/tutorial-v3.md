@@ -587,6 +587,12 @@ Lista las cuentas que comparten **el mismo id de Instagram** (probablemente la m
 
 Botones: **Resolver…** (eliges cuál es el username **vigente** —la sugerida lleva ★— y se fusionan las demás en esa cuenta, una ventana de vista previa por cada una), **No es renombrado** (el grupo deja de aparecer) y **Actualizar**. Hoy tu base tiene 2 grupos.
 
+Si las dos cuentas están en el **mismo lote**, sus filas se unen: de cada URL repetida queda la copia completada.
+
+### La cuenta antigua sigue en el catálogo
+
+Clic derecho en la antigua (o menú **Catálogo**) → **Eliminar del catálogo (ya fusionada)…**. Requisitos: `G:` disponible, su carpeta ya no existe y *Operaciones de disco* tiene una fusión suya. La confirmación indica en qué cuenta quedará su historial; no se toca ningún archivo y no se puede deshacer. Para probarlo con una cuenta que aún tiene carpeta: debe negarse y mostrar la ruta.
+
 ### Nombres antiguos (alias)
 
 * **Editor:** si escribes un username antiguo, la app pregunta «@viejo ahora es @nuevo — ¿usar @nuevo?». *No* significa que es otra cuenta con ese nombre. Si el nombre lo usaron varias cuentas, no adivina.

@@ -220,6 +220,7 @@ class MenubarMixin:
         catalog_menu.add_separator()
         catalog_menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         catalog_menu.add_command(label=t("owners.menu"), command=self._open_owner_groups)
+        catalog_menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
         catalog_menu.add_separator()
         catalog_menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
         catalog_menu.add_command(label=t("life.mark_many"), command=self._catalog_mark_many_deleted)

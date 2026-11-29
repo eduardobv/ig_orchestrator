@@ -27,6 +27,9 @@ from ig_orchestrator.library.paths import parent_rel, rel_key
 USERNAME_RE = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 SIMPLE, MERGE, STATUS_ONLY = "RENAME", "MERGE", "STATUS_ONLY"
 INACTIVE_STATUSES = ("ARCHIVED", "DELETED")
+# which copy of a repeated URL / account row survives when two rows of one batch are merged
+URL_RANK = {"COMPLETED": 4, "CLASSIFIED": 3, "DOWNLOADED": 3, "FAILED_FINAL": 1}
+ACCOUNT_RANK = {"COMPLETED": 3, "PARTIAL": 2, "INCOMPLETE": 2, "FAILED": 1}
 
 
 def _now() -> str:
@@ -72,6 +75,7 @@ class RenamePlan:
     rewrite_urls: int = 0
     needs_confirmation: bool = False  # ids could not be compared (one side empty)
     orphan_folder: bool = False  # the new name is a folder without an account row
+    leftover: bool = False  # the folders were already merged on disk: only the catalog row is left
 
     @property
     def can_execute(self) -> bool:
@@ -275,6 +279,68 @@ class AccountRenameService:
         ).fetchone()
         return int(row[0])
 
+    # ------------------------------------------------------------ leftover
+    def plan_remove_leftover(self, account_id: int) -> RenamePlan:
+        """Remove from the catalog an account that was already merged on disk but whose row stayed.
+
+        Allowed only when its folder is gone **and** the disk journal shows that *Review duplicated ids*
+        (or *Username changed*) merged it into another account. Its history moves to that account;
+        nothing on disk is touched. Blocking conflicts explain why it is not allowed.
+        """
+
+        row = self._account(account_id)
+        username = str(row["username"])
+        result = RenamePlan(
+            Plan(f"Eliminar del catalogo: @{username}"), STATUS_ONLY, account_id, username, username, leftover=True
+        )
+        conflicts = result.plan.conflicts
+        if not self.fs.is_online():
+            conflicts.append(Conflict("OFFLINE", "La biblioteca (G:) no esta disponible"))
+            return result
+        merges = self.conn.execute(
+            "SELECT src_rel, dst_rel FROM fs_operations WHERE account_id = ? AND op_type = 'MERGE_DIR'"
+            " AND status = 'COMMITTED' AND undo_of IS NULL ORDER BY id DESC",
+            (account_id,),
+        ).fetchall()
+        known = [row["rel_path"], row["previous_rel_path"], *(m["src_rel"] for m in merges)]
+        present = next((str(rel) for rel in known if rel and os.path.isdir(self.fs.abs(str(rel)))), None)
+        if present is not None:
+            conflicts.append(Conflict("FOLDER_ON_DISK", f"@{username} todavia tiene carpeta en disco: {present}"))
+            return result
+        if not merges:
+            conflicts.append(
+                Conflict("NOT_MERGED", f"@{username} no tiene ninguna fusion de carpetas hecha desde 'Revisar ids repetidos'")
+            )
+            return result
+        survivor = self._leftover_survivor(row, str(merges[0]["dst_rel"] or ""))
+        if survivor is None:
+            conflicts.append(
+                Conflict("NO_SURVIVOR", f"No se encuentra la cuenta con el mismo id en la que se fusiono @{username}")
+            )
+            return result
+        if self.fs._busy_accounts([account_id, int(survivor["id"])]):
+            conflicts.append(Conflict("ACCOUNT_IN_ACTIVE_BATCH", "Hay una cuenta en un lote en ejecucion"))
+            return result
+        result.scenario = MERGE
+        result.new_username = str(survivor["username"])
+        result.survivor_id = int(survivor["id"])
+        result.removed_id = account_id
+        result.plan.affected_accounts = 2
+        return result
+
+    def _leftover_survivor(self, removed: sqlite3.Row, merged_into: str) -> sqlite3.Row | None:
+        owner = str(removed["instagram_user_id"] or "").strip()
+        if not owner:
+            return None
+        others = self.conn.execute(
+            "SELECT * FROM catalog_accounts WHERE instagram_user_id = ? AND id <> ? ORDER BY id",
+            (owner, removed["id"]),
+        ).fetchall()
+        for other in others:
+            if other["rel_path"] and rel_key(str(other["rel_path"])) == rel_key(merged_into):
+                return other
+        return others[0] if len(others) == 1 else None  # the folder was moved later
+
     # ----------------------------------------------------------- execution
     def execute(self, rp: RenamePlan, *, lite_path: Path | None = None, root: str | None = None) -> str | None:
         if not rp.can_execute:
@@ -303,12 +369,32 @@ class AccountRenameService:
         try:
             snapshot = self._apply_db(rp, lifecycle_group, removed_before, survivor_before)
             self.conn.commit()
-        except Exception:
+        except Exception as exc:
             self.conn.rollback()
-            raise
+            raise self._revert_disk(group, rp, removed_before, exc) from exc
         if lite_path is not None:
             self._sync_lite(lite_path, root or self.fs.root, snapshot.get("removed", {}).get("legacy_lite_id"))
         return group
+
+    def _revert_disk(
+        self, group: str | None, rp: RenamePlan, removed_before: dict | None, cause: Exception
+    ) -> FsOpsError:
+        """The database part failed: put the folders and the removed row's path back."""
+
+        if group is not None:
+            try:
+                self.fs.undo(group)
+            except Exception as exc:  # noqa: BLE001 - both failures are reported
+                return FsOpsError(
+                    f"No se pudo actualizar la base de datos ({cause}) ni deshacer el cambio en disco ({exc})."
+                    " Revisa el historial de operaciones de disco."
+                )
+        if removed_before is not None:
+            self.conn.execute(
+                "UPDATE catalog_accounts SET rel_path = ? WHERE id = ?", (removed_before["rel_path"], rp.removed_id)
+            )
+            self.conn.commit()
+        return FsOpsError(f"No se pudo actualizar la base de datos: {cause}. No se ha cambiado nada.")
 
     def _sync_lite(self, lite_path: Path, root: str, removed_lite_id: int | None) -> None:
         try:
@@ -368,7 +454,7 @@ class AccountRenameService:
             self._ensure_aliases(int(removed["id"]), str(removed["username"]))
 
         if removed is not None:
-            self._merge_rows(survivor, removed, snapshot)
+            self._merge_rows(survivor, removed, snapshot, disk_already_merged=rp.leftover)
 
         # new username + location on the survivor
         final_rel = rp.final_rel if rp.final_rel is not None else survivor["rel_path"]
@@ -393,7 +479,9 @@ class AccountRenameService:
         )
         return snapshot
 
-    def _merge_rows(self, survivor: sqlite3.Row, removed: sqlite3.Row, snapshot: dict) -> None:
+    def _merge_rows(
+        self, survivor: sqlite3.Row, removed: sqlite3.Row, snapshot: dict, *, disk_already_merged: bool = False
+    ) -> None:
         s_id, o_id = int(survivor["id"]), int(removed["id"])
         # --- data carried over to the survivor
         updates: dict[str, object] = {}
@@ -407,7 +495,9 @@ class AccountRenameService:
             updates["is_favorite"] = 1
         if not survivor["start_init_date"] and removed["start_init_date"]:
             updates["start_init_date"] = removed["start_init_date"]
-        for column in ("posts_count", "reels_count", "story_count", "highlights_count"):
+        # a leftover's files are already in the survivor's folder (and maybe counted by a scan)
+        counters = () if disk_already_merged else ("posts_count", "reels_count", "story_count", "highlights_count")
+        for column in counters:
             a, b = survivor[column], removed[column]
             if a is not None or b is not None:
                 updates[column] = int(a or 0) + int(b or 0)
@@ -427,16 +517,19 @@ class AccountRenameService:
                 snapshot["repointed_ba"].append(int(ba["id"]))
             else:
                 snapshot["merged_same_batch"] = True
-                self.conn.execute("UPDATE batch_urls SET batch_account_id = ? WHERE batch_account_id = ?", (twin["id"], ba["id"]))
-                self.conn.execute("UPDATE batch_runs SET batch_account_id = ? WHERE batch_account_id = ?", (twin["id"], ba["id"]))
-                self.conn.execute("DELETE FROM batch_accounts WHERE id = ?", (ba["id"],))
+                self._merge_batch_account(int(twin["id"]), int(ba["id"]))
         # --- file index: keep the survivor's rows, move the others; counters will be rebuilt on the next scan
-        self.conn.execute(
-            "UPDATE media_index SET account_id = ? WHERE account_id = ? AND NOT EXISTS ("
-            " SELECT 1 FROM media_index m WHERE m.account_id = ? AND m.kind = media_index.kind"
-            " AND m.media_id = media_index.media_id)",
-            (s_id, o_id, s_id),
-        )
+        if not disk_already_merged:  # otherwise the stale rows are dropped with the account
+            self.conn.execute(
+                "UPDATE media_index SET account_id = ? WHERE account_id = ? AND NOT EXISTS ("
+                " SELECT 1 FROM media_index m WHERE m.account_id = ? AND m.kind = media_index.kind"
+                " AND m.media_id = media_index.media_id)",
+                (s_id, o_id, s_id),
+            )
+        for table in ("staged_accounts", "trash_items"):  # they would block deleting the removed row
+            self._execute_if_present(
+                f"UPDATE {table} SET catalog_account_id = ? WHERE catalog_account_id = ?", (s_id, o_id)
+            )
         self.conn.execute("DELETE FROM media_index_state WHERE account_id IN (?, ?)", (s_id, o_id))
         # --- history rows of the removed account move to the survivor
         moved = [int(r[0]) for r in self.conn.execute("SELECT id FROM account_usernames WHERE catalog_account_id = ?", (o_id,))]
@@ -444,6 +537,65 @@ class AccountRenameService:
         snapshot["alias_moved"] = moved
         self.conn.execute("UPDATE account_lifecycle SET account_id = ? WHERE account_id = ?", (s_id, o_id))
         self.conn.execute("UPDATE fs_operations SET account_id = ? WHERE account_id = ?", (s_id, o_id))
+
+    def _execute_if_present(self, sql: str, params: tuple) -> None:
+        try:
+            self.conn.execute(sql, params)
+        except sqlite3.OperationalError as exc:
+            if "no such table" not in str(exc):
+                raise
+
+    def _merge_batch_account(self, keep_id: int, drop_id: int) -> None:
+        """Both accounts are in the same batch: fold row ``drop_id`` into ``keep_id``.
+
+        A URL can only appear once per batch account, so for a repeated URL the most advanced
+        copy is kept (a completed one wins) and the history of the other one is re-pointed to it.
+        """
+
+        urls_sql = (
+            "SELECT bu.id, bu.url, s.code AS status FROM batch_urls bu"
+            " JOIN batch_url_statuses s ON s.id = bu.status_id WHERE bu.batch_account_id = ?"
+        )
+        kept = {str(r["url"]): r for r in self.conn.execute(urls_sql, (keep_id,))}
+        for row in self.conn.execute(urls_sql, (drop_id,)).fetchall():
+            twin = kept.get(str(row["url"]))
+            if twin is not None:
+                better = URL_RANK.get(str(row["status"]), 0) > URL_RANK.get(str(twin["status"]), 0)
+                winner, loser = (row, twin) if better else (twin, row)
+                self._discard_url(int(loser["id"]), int(winner["id"]))
+                if not better:
+                    continue
+            self.conn.execute("UPDATE batch_urls SET batch_account_id = ? WHERE id = ?", (keep_id, row["id"]))
+        for table in ("batch_runs", "duplicate_urls"):
+            self.conn.execute(f"UPDATE {table} SET batch_account_id = ? WHERE batch_account_id = ?", (keep_id, drop_id))
+        for table in ("url_job_attempts", "rename_run_accounts"):
+            self._execute_if_present(f"UPDATE {table} SET account_id = ? WHERE account_id = ?", (keep_id, drop_id))
+
+        status_sql = (
+            "SELECT ba.status_id, s.code FROM batch_accounts ba"
+            " JOIN batch_account_statuses s ON s.id = ba.status_id WHERE ba.id = ?"
+        )
+        keep_status = self.conn.execute(status_sql, (keep_id,)).fetchone()
+        drop_status = self.conn.execute(status_sql, (drop_id,)).fetchone()
+        if ACCOUNT_RANK.get(drop_status["code"], 0) > ACCOUNT_RANK.get(keep_status["code"], 0):
+            self.conn.execute(
+                "UPDATE batch_accounts SET status_id = ? WHERE id = ?", (drop_status["status_id"], keep_id)
+            )
+        self.conn.execute("DELETE FROM batch_accounts WHERE id = ?", (drop_id,))
+
+    def _discard_url(self, url_id: int, replacement_id: int) -> None:
+        self.conn.execute("UPDATE downloaded_files SET batch_url_id = ? WHERE batch_url_id = ?", (replacement_id, url_id))
+        self.conn.execute(
+            "UPDATE duplicate_urls SET duplicate_of_url_id = ? WHERE duplicate_of_url_id = ?", (replacement_id, url_id)
+        )
+        self._execute_if_present(
+            "UPDATE url_job_attempts SET url_job_id = ? WHERE url_job_id = ?", (replacement_id, url_id)
+        )
+        self._execute_if_present(
+            "UPDATE OR IGNORE http_downloads SET url_job_id = ? WHERE url_job_id = ?", (replacement_id, url_id)
+        )
+        self._execute_if_present("DELETE FROM http_downloads WHERE url_job_id = ?", (url_id,))
+        self.conn.execute("DELETE FROM batch_urls WHERE id = ?", (url_id,))
 
     def _rotate_aliases(self, account_id: int, rp: RenamePlan, snapshot: dict, today: str, now: str) -> None:
         for row in self.conn.execute(
