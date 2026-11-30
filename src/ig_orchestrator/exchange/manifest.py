@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ig_orchestrator import __version__
+from ig_orchestrator.quarantine import exchange as quarantine_exchange
 
 FORMAT = "ig_orchestrator.batch_result"
 FORMAT_VERSION = "1"
@@ -101,6 +102,7 @@ def build_manifest(
 
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     batches = []
+    min_reader = MIN_READER_VERSION
     for batch_id in batch_ids:
         batch = conn.execute(
             "SELECT b.id, b.name, b.start_date, bs.code AS status FROM batches b"
@@ -114,7 +116,8 @@ def build_manifest(
             """
             SELECT ba.id, a.username, a.instagram_user_id, ba.download_stories, ba.is_new_account,
                    ba.is_catalog_update, ba.rename_owner_id, ba.rename_start_init_date,
-                   ba.rename_destination_path, ba.priority
+                   ba.rename_destination_path, ba.priority,
+                   (SELECT s.code FROM batch_account_statuses s WHERE s.id = ba.status_id) AS account_status
             FROM batch_accounts ba JOIN catalog_accounts a ON a.id = ba.catalog_account_id
             WHERE ba.batch_id = ? ORDER BY ba.sort_order
             """,
@@ -163,8 +166,14 @@ def build_manifest(
                     "folder": account_stats.folder,
                     "files": {"count": account_stats.count, "bytes": account_stats.bytes},
                     "urls": urls,
+                    "status": row["account_status"],
                 }
             )
+            section = quarantine_exchange.export_section(conn, batch_id, int(row["id"]))
+            if section is not None:
+                # an older reader would import a quarantined account as a normal failed one
+                accounts[-1]["quarantine"] = section
+                min_reader = quarantine_exchange.MIN_READER_VERSION
         batches.append(
             {
                 "batch_name": batch["name"],
@@ -180,7 +189,7 @@ def build_manifest(
         "revision": 1,
         "created_at": _now(),
         "source": {"instance": instance, "app_version": __version__, "schema_user_version": version},
-        "min_reader_version": MIN_READER_VERSION,
+        "min_reader_version": min_reader,
         "batches": batches,
         "files": files,
     }

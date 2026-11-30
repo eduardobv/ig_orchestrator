@@ -744,6 +744,8 @@ def complete_account_manually(
         raise ValueError(f"Account {account_id} does not belong to batch {batch_id}")
     if str(account["status"]) == "COMPLETED":
         raise ValueError("The selected account is already completed")
+    if str(account["status"]) == "QUARANTINED":
+        raise ValueError(t("quar.err.account_quarantined"))
 
     cursor = connection.execute(
         """
@@ -767,7 +769,7 @@ def complete_account_manually(
     remaining = connection.execute(
         """
         SELECT 1 FROM accounts
-        WHERE batch_id = ? AND status <> 'COMPLETED'
+        WHERE batch_id = ? AND status NOT IN ('COMPLETED', 'QUARANTINED')
         LIMIT 1
         """,
         (batch_id,),
@@ -831,7 +833,7 @@ def promote_batch_if_ready(connection: Connection, batch_id: int) -> bool:
         return False
     counts = connection.execute(
         "SELECT COUNT(*) AS total, "
-        "SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS done "
+        "SUM(CASE WHEN status IN ('COMPLETED', 'QUARANTINED') THEN 1 ELSE 0 END) AS done "
         "FROM accounts WHERE batch_id = ?",
         (batch_id,),
     ).fetchone()
@@ -857,7 +859,7 @@ def is_batch_ready_for_rename(connection: Connection, batch_id: int) -> bool:
         return False
 
     unfinished = connection.execute(
-        "SELECT 1 FROM accounts WHERE batch_id = ? AND status <> 'COMPLETED' LIMIT 1",
+        "SELECT 1 FROM accounts WHERE batch_id = ? AND status NOT IN ('COMPLETED', 'QUARANTINED') LIMIT 1",
         (batch_id,),
     ).fetchone()
     if unfinished is not None:

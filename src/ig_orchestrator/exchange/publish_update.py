@@ -16,7 +16,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ig_orchestrator.exchange.inbox_scan import iter_files, long_path
-from ig_orchestrator.exchange.manifest import MANIFEST_NAME, AccountStats, build_manifest, manifest_revision, write_manifest
+from ig_orchestrator.exchange.manifest import (
+    MANIFEST_NAME,
+    AccountStats,
+    build_manifest,
+    manifest_revision,
+    parse_version,
+    write_manifest,
+)
 from ig_orchestrator.exchange.publish import ProgressCallback, _account_folders
 from ig_orchestrator.exchange.pull import _copy_verified, _prune_empty_dirs
 
@@ -164,6 +171,8 @@ def update_published_package(
     else:
         entry.setdefault("accounts", []).append(account)
     manifest["files"] = list(manifest.get("files", [])) + added
+    if parse_version(fresh["min_reader_version"]) > parse_version(str(manifest.get("min_reader_version", "0"))):
+        manifest["min_reader_version"] = fresh["min_reader_version"]
     manifest["revision"] = revision
     manifest["updated_at"] = datetime.now(timezone.utc).isoformat()
     try:

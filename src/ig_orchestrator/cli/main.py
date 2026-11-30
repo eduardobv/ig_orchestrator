@@ -22,6 +22,7 @@ from ig_orchestrator.db import (
     init_gui_database,
     prepare_sqlite,
 )
+from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.input.batch_importer import import_batch_json
 from ig_orchestrator.input import (
     DuplicateBatchNameError,
@@ -429,6 +430,9 @@ def _run_batch(
             run_repository=run_repository,
             url_job_processor=url_job_processor,
             fallback=http_fallback,
+            quarantine=_build_quarantine_guard(
+                connection, settings, run_settings, telegram_client
+            ),
             config=AccountOrchestratorConfig(
                 default_working_folder=settings.working_folder,
                 execution_started_at=execution_started_at,
@@ -662,6 +666,13 @@ def _run_continue(
             run_repository=run_repository,
             url_job_processor=url_job_processor,
             fallback=http_fallback,
+            quarantine=(
+                None
+                if dry_run
+                else _build_quarantine_guard(
+                    connection, settings, run_settings, telegram_client
+                )
+            ),
             config=AccountOrchestratorConfig(
                 default_working_folder=settings.working_folder,
                 execution_started_at=execution_started_at,
@@ -958,6 +969,30 @@ def _build_http_fallback(
         probe=probe,
         connection=connection,
         status_callback=_print_http_status,
+    )
+
+
+def _build_quarantine_guard(connection, settings, run_settings, telegram_client):
+    """feat-uc2-33: account quarantine during the run (GUI database only)."""
+
+    if not is_gui_schema(connection):
+        return None
+    from ig_orchestrator.quarantine.guard import QuarantineGuard, QuarantinePolicy
+    from ig_orchestrator.telegram.notify_service import (
+        deliver_notification,
+        notifications_enabled,
+    )
+
+    async def _notify(text: str) -> None:
+        if notifications_enabled(connection):
+            await deliver_notification(connection, telegram_client, text)
+
+    return QuarantineGuard(
+        connection,
+        QuarantinePolicy.from_run_settings(run_settings),
+        notifier=_notify,
+        working_folder=settings.working_folder,
+        echo=lambda text: print(text, flush=True),
     )
 
 

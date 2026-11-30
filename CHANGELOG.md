@@ -1,5 +1,31 @@
 # Changelog
 
+## v4.46.0 - feat-uc2-33: cuarentena de cuentas que dejan de estar disponibles
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Añadido
+* **Cuarentena** (carpeta especial `07.Quarantine`). Una cuenta bloqueada o cancelada se aparta sin perder nada: se conservan sus URLs (completadas y pendientes), sus datos de renombrado, la fecha, la instancia, el motivo y la respuesta de cada comprobación.
+* **Detección en la ejecución:** antes de empezar una cuenta con más de 30 URLs pendientes y tras 3 errores seguidos «Media not found or unavailable» se abre `instagram.com/<usuario>`. Solo se pone en cuarentena si la cuenta no existe y la cuenta de control sí responde; con red caída, límite de peticiones o duda, la descarga sigue. Se dejan de enviar sus URLs y las demás cuentas continúan. Aviso por Telegram si las notificaciones están activas. Ajustes en *Configuración > Ejecución > Cuarentena de cuentas*.
+* **Catálogo:** nodo `07.Quarantine` en la vista árbol con menú propio (información, verificar, cambiar username, continuar descarga, renombrado selectivo, unificar, mover a la carpeta, sacar, eliminar, abrir carpeta y Chrome) y *Verificar todas* en la carpeta. Una cuenta existente sigue además en su carpeta, con etiqueta y color propios.
+* **Manual:** *Poner en cuarentena…* en la tabla de cuentas del lote y en el catálogo; *Mover a cuarentena* en *Estado de las cuentas*.
+* **Renombrar** un lote mueve las cuentas en cuarentena a `07.Quarantine` sin renombrarlas (tras confirmar; sin descargas se crea la carpeta vacía). En un lote de continuación devuelve antes sus ficheros a la carpeta de Telegram y, al renombrar, la cuenta sale de cuarentena.
+* **Entre instancias:** el package lleva la cuarentena; MAIN la importa como tal y lo indica en el resultado del pull. Un package con cuarentena exige 4.46.0.
+
+### Cambiado
+* Un lote importado: una cuenta sin URLs pendientes y con algo descargado llega *completada* y muestra «N fallida(s)»; si todo falló y no se confirmó que no exista, sigue *fallida*.
+* Una cuenta en cuarentena presente en otro lote pendiente se omite con aviso; el editor no la añade como cuenta normal y ofrece *Continuar descarga*.
+* La sincronización con el disco no mira dentro de `07.Quarantine`.
+
+### Archivos
+* Nuevos: `quarantine/` (`schema`, `verify`, `service`, `disk`, `guard`, `exchange`, `actions`, `MODULE.md`, `CLAUDE.md`), `gui/quarantine/` (`mixin`, `dialogs`, `text`, `MODULE.md`), `tests/quarantine/test_quarantine.py`, `tasks/done/v4/feat-uc2-33.md`.
+* Modificados: orquestadores y `cli/main.py`, ajustes de ejecución, `account_status/checker.py`, `db/gui_migrations.py`, `models/account.py`, `library/` (`rules`, `scanner`, `trash`, `account_rename`), `exchange/` (`manifest`, `publish`, `publish_update`, `result_import`), `gui/` (catálogo, tabla del lote, editor, renombrado, estado de cuentas, locales, shell).
+
+### Pruebas
+* Suite completa: 1000 pasan (26 de cuarentena). Instagram simulado en todos los casos.
+* Prueba de la interfaz sobre una **copia** de la base con el lote 320 y carpetas temporales (comprobación simulada, diálogos de confirmación automáticos): cuarentena manual de `diafromnyc`, nodo y menús, información, paso previo a *Renombrar*, continuar descarga, sacar, alta desde el catálogo, renombrado selectivo, bloqueo del editor, cambio de username y eliminar.
+* **No probado:** Instagram real dentro de este flujo, Telegram real, `G:` real, publicar e importar entre PC1 e INST1 reales y el manejo con ratón en la ventana. *Unificar* solo con tests del servicio.
+
 ## v4.45.1 - fix: Completar y Ejecutar en un lote POR RENOMBRAR
 
 Fecha: 2026-11-30 · Rama: `v4/main`

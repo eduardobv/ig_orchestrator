@@ -53,3 +53,7 @@ Viven en `app_settings`, editables en *Configuración > Ejecución*; precedencia
 ## Post-proceso
 
 `post_processing.py` (`POST_PROCESS_ENABLED`); al final del lote real se limpian `telegram_media*` en la raíz y `*_1.mp4` duplicados en `reels\` (`filesystem/batch_cleanup.py`).
+
+## Cuarentena (v4.46.0, feat-uc2-33)
+
+`AccountOrchestrator(quarantine=)` recibe `quarantine/guard.py`: `before_account` (cuentas con más de N URLs, o ya en cuarentena) y `after_attempt` (errores seguidos), antes que el respaldo HTTP. Una cuenta `QUARANTINED` no se sigue procesando y sus URLs no cuentan en el estado final del lote. Ajustes `run.quarantine.*`.

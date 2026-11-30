@@ -7,6 +7,7 @@ from sqlite3 import Connection
 
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.account_status.schema import ensure_account_status_schema
+from ig_orchestrator.quarantine.schema import ensure_quarantine_schema
 from ig_orchestrator.telemetry.schema import ensure_telemetry_schema
 
 
@@ -459,6 +460,7 @@ def _patch_library_schema(connection: Connection) -> None:
     _add_column_if_missing(connection, "exchange_publications", "revision", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(connection, "exchange_imports", "revision", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(connection, "exchange_imports", "batch_ids", "TEXT")
+    ensure_quarantine_schema(connection)
 
 
 def backup_before_library_migration(connection: Connection) -> Path | None:

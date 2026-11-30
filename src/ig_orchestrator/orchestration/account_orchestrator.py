@@ -125,7 +125,10 @@ class AccountOrchestrator:
         url_job_processor: AccountUrlJobProcessor,
         config: AccountOrchestratorConfig | None = None,
         fallback: object | None = None,
+        quarantine: object | None = None,
     ) -> None:
+        # ``quarantine`` is quarantine.guard.QuarantineGuard (duck-typed, like ``fallback``).
+        self._quarantine = quarantine
         # ``fallback`` is the http_fallback coordinator (duck-typed: no import cycle).
         self._fallback = fallback
         self._account_repository = account_repository
@@ -386,6 +389,22 @@ class AccountOrchestrator:
                     summary=summary,
                     processed_job_ids=tuple(processed_job_ids),
                 )
+            if self._quarantine is not None and await self._quarantine.before_account(
+                self._account_repository.get_by_id(account_id)
+            ):
+                # feat-uc2-33: the account is quarantined: nothing is sent to the bot.
+                summary = self._build_account_summary(account_id)
+                run = self._run_repository.update_summary(
+                    run.id,
+                    summary,
+                    finished_at=datetime.now(timezone.utc),
+                )
+                return AccountOrchestratorResult(
+                    account=self._account_repository.get_by_id(account_id),
+                    run=run,
+                    summary=summary,
+                    processed_job_ids=tuple(processed_job_ids),
+                )
             account = self._account_repository.update_status(
                 account_id,
                 AccountStatus.PROCESSING,
@@ -416,7 +435,7 @@ class AccountOrchestrator:
             for job in main_pass_jobs:
                 if self._stopped_by_failures:
                     break
-                if self._account_was_failed_externally(account_id):
+                if self._account_halted(account_id):
                     break
                 if self._fallback is not None and self._fallback.is_parked(account_id):
                     logger.info("Account parked by the HTTP fallback: {}", account.username)
@@ -436,6 +455,10 @@ class AccountOrchestrator:
                     current_job.url,
                 )
                 result = await self._url_job_processor.process(_require_job_id(current_job))
+                if await self._quarantined_after(result, account):
+                    processed_job_ids.append(_require_job_id(result.job))
+                    self._record_attempt(account, result.job, is_retry=False)
+                    break
                 park_account = False
                 if self._fallback is not None:
                     outcome = await self._fallback.after_attempt(result, account)
@@ -452,14 +475,14 @@ class AccountOrchestrator:
 
             if single_retry:
                 retry_queue.enqueue(only_job_id)
-            elif not self._account_was_failed_externally(account_id):
+            elif not self._account_halted(account_id):
                 for job in existing_retry_jobs(jobs, scope):
                     self._enqueue_or_finalize_retry(job, retry_queue)
 
             # Deferred mode: the batch runs the retry round once every account
             # finished its main pass; here the queue is only scheduled.
             while retry_queue and (single_retry or not deferred):
-                if self._stopped_by_failures or self._account_was_failed_externally(account_id):
+                if self._stopped_by_failures or self._account_halted(account_id):
                     break
                 job_id = retry_queue.pop_next()
                 if job_id is None:
@@ -511,6 +534,10 @@ class AccountOrchestrator:
                     job.url,
                 )
                 result = await self._url_job_processor.process(job_id)
+                if await self._quarantined_after(result, account):
+                    processed_job_ids.append(_require_job_id(result.job))
+                    self._record_attempt(account, result.job, is_retry=True)
+                    break
                 if self._fallback is not None:
                     # A silent retry also counts for the bot-down guard (v4.30.1).
                     result = (await self._fallback.after_attempt(result, account)).result
@@ -546,15 +573,16 @@ class AccountOrchestrator:
 
             summary = self._build_account_summary(account_id)
             latest_jobs = self._url_job_repository.list_by_account(account_id)
-            account_status = (
-                AccountStatus.FAILED
-                if self._account_was_failed_externally(account_id)
-                else account_status_after_scope(
+            if self._account_is_quarantined(account_id):
+                account_status = AccountStatus.QUARANTINED
+            elif self._account_was_failed_externally(account_id):
+                account_status = AccountStatus.FAILED
+            else:
+                account_status = account_status_after_scope(
                     latest_jobs,
                     scope,
                     _account_status_from_summary(summary),
                 )
-            )
             account = self._account_repository.update_status(account_id, account_status)
             run = self._run_repository.update_summary(
                 run.id,
@@ -577,6 +605,22 @@ class AccountOrchestrator:
         except Exception:
             logger.exception("Account processing failed")
             raise
+
+    def _account_is_quarantined(self, account_id: int) -> bool:
+        current = self._account_repository.get_by_id(account_id)
+        return current is not None and current.status is AccountStatus.QUARANTINED
+
+    def _account_halted(self, account_id: int) -> bool:
+        """Nothing else of this account may be sent: removed by the user or quarantined."""
+
+        return self._account_was_failed_externally(account_id) or self._account_is_quarantined(
+            account_id
+        )
+
+    async def _quarantined_after(self, result: object, account: object) -> bool:
+        if self._quarantine is None:
+            return False
+        return await self._quarantine.after_attempt(result, account)
 
     def _account_was_failed_externally(self, account_id: int) -> bool:
         current = self._account_repository.get_by_id(account_id)

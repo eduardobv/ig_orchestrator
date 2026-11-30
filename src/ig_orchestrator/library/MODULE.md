@@ -92,3 +92,6 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 ## Preview (feat uc2-30)
 
 - `last_media.py` — `list_media(account_dir, kind)` → lista ordenada (antiguo→nuevo; solo archivos con fecha en el nombre, o todos por mtime si ninguno la tiene) y `find_last_media(account_dir, kind)` → `LastMedia | None` (el último; solo lectura). Post = raíz de la cuenta; reel = subcarpeta `reels`. Gana la mayor fecha del nombre (`parse_instagram_filename`); sin nombres válidos, la mayor mtime.
+
+## Cuarentena (v4.46.0, feat-uc2-33)
+`rules.quarantine_folder_rel`; el escáner no entra en esa carpeta; `trash.add_quarantine_folder` (restaurar reabre la entrada) y `remove_from_catalog` conserva las cuentas con carpeta; `account_rename.plan_rename(allow_owner_mismatch=)` (solo *Unificar*), bloqueo `BOTH_QUARANTINED` y la entrada sigue a la cuenta (deshacer la devuelve).

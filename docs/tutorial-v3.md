@@ -1403,6 +1403,18 @@ Caso: en INST1 un lote ya se publicó (pull automático o manual) y una cuenta q
 
 Probar: publica un lote con `COPY`, importa en MAIN, completa una cuenta en INST1 y responde Sí; en MAIN comprueba «Actualizado (rev 2)», que se importan solo los ficheros nuevos y que una segunda importación dice que ya estaba importado. Con una copia de `exchange_imports` sin `revision` (BD antigua) se asume revisión 1. **MAIN e INST1 deben tener v4.41.0**: un MAIN anterior ignora la actualización. No se probó con la carpeta compartida ni con Telegram reales.
 
+## Feat uc2-33 · Cuarentena de cuentas (v4.46.0)
+
+Detalle de cada opción: manual de usuario §5.7. Ajustes: *Configuración > Ejecución > Cuarentena de cuentas*.
+
+**Ejemplo (lote 320, `diafromnyc`, cuenta nueva sin descargas y 309 fallidas):**
+1. *Lote → Lotes guardados* → **Cargar** el lote 320 (*Por renombrar*).
+2. Clic derecho sobre `diafromnyc` → **Poner en cuarentena…**. Verifica y pregunta; al aceptar, la cuenta queda *En cuarentena* y el catálogo (vista árbol) muestra **07.Quarantine (1)**.
+3. **Renombrar**: la confirmación dice que se moverá sin renombrar. Al aceptar se crea `G:\4K Stogram\07.Quarantine\diafromnyc` (vacía) y las demás cuentas se renombran como siempre.
+4. Más tarde, clic derecho en la cuenta → **Verificar existencia**. Cuando esté disponible: **Continuar descarga…** → lote nuevo → ejecutarlo → **Renombrar** (la cuenta sale de cuarentena).
+
+**Para probar sin esperar a una cuenta caída:** pon en una copia de la base una cuenta de prueba con un username inexistente en un lote y ejecútalo: con más de 30 URLs se comprueba antes de la primera; con menos, tras el tercer «Media not found».
+
 ## Feat gui-40 · Tiempo estimado del lote (v4.45.0)
 
 En la cabecera de *Accounts in current batch*, a la izquierda de *URLs*. Por cada URL suma la duración media reciente de su tipo (reel, post, story…; sin historial, un valor según *Configuración → Ejecución*) y la pausa entre URLs; añade la espera entre cuentas. El filtro de la tabla no lo cambia. En un lote cargado solo cuenta lo que falta (las fallidas definitivas y las cuentas renombradas no cuentan). No prevé reintentos ni esperas del bot.

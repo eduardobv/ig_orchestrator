@@ -13,6 +13,7 @@ class AccountStatus(StrEnum):
     FAILED = "FAILED"
     PARTIAL = "PARTIAL"
     INCOMPLETE = "INCOMPLETE"
+    QUARANTINED = "QUARANTINED"  # feat-uc2-33: the account does not exist on Instagram right now
 
 
 def utc_now() -> datetime:

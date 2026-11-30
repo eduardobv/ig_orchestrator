@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v4.45.x**, rama `v4/main` (serie v4 abierta; sigue las reglas de este documento con `v4.x`). La serie v3 se cerró en `v3.26.0` (rama `v3/integration`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v4.46.x**, rama `v4/main` (serie v4 abierta; sigue las reglas de este documento con `v4.x`). La serie v3 se cerró en `v3.26.0` (rama `v3/integration`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
 
@@ -62,6 +62,7 @@ Cada `batch_name` se importa una sola vez; una ejecución interrumpida se retoma
 | `src/ig_orchestrator/db/` | SQLite v1/v2, trazabilidad por URL, logs |
 | `src/ig_orchestrator/telemetry/` | Métricas por intento |
 | `src/ig_orchestrator/account_status/` | Estado de cuentas |
+| `src/ig_orchestrator/quarantine/` | Cuarentena de cuentas (`07.Quarantine`) |
 | `src/ig_orchestrator/renaming/` | Renombrado, Renew |
 | `src/ig_orchestrator/staging/`, `library/`, `exchange/` | Almacén/volcado, biblioteca, intercambio entre instancias |
 | `src/ig_orchestrator/gui/` (+ subpaquetes) | Reglas de GUI, manual, reinicio de lote, informe de ejecución |

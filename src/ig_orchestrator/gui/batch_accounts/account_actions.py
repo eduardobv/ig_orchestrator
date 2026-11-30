@@ -99,6 +99,7 @@ class AccountActionsMixin:
                 and not http_running
                 and len(runtimes) == 1
                 and runtimes[0].failed_items > 0
+                and runtimes[0].status != "QUARANTINED"
             ),
         )
 
@@ -180,12 +181,18 @@ class AccountActionsMixin:
         self._write_console(
             t("acct.rename.console", count=len(pairs), names=", ".join(f"@{n}" for n, _r in pairs))
         )
-        self._start_integrated_rename(
-            start_now_date,
-            _new_account_rename_parameters(drafts),
-            only_usernames=tuple(name for name, _runtime in pairs),
-            scope=scope,
-        )
+
+        def proceed(plan) -> None:
+            self._start_integrated_rename(
+                start_now_date,
+                _new_account_rename_parameters(drafts),
+                only_usernames=tuple(name for name, _runtime in pairs),
+                scope=scope,
+                quarantine_plan=plan,
+            )
+
+        # feat-uc2-33: accounts continued from quarantine get their earlier files back first.
+        self._prepare_quarantine_rename(batch_id, proceed, only=wanted)
 
     def _finish_scoped_rename(self, scope: RenameScope, result) -> None:
         """Mark the accounts renamed on their own and refresh; never closes the batch."""

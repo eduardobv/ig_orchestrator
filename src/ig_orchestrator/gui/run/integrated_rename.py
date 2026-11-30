@@ -9,6 +9,7 @@ from tkinter import messagebox
 
 from ig_orchestrator.db import connect
 from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.quarantine.mixin import QuarantineRenameScope
 from ig_orchestrator.gui.run.selective_rename_dialog import show_selective_rename_dialog
 from ig_orchestrator.gui.run.pending_folders_dialog import resolve_pending
 from ig_orchestrator.gui.run.rename_preview_dialog import confirm_blocked, show_rename_dialog
@@ -79,15 +80,18 @@ class IntegratedRenameMixin:
         skip_usernames: tuple[str, ...] = (),
         scope=None,
         force_new: bool = False,
+        source_folder: str | None = None,
+        quarantine_plan=None,
     ) -> None:
         def execute(preview: RenamePreview) -> None:
             self._rename_scope = scope  # set only when the user confirms the preview
+            self._rename_quarantine_plan = quarantine_plan
             self._run_integrated_rename(preview)
 
         if not self._confirm_rename_without_library():
             self._set_status(t("rename.offline_cancelled"))
             return
-        working = str(self.settings.working_folder)
+        working = source_folder or str(self.settings.working_folder)
         if preview_required(self.connection):
             show_rename_dialog(
                 self.root,
@@ -99,6 +103,7 @@ class IntegratedRenameMixin:
                 only_usernames=only_usernames,
                 skip_usernames=skip_usernames,
                 force_new=force_new,
+                lock_source=source_folder is not None,
             )
             return
         specs = tuple(NewAccountSpec(a.username, a.owner_id, a.start_init_date, a.destination_path, a.renew) for a in new_accounts)
@@ -159,8 +164,13 @@ class IntegratedRenameMixin:
                     if kind == "error":
                         self._write_console(payload + "\n")
                         messagebox.showerror(t("rename.dialog.title"), payload, parent=self.root)
-                        self._rename_scope = None
-                        self._handle_rename_complete(1)
+                        scope, self._rename_scope = getattr(self, "_rename_scope", None), None
+                        self._rename_quarantine_plan = None
+                        if isinstance(scope, QuarantineRenameScope):
+                            self.active_process_kind = None
+                            self._set_process_running(False)
+                        else:
+                            self._handle_rename_complete(1)
                     else:
                         self._finish_integrated_rename(payload)
                     return
@@ -175,10 +185,15 @@ class IntegratedRenameMixin:
         text = describe_result(result)
         self._write_console(text + "\n")
         self._refresh_staging_hint()
+        plan, self._rename_quarantine_plan = getattr(self, "_rename_quarantine_plan", None), None
+        if plan is not None:  # feat-uc2-33: continued accounts leave quarantine once renamed
+            self._release_after_rename(plan, result)
         self._reload_catalog()
         self._rename_cancel = None
         scope, self._rename_scope = getattr(self, "_rename_scope", None), None
-        if scope == "selective":
+        if isinstance(scope, QuarantineRenameScope):
+            self._finish_quarantine_rename(scope, result)
+        elif scope == "selective":
             self._finish_selective_rename(result)
         elif scope is not None:
             self._finish_scoped_rename(scope, result)  # never closes the whole batch

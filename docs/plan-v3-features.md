@@ -65,6 +65,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 36 ✅ | [`feat-run-36`](../tasks/feat-run-30.md) · Informe de ejecución, recomendaciones y purga de telemetría (v4.10.0) | Telemetría | calibrar con datos | ⬤⬤⬤ | 32 | 1 d |
 | 35 ✅ | [`feat-run-35`](../tasks/feat-run-30.md) · Cola global de reintentos y tope de `NO_BOT_RESPONSE` (v4.9.0) | Orquestación | lotes sin bloqueos por reintentos | ⬤⬤⬤⬤ | 34 | 1 d |
 | 34 ✅ | [`feat-run-34`](../tasks/feat-run-30.md) · Fin por conteo/descripción/silencio breve y plazos de primera respuesta por tipo (v4.8.0) | Orquestación | ~8-10 s menos por URL | ⬤⬤⬤⬤ | 33 | 1 d |
+| 33 ✅ | [`feat-uc2-33`](../tasks/done/v4/feat-uc2-33.md) · Cuarentena de cuentas (v4.46.0) | UC2 | No perder lo descargado ni lo pendiente de una cuenta bloqueada | ⬤⬤⬤⬤ | 23 | 2 d |
 | 32 ✅ | [`feat-uc2-32`](../tasks/done/v3/feat-uc2-32.md) · Alternar post/reel en Preview y «Move to…» más alta | UC2 | Botón de cambio en la modal Preview; picker 860 px | ⬤○○○ | 23 | 0.2 d |
 | 31 ✅ | [`feat-gui-31`](../tasks/done/v4/feat-gui-31.md) · Avisos por bot de Telegram (Bot API) que suenan en el móvil (v4.24.0) | Notificaciones / GUI | Enterarte del fin de lote y errores sin mirar la app | ⬤○○○ | — | 0,5 d |
 | 40 ✅ | [`feat-run-40`](../tasks/done/v4/feat-run-40.md) · Ejecutar, Parar y Renombrar cuentas desde el clic derecho, solo MAIN (v4.25.0) | Orquestación / GUI | Trabajar cuenta a cuenta sin lanzar el lote entero | ⬤⬤○○ | 34 | 1 d |

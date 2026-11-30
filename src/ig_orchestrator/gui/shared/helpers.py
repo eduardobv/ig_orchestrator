@@ -418,8 +418,13 @@ def _account_display_status(
         return "Vacia", "failed"
     if runtime.renamed:
         return t("acct.status.renamed", done=runtime.completed_items, total=runtime.total_items), "completed"
+    if runtime.status == "QUARANTINED":
+        return t("acct.status.quarantined", done=runtime.completed_items, total=runtime.total_items), "quarantine"
     if runtime.status == "COMPLETED":
-        return f"Completada {runtime.completed_items}/{runtime.total_items}", "completed"
+        text = f"Completada {runtime.completed_items}/{runtime.total_items}"
+        if runtime.failed_items:
+            text += " · " + t("acct.status.failed_urls", count=runtime.failed_items)
+        return text, "completed"
     if runtime.status == "INCOMPLETE":
         return (
             f"Incompleta {runtime.completed_items}/{runtime.total_items}",

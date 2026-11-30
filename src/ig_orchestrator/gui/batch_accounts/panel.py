@@ -245,6 +245,13 @@ class BatchAccountsPanelMixin:
         )
         self.batch_menu.add_separator()
         self.batch_menu.add_command(
+            label=t("quar.menu.add"), command=self._quarantine_selected_account_manually
+        )
+        self.batch_menu.add_command(
+            label=t("quar.menu.batch_info"), command=self._open_batch_quarantine_info
+        )
+        self.batch_menu.add_separator()
+        self.batch_menu.add_command(
             label="Abrir carpeta",
             command=self._open_selected_account_folder,
         )
@@ -253,6 +260,7 @@ class BatchAccountsPanelMixin:
         self.tree.tag_configure("processing", foreground="#0969da")
         self.tree.tag_configure("pending", foreground="#57606a")
         self.tree.tag_configure("failed", foreground="#cf222e")
+        self.tree.tag_configure("quarantine", foreground="#8a4b08")
         # v1.26.5: Subir, Bajar y Duplicar se conservan en los metodos, pero sus
         # botones se ocultan porque el orden visible pasa a ser el de procesamiento.
         self.delete_button = ttk.Button(

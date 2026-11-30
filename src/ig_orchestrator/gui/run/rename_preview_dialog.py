@@ -99,6 +99,7 @@ def show_rename_dialog(
     only_usernames: tuple[str, ...] | None = None,
     skip_usernames: tuple[str, ...] = (),
     force_new: bool = False,
+    lock_source: bool = False,
 ) -> None:
     """Interactive preview. ``on_execute(preview)`` is called when the user confirms."""
 
@@ -110,7 +111,9 @@ def show_rename_dialog(
     window.minsize(980, 600)
     window.transient(parent)
     state: dict[str, object] = {"preview": None, "seed": None, "dates": {}, "skip": (), "asked": False}
-    choices = source_choices(connection, working_folder)
+    choices = (
+        [(t("rename.src.quarantine"), working_folder)] if lock_source else source_choices(connection, working_folder)
+    )
     source_var = tk.StringVar(value=working_folder)
     choice_var = tk.StringVar(value=choices[0][0])
     dedupe_var = tk.BooleanVar(value=True)
@@ -133,8 +136,10 @@ def show_rename_dialog(
     box = ttk.Combobox(frame, textvariable=choice_var, values=[c[0] for c in choices], state="readonly", width=34)
     box.grid(row=0, column=1, sticky="w", padx=8)
     ttk.Label(frame, text=t("rename.dialog.date", date=start_now_date)).grid(row=0, column=2, sticky="e")
-    ttk.Entry(frame, textvariable=source_var).grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
-    ttk.Button(frame, text=t("audit.browse"), command=lambda: browse()).grid(row=1, column=2, sticky="e", pady=(6, 0))
+    ttk.Entry(frame, textvariable=source_var, state="readonly" if lock_source else "normal").grid(
+        row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    ttk.Button(frame, text=t("audit.browse"), command=lambda: browse(), state="disabled" if lock_source else "normal").grid(
+        row=1, column=2, sticky="e", pady=(6, 0))
     options = ttk.Frame(frame)
     options.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
     options2 = ttk.Frame(frame)

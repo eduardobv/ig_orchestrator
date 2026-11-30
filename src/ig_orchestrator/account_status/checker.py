@@ -11,7 +11,7 @@ from enum import StrEnum
 
 # Same reason as ``orchestration.post_availability``: a browser User-Agent gets the JS shell.
 _USER_AGENT = "curl/8.4.0"
-_PROFILE_ID = re.compile(r'"profile_id"\s*:\s*"?\d+')
+_PROFILE_ID = re.compile(r'"profile_id"\s*:\s*"?(\d+)')
 _USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 
 
@@ -35,6 +35,7 @@ class CheckOutcome:
     http_status: int | None
     detail: str = ""
     rate_limited: bool = False
+    profile_id: str = ""  # public id of the account that answered (only when AVAILABLE)
 
 
 Fetcher = Callable[[str, float], HttpResult]
@@ -74,8 +75,9 @@ def classify_profile(result: HttpResult) -> CheckOutcome:
         return CheckOutcome(AccountStatus.UNAVAILABLE, code, "HTTP 404")
     if code != 200:
         return CheckOutcome(AccountStatus.UNKNOWN, code, f"HTTP {code}")
-    if _PROFILE_ID.search(result.body):
-        return CheckOutcome(AccountStatus.AVAILABLE, code, "profile_id")
+    found = _PROFILE_ID.search(result.body)
+    if found:
+        return CheckOutcome(AccountStatus.AVAILABLE, code, "profile_id", profile_id=found.group(1))
     return CheckOutcome(AccountStatus.UNAVAILABLE, code, "sin profile_id")
 
 

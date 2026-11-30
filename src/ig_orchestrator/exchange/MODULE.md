@@ -27,3 +27,6 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 ## Tests
 
 `tests/exchange/test_pull.py`, `tests/exchange/test_package_filters.py`, `tests/gui/test_pull_dialog.py`, `tests/gui/test_pull_rename.py`.
+
+## Cuarentena (v4.46.0, feat-uc2-33)
+`manifest.py` añade `status` por cuenta y la sección `quarantine` (solo entonces `min_reader_version` 4.46.0); `result_import.py` la importa como cuarentena y avisa; `publish.py` la entrega a MAIN (`HANDED_OVER`). Estado importado: sin pendientes y con descargas → `COMPLETED`.

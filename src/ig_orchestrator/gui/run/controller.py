@@ -354,6 +354,9 @@ class RunControllerMixin:
         """
         if self.process_runner.is_running():
             return
+        if self._quarantine_busy:  # feat-uc2-33: folders may be moving
+            messagebox.showinfo(t("quar.title"), t("quar.busy"), parent=self.root)
+            return
 
         try:
             activate_draft_batch(self.connection, batch_id)

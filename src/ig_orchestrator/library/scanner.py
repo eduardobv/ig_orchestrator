@@ -289,6 +289,8 @@ class LibraryScanner:
             if depth > 0 and key in known_keys:
                 discovered.add(key)
                 continue
+            if depth > 0 and rel.casefold() == self.rules.quarantine_rel:
+                continue  # feat-uc2-33: quarantined accounts are not catalog folders
             files, folders = _read_dir(path, report)
             name = os.path.basename(path).casefold()
             if depth > 0 and name not in self.rules.non_account_names and is_account_folder(path, files, folders, self.rules, report):

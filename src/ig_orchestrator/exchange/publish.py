@@ -30,6 +30,7 @@ from ig_orchestrator.exchange.manifest import (
     write_manifest,
 )
 from ig_orchestrator.exchange.pull import _copy_verified, _prune_empty_dirs
+from ig_orchestrator.quarantine.exchange import hand_over_published
 
 PUBLISHABLE_STATUSES = ("AWAITING_RENAME", "COMPLETED", "PARTIAL")
 ProgressCallback = Callable[[int, int], None]
@@ -329,4 +330,5 @@ def publish_batches(
     result.files = done
     result.bytes = total_bytes
     _record(conn, result.package_id, batch_ids, "PUBLISHED", path=str(final_dir), files=done, size=total_bytes)
+    hand_over_published(conn, batch_ids, final_dir.name)  # feat-uc2-33: MAIN takes over the quarantine
     return result

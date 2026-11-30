@@ -571,6 +571,8 @@ class EditorPanelMixin:
             account = self._editor_account()
         if not self._confirm_if_deleted(account.username):
             return
+        if self._editor_quarantine_block(account):  # feat-uc2-33
+            return
         try:
             draft = BatchDraft(
                 batch_name=self.batch_name_var.get() or "validation",

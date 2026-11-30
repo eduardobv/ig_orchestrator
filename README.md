@@ -1101,3 +1101,7 @@ El `.gitignore` ya cubre estos archivos.
 - El orquestador solo invoca un comando externo de post-proceso. La logica de
   renombrado, limpieza de duplicados y movimiento final a `G:\4K Stogram` sigue
   fuera de este proyecto y pertenece a Manual Rename Files.
+
+## Cuarentena de cuentas (v4.46.0)
+
+Las cuentas bloqueadas o canceladas se apartan en `07.Quarantine` sin perder URLs ni descargas y se pueden verificar y continuar más tarde. Ver `docs/manual-usuario.md` §5.7.

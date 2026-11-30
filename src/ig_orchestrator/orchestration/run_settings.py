@@ -34,6 +34,7 @@ GROUP_HTTP = "http"
 GROUP_NIGHT = "night"
 GROUP_BOTDOWN = "botdown"
 GROUP_HTTPSESSION = "httpsession"
+GROUP_QUARANTINE = "quarantine"
 GROUPS = (
     GROUP_ORDER,
     GROUP_RETRY,
@@ -42,6 +43,7 @@ GROUPS = (
     GROUP_LARGE,
     GROUP_INSTAGRAM,
     GROUP_ACCOUNTCHECK,
+    GROUP_QUARANTINE,
     GROUP_TELETHON,
     GROUP_TELEMETRY,
     GROUP_HTTP,
@@ -188,6 +190,16 @@ RUN_SETTING_SPECS: tuple[RunSettingSpec, ...] = (
                    GROUP_ACCOUNTCHECK, lambda s: 30, 5, 3600),
     RunSettingSpec("run.accountcheck.timeout_seconds", "accountcheck_timeout_seconds", KIND_INT,
                    GROUP_ACCOUNTCHECK, lambda s: 15, 3, 120),
+    RunSettingSpec("run.quarantine.auto", "quarantine_auto", KIND_BOOL, GROUP_QUARANTINE,
+                   lambda s: True),
+    RunSettingSpec("run.quarantine.precheck_min_urls", "quarantine_precheck_min_urls", KIND_INT,
+                   GROUP_QUARANTINE, lambda s: 30, 0, 100000),
+    RunSettingSpec("run.quarantine.error_streak", "quarantine_error_streak", KIND_INT,
+                   GROUP_QUARANTINE, lambda s: 3, 1, 100),
+    RunSettingSpec("run.quarantine.errors", "quarantine_errors", KIND_LIST, GROUP_QUARANTINE,
+                   lambda s: "Media not found or unavailable"),
+    RunSettingSpec("run.quarantine.control_username", "quarantine_control_username", KIND_TEXT,
+                   GROUP_QUARANTINE, lambda s: "instagram"),
     RunSettingSpec("run.telethon.flood_sleep_threshold", "flood_sleep_threshold", KIND_INT,
                    GROUP_TELETHON, lambda s: s.telegram_flood_sleep_threshold, 0, 3600),
     RunSettingSpec("run.telemetry.level", "telemetry_level", KIND_CHOICE, GROUP_TELEMETRY,
@@ -297,6 +309,11 @@ class RunSettings:
     availability_timeout_ms: int
     accountcheck_interval_seconds: int
     accountcheck_timeout_seconds: int
+    quarantine_auto: bool
+    quarantine_precheck_min_urls: int
+    quarantine_error_streak: int
+    quarantine_errors: str
+    quarantine_control_username: str
     flood_sleep_threshold: int
     telemetry_level: str
     telemetry_retention_days: int

@@ -17,6 +17,7 @@ from ig_orchestrator.db import (
 )
 from ig_orchestrator.models import (
     Account,
+    AccountStatus,
     InputBatch,
     InputBatchStatus,
     RunStatus,
@@ -189,7 +190,7 @@ class BatchOrchestrator:
             summary = self._build_batch_summary(batch_id)
             batch = self._batch_repository.update_status(
                 batch_id,
-                _batch_status_from_summary(summary),
+                self._final_batch_status(batch_id, summary),
             )
             run = self._run_repository.update_summary(
                 run.id,
@@ -659,6 +660,23 @@ class BatchOrchestrator:
                     status.value,
                 )
                 self._account_repository.update_status(account.id, status)
+
+    def _final_batch_status(self, batch_id: int, summary: RunSummary) -> InputBatchStatus:
+        """Quarantined accounts are resolved: they never keep the batch from being renamed."""
+
+        accounts = self._account_repository.list_by_batch(batch_id)
+        if not any(account.status is AccountStatus.QUARANTINED for account in accounts):
+            return _batch_status_from_summary(summary)
+        jobs = [
+            job
+            for account in accounts
+            if account.id is not None and account.status is not AccountStatus.QUARANTINED
+            for job in self._url_job_repository.list_by_account(account.id)
+        ]
+        completed = sum(1 for job in jobs if job.status is UrlJobStatus.COMPLETED)
+        if completed == len(jobs):
+            return InputBatchStatus.AWAITING_RENAME
+        return InputBatchStatus.PARTIAL if completed else InputBatchStatus.FAILED
 
     def _build_batch_summary(self, batch_id: int) -> RunSummary:
         accounts = self._account_repository.list_by_batch(batch_id)

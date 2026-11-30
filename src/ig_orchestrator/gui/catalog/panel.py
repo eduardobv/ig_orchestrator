@@ -68,6 +68,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
+from ig_orchestrator.gui.quarantine.mixin import ENTRY_PREFIX, FOLDER_IID
 from ig_orchestrator.gui.process_runner import (
     build_manual_rename_command,
     build_run_continue_command,
@@ -250,6 +251,7 @@ class CatalogPanelMixin:
         menu.add_command(label=t("menu.catalog.delete"), command=self._disable_catalog_account)
         menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
         menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
+        menu.add_command(label=t("quar.menu.add"), command=self._catalog_quarantine_account)
         menu.add_separator()
         # 4. Its folder on disk
         menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
@@ -472,6 +474,8 @@ class CatalogPanelMixin:
                 )
         self.catalog_list.delete(0, tk.END)
         palette = getattr(self, "catalog_colors", _CATALOG_COLORS)
+        quarantine = self._quarantine_entries()
+        quarantined = {e.username.casefold() for e in quarantine}
         for entry in filtered:
             self.catalog_list.insert(tk.END, entry.username)
             colors = _catalog_entry_colors(
@@ -480,6 +484,8 @@ class CatalogPanelMixin:
                 today=entry.username.casefold() in today,
                 palette=palette,
             )
+            if entry.username.casefold() in quarantined:  # feat-uc2-33: its own colour
+                colors = {**colors, "background": palette.get("quarantine") or "#f9cb9c"}
             if colors:
                 self.catalog_list.itemconfig(tk.END, **colors)
             visible.append(entry.username)
@@ -489,6 +495,7 @@ class CatalogPanelMixin:
             in_batch=in_batch,
             today=today,
             focus_username=focus_username,
+            quarantine=quarantine,
         )
 
         scrolled_to_match = False
@@ -516,6 +523,7 @@ class CatalogPanelMixin:
         in_batch: set[str],
         today: set[str],
         focus_username: str | None = None,
+        quarantine=(),
     ) -> None:
         tree = getattr(self, "catalog_tree", None)
         if tree is None:
@@ -523,13 +531,16 @@ class CatalogPanelMixin:
         # Rebuilding collapses everything: remember what was open and where the view was.
         open_folders = self._open_catalog_folders(tree)
         tree_yview = tree.yview()[0]
+        quarantine_open = tree.exists(FOLDER_IID) and bool(tree.item(FOLDER_IID, "open"))
+        hidden_new = self._quarantine_hidden_usernames(list(quarantine))  # only inside 07.Quarantine
+        quarantined = {e.username.casefold() for e in quarantine}
         tree.delete(*tree.get_children())
         for key, color in self.catalog_colors.items():
             if color and key != "private_fg":
                 tree.tag_configure(key, background=color)
         tree.tag_configure("private", foreground=self.catalog_colors.get("private_fg") or "#7b1fa2")
         roots = build_catalog_tree(
-            list(entries),
+            [e for e in entries if e.username.casefold() not in hidden_new],
             unrouted_label=t("label.unrouted"),
             extra_folder_paths=None if query.strip() else self.catalog_service.list_empty_folder_paths(),
             # A search always looks everywhere; the checkboxes only declutter the browsing tree.
@@ -563,13 +574,17 @@ class CatalogPanelMixin:
                             tags.append("inactive")
                         elif colors.get("background") == self.catalog_colors.get("favorite"):
                             tags.append("favorite")
+                    label = node.username
+                    if node.username.casefold() in quarantined:  # existing account also in quarantine
+                        tags = ["quarantine"]
+                        label = f"{node.username}  [{t('quar.flag.in_quarantine')}]"
                     if entry is not None and entry.is_private:
                         tags.append("private")
                     tree.insert(
                         parent,
                         tk.END,
                         iid=f"user:{node.username}",
-                        text=node.username,
+                        text=label,
                         tags=tuple(tags),
                     )
                     continue
@@ -580,6 +595,8 @@ class CatalogPanelMixin:
                     tree.item(folder_id, open=True)
 
         insert_nodes("", roots)
+        if quarantine:
+            self._insert_quarantine_nodes(tree, list(quarantine), query=query, was_open=quarantine_open)
         for folder_id in open_folders:
             if tree.exists(folder_id):
                 tree.item(folder_id, open=True)
@@ -629,6 +646,13 @@ class CatalogPanelMixin:
     def _show_catalog_menu(self, event: tk.Event) -> None:
         if self.catalog_view_mode == "tree":
             row = self.catalog_tree.identify_row(event.y)
+            if row == FOLDER_IID:
+                self._popup_quarantine_folder_menu(event)
+                return
+            if row.startswith(ENTRY_PREFIX):
+                self.catalog_tree.selection_set(row)
+                self._popup_quarantine_menu(event, int(row[len(ENTRY_PREFIX):]))
+                return
             if row.startswith("folder:"):
                 self._popup_folder_menu(event, row)
                 return
@@ -693,6 +717,10 @@ class CatalogPanelMixin:
 
 
     def _on_catalog_double_click(self, _event: tk.Event | None = None) -> str | None:
+        entry_id = self._selected_quarantine_entry_id()
+        if entry_id is not None:
+            self._show_quarantine_info(entry_id)
+            return "break"
         if self._catalog_easy_on():
             return "break"  # easy mode already acted on the single click
         self._open_and_load_catalog_account()
@@ -720,6 +748,8 @@ class CatalogPanelMixin:
         row = tree.identify_row(event.y)
         if not row or self._catalog_easy_repeat(f"tree:{row}"):
             return
+        if row.startswith(ENTRY_PREFIX):
+            return  # double click shows its information
         if row.startswith("user:"):
             self._load_catalog()
             self._open_catalog_account()

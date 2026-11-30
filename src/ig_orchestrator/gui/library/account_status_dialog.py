@@ -32,6 +32,7 @@ from ig_orchestrator.gui.shared.helpers import _open_path_in_explorer, bind_esca
 from ig_orchestrator.library.account_lifecycle import AccountLifecycleService
 from ig_orchestrator.library.compat_lite import lite_path_from_settings, mirror_to_lite
 from ig_orchestrator.library.fsops import FsOperationService
+from ig_orchestrator.quarantine.service import TRIGGER_ACCOUNT_CHECK
 from ig_orchestrator.orchestration.run_settings import load_run_settings
 
 ICONS = {"AVAILABLE": "✔", "UNAVAILABLE": "✘", "UNKNOWN": "?", "PENDING": "…"}
@@ -190,6 +191,8 @@ class AccountStatusMixin:
         move_button.pack(side=tk.LEFT, padx=6)
         move_gone_button = ttk.Button(actions, text=t("acs.move_disabled"))
         move_gone_button.pack(side=tk.LEFT)
+        quarantine_button = ttk.Button(actions, text=t("quar.acs.button"))
+        quarantine_button.pack(side=tk.LEFT, padx=6)
         ttk.Button(actions, text=t("acs.close"), command=lambda: on_close()).pack(side=tk.RIGHT)
 
         # ------------------------------------------------------------- helpers
@@ -533,6 +536,18 @@ class AccountStatusMixin:
             update_selected()
             move_accounts(account_ids)
 
+        def quarantine_selected() -> None:
+            """feat-uc2-33: the selected accounts, verified again before going to quarantine."""
+
+            if is_busy():
+                messagebox.showinfo(t("quar.title"), t("quar.acs.busy"), parent=window)
+                return
+            account_ids = movable_ids(state["results"][int(i)] for i in tree.selection())
+            if not account_ids:
+                messagebox.showinfo(t("quar.title"), t("acs.select_first"), parent=window)
+                return
+            self._quarantine_catalog_flow(account_ids, trigger=TRIGGER_ACCOUNT_CHECK, parent=window)
+
         def clicked_result(event) -> CheckResult | None:
             row = tree.identify_row(event.y)
             if not row:
@@ -592,6 +607,7 @@ class AccountStatusMixin:
         select_button.configure(command=select_all)
         move_button.configure(command=move_selected)
         move_gone_button.configure(command=move_disabled)
+        quarantine_button.configure(command=quarantine_selected)
         window.protocol("WM_DELETE_WINDOW", on_close)
         bind_escape_close(window, on_close=on_close)
         reload_runs()

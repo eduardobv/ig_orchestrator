@@ -160,6 +160,7 @@ from ig_orchestrator.gui.shared.easy_mode import (
 )
 from ig_orchestrator.gui.library.staging_panel import StagingPanelMixin
 from ig_orchestrator.gui.run.integrated_rename import IntegratedRenameMixin
+from ig_orchestrator.gui.quarantine.mixin import QuarantineMixin
 from ig_orchestrator.gui.run.rename import RenameMixin
 from ig_orchestrator.gui.settings.dialog import SettingsDialogMixin
 from ig_orchestrator.gui.exchange.publish_dialog import PublishDialogMixin
@@ -228,6 +229,7 @@ class InstagramOrchestratorApp(
     LibraryScanActionsMixin,
     PullDialogMixin,
     PublishDialogMixin,
+    QuarantineMixin,
 ):
     def __init__(
         self,

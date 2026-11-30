@@ -67,6 +67,8 @@ def reset_failed_urls(
     ).fetchone()
     if owner is None:
         raise ValueError(f"Account {account_id} does not belong to batch {batch_id}")
+    if str(owner["status"]) == "QUARANTINED":
+        raise ValueError("La cuenta esta en cuarentena: usa «Continuar descarga» desde la cuarentena")
 
     # ``url_jobs`` is a compatibility view in the GUI database: its UPDATE reports no rowcount.
     reopened = connection.execute(

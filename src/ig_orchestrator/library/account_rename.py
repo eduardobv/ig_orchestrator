@@ -29,7 +29,7 @@ SIMPLE, MERGE, STATUS_ONLY = "RENAME", "MERGE", "STATUS_ONLY"
 INACTIVE_STATUSES = ("ARCHIVED", "DELETED")
 # which copy of a repeated URL / account row survives when two rows of one batch are merged
 URL_RANK = {"COMPLETED": 4, "CLASSIFIED": 3, "DOWNLOADED": 3, "FAILED_FINAL": 1}
-ACCOUNT_RANK = {"COMPLETED": 3, "PARTIAL": 2, "INCOMPLETE": 2, "FAILED": 1}
+ACCOUNT_RANK = {"COMPLETED": 3, "PARTIAL": 2, "INCOMPLETE": 2, "QUARANTINED": 2, "FAILED": 1}
 
 
 def _now() -> str:
@@ -76,6 +76,7 @@ class RenamePlan:
     needs_confirmation: bool = False  # ids could not be compared (one side empty)
     orphan_folder: bool = False  # the new name is a folder without an account row
     leftover: bool = False  # the folders were already merged on disk: only the catalog row is left
+    owner_mismatch: bool = False  # the two Instagram ids differ and the caller accepted it
 
     @property
     def can_execute(self) -> bool:
@@ -128,8 +129,12 @@ class AccountRenameService:
         *,
         survivor: str = "auto",
         confirm_unverified: bool = False,
+        allow_owner_mismatch: bool = False,
     ) -> RenamePlan:
-        """``survivor``: ``auto`` | ``old`` (keep this account's row/folder) | ``new`` (keep the existing one)."""
+        """``survivor``: ``auto`` | ``old`` (keep this account's row/folder) | ``new`` (keep the existing one).
+
+        ``allow_owner_mismatch`` is only for «Unificar» of the quarantine, which asks twice.
+        """
 
         old = self._account(account_id)
         new_username = new_username.strip().lstrip("@")
@@ -192,7 +197,14 @@ class AccountRenameService:
         new_row = other
         owner_old = str(old["instagram_user_id"] or "").strip()
         owner_new = str(new_row["instagram_user_id"] or "").strip() if new_row is not None else ""
+        if new_row is not None and self._both_quarantined(account_id, int(new_row["id"])):
+            plan.conflicts.append(
+                Conflict("BOTH_QUARANTINED", "Las dos cuentas estan en cuarentena: saca o elimina una antes de unirlas")
+            )
+            return result
         if owner_old and owner_new and owner_old != owner_new:
+            result.owner_mismatch = True
+        if owner_old and owner_new and owner_old != owner_new and not allow_owner_mismatch:
             plan.conflicts.append(
                 Conflict("OWNER_MISMATCH", f"Los ids de Instagram son distintos ({owner_old} y {owner_new}): no se fusiona")
             )
@@ -250,6 +262,16 @@ class AccountRenameService:
         plan.affected_accounts = 2 if result.removed_id else 1
         result.rewrite_urls = self._count_story_urls(account_id, str(old["username"]))
         return result
+
+    def _both_quarantined(self, first: int, second: int) -> bool:
+        try:
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM quarantine_entries WHERE state = 'ACTIVE' AND catalog_account_id IN (?, ?)",
+                (first, second),
+            ).fetchone()
+        except sqlite3.OperationalError:
+            return False  # database without the quarantine tables
+        return int(row[0]) > 1
 
     @staticmethod
     def _choose_survivor(mode: str, old: Candidate, new: Candidate, *, orphan: bool) -> bool:
@@ -372,9 +394,21 @@ class AccountRenameService:
         except Exception as exc:
             self.conn.rollback()
             raise self._revert_disk(group, rp, removed_before, exc) from exc
+        self._follow_quarantine(rp, root)
         if lite_path is not None:
             self._sync_lite(lite_path, root or self.fs.root, snapshot.get("removed", {}).get("legacy_lite_id"))
         return group
+
+    def _follow_quarantine(self, rp: RenamePlan, root: str | None) -> None:
+        """feat-uc2-33: a quarantine entry of the renamed or merged account follows it."""
+
+        from ig_orchestrator.quarantine.actions import follow_account_rename  # import cycle
+
+        survivor_id = rp.survivor_id if rp.survivor_id is not None else rp.account_id
+        try:
+            follow_account_rename(self.conn, survivor_id, rp.new_username, root=root or self.fs.root)
+        except sqlite3.OperationalError:
+            pass  # database without the quarantine tables
 
     def _revert_disk(
         self, group: str | None, rp: RenamePlan, removed_before: dict | None, cause: Exception
@@ -526,7 +560,15 @@ class AccountRenameService:
                 " AND m.media_id = media_index.media_id)",
                 (s_id, o_id, s_id),
             )
-        for table in ("staged_accounts", "trash_items"):  # they would block deleting the removed row
+        try:  # feat-uc2-33: remembered so that undo can give the quarantine entries back
+            snapshot["quarantine_moved"] = [
+                int(r[0]) for r in self.conn.execute(
+                    "SELECT id FROM quarantine_entries WHERE catalog_account_id = ?", (o_id,)
+                )
+            ]
+        except sqlite3.OperationalError:
+            snapshot["quarantine_moved"] = []
+        for table in ("staged_accounts", "trash_items", "quarantine_entries"):  # they would block deleting the removed row
             self._execute_if_present(
                 f"UPDATE {table} SET catalog_account_id = ? WHERE catalog_account_id = ?", (s_id, o_id)
             )
@@ -688,6 +730,11 @@ class AccountRenameService:
                 )
                 for ba_id in payload.get("repointed_ba", []):
                     self.conn.execute("UPDATE batch_accounts SET catalog_account_id = ? WHERE id = ?", (removed["id"], ba_id))
+                for entry_id in payload.get("quarantine_moved", []):
+                    self.conn.execute(
+                        "UPDATE quarantine_entries SET catalog_account_id = ?, username = ? WHERE id = ?",
+                        (removed["id"], removed["username"], entry_id),
+                    )
                 for alias_id in payload.get("alias_moved", []):
                     self.conn.execute("UPDATE account_usernames SET catalog_account_id = ? WHERE id = ?", (removed["id"], alias_id))
                 self.conn.execute("DELETE FROM media_index_state WHERE account_id IN (?, ?)", (sid, removed["id"]))

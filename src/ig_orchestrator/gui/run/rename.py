@@ -279,13 +279,36 @@ class RenameMixin:
             )
             self._set_status_tone(STATUS_TONE_ERROR)
             return
+        batch_id = self.active_batch_id
+        draft_names = {a.username.casefold() for a in persisted_draft.accounts}
+
+        def proceed(plan) -> None:
+            self._run_batch_rename(start_now_date, draft_names, already_renamed, plan)
+
+        # feat-uc2-33: quarantined folders leave the Telegram folder before anything is renamed.
+        self._prepare_quarantine_rename(batch_id, proceed)
+
+
+    def _run_batch_rename(self, start_now_date: str, draft_names: set, already_renamed: set, plan) -> None:
+        skipped = set(already_renamed) | set(plan.skip_usernames)
+        self.rename_new_accounts = tuple(
+            a for a in self.rename_new_accounts if a.username.casefold() not in skipped
+        )
+        if plan.skip_usernames and draft_names <= skipped and not list_unmoved_account_folders(
+            self.settings.working_folder
+        ):
+            self._release_after_rename(plan)
+            self._handle_rename_complete(0)  # everything left was quarantined: nothing to rename
+            return
         if read_engine(self.connection) == INTEGRATED:
             self._start_integrated_rename(
                 start_now_date,
                 self.rename_new_accounts,
-                skip_usernames=tuple(sorted(already_renamed)),
+                skip_usernames=tuple(sorted(skipped)),
+                quarantine_plan=plan,
             )
             return
+        self._legacy_quarantine_plan = plan
         if not MANUAL_RENAME_SCRIPT.is_file():
             error = f"No se encontro el script de renombrado: {MANUAL_RENAME_SCRIPT}"
             self._write_console(error + "\n")
@@ -329,6 +352,9 @@ class RenameMixin:
             leftover_folders=leftovers,
         )
         self.active_process_kind = None
+        legacy_plan, self._legacy_quarantine_plan = getattr(self, "_legacy_quarantine_plan", None), None
+        if legacy_plan is not None and exit_code == 0:
+            self._release_after_rename(legacy_plan)
         if decision.mark_completed:
                 try:
                     finish_batch(self.connection, self.active_batch_id)

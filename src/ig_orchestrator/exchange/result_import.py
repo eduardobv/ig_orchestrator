@@ -14,6 +14,7 @@ from pathlib import Path
 from ig_orchestrator.exchange.inbox_scan import long_path, scan_exchange
 from ig_orchestrator.exchange.manifest import IMPORTED_NAME, PackageInfo, file_revision
 from ig_orchestrator.exchange.pull import PullPolicy, PullResult, _prune_empty_dirs, execute_pull, plan_pull
+from ig_orchestrator.quarantine import exchange as quarantine_exchange
 
 ProgressCallback = Callable[[str, int, int], None]
 ATTACHABLE_STATUSES = ("DRAFT", "IMPORTED")
@@ -365,10 +366,13 @@ def _resolve_account(conn: sqlite3.Connection, account: dict, result: ImportResu
 
 
 def _account_status(urls: list[dict]) -> str:
+    """Nothing left to download and something downloaded = completed (its failed URLs keep their error)."""
+
     if not urls:
         return "COMPLETED"
     done = sum(1 for u in urls if u.get("status") == "COMPLETED")
-    if done == len(urls):
+    unfinished = any(u.get("status") not in ("COMPLETED", "FAILED_FINAL") for u in urls)
+    if done and not unfinished:
         return "COMPLETED"
     return "PARTIAL" if done else "FAILED"
 
@@ -435,7 +439,9 @@ def _import_account(conn, batch_id, run_id, order, account, attach, now, result,
     catalog_id = _resolve_account(conn, account, result)
     rename = account.get("rename") or {}
     urls = account.get("urls") or []
-    status_id = _lookup(conn, "batch_account_statuses", _account_status(urls), "COMPLETED")
+    section = account.get("quarantine")
+    status = "QUARANTINED" if section else _account_status(urls)
+    status_id = _lookup(conn, "batch_account_statuses", status, "COMPLETED")
     values = (
         int(bool(account.get("download_stories"))), int(bool(account.get("is_new_account"))),
         int(bool(account.get("is_catalog_update"))), rename.get("owner_id"), rename.get("start_init_date"),
@@ -467,6 +473,16 @@ def _import_account(conn, batch_id, run_id, order, account, attach, now, result,
         _import_url(conn, account_row_id, run_id, url, now, totals)
     totals["files"] += int((account.get("files") or {}).get("count", 0))
     result.urls += len(urls)
+    if section:
+        entry = quarantine_exchange.import_section(
+            conn, section, catalog_account_id=catalog_id, batch_id=batch_id, batch_account_id=account_row_id
+        )
+        result.warnings.append(quarantine_exchange.describe_import(entry))
+        return
+    batch_name = conn.execute("SELECT name FROM batches WHERE id = ?", (batch_id,)).fetchone()[0]
+    warning = quarantine_exchange.follow_continuation(conn, catalog_id, batch_id, str(batch_name))
+    if warning:
+        result.warnings.append(warning)
 
 
 def _import_url(conn, account_row_id, run_id, url, now, totals) -> None:

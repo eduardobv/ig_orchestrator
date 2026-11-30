@@ -211,6 +211,22 @@ class BatchProgressMixin:
         self.batch_menu.entryconfigure("Ver URLs en reintento…", state=retry_state)
         self.batch_menu.entryconfigure("Ver URLs fallidas…", state=failed_state)
         self.batch_menu.entryconfigure("Abrir carpeta", state=folder_state)
+        quarantined = runtime is not None and runtime.status == "QUARANTINED"
+        entry = self._selected_batch_quarantine_entry()
+        can_add = (
+            runtime is not None and not quarantined and entry is None
+            and not self.history_readonly and self.active_batch_id is not None
+        )
+        self.batch_menu.entryconfigure(t("quar.menu.add"), state="normal" if can_add else "disabled")
+        self.batch_menu.entryconfigure(
+            t("quar.menu.batch_info"), state="normal" if entry is not None else "disabled"
+        )
+        if quarantined:  # feat-uc2-33: nothing is downloaded or moved from the batch table
+            for label in (
+                "Completar", "Completar por http…", "Pausar (mover a lote guardado)…",
+                "Mover a nuevo lote guardado…",
+            ):
+                self.batch_menu.entryconfigure(label, state="disabled")
         self.batch_menu.tk_popup(event.x_root, event.y_root)
 
 

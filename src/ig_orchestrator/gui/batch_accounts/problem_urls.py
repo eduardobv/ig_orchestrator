@@ -177,6 +177,9 @@ class ProblemUrlsMixin:
         if runtime is None or self.selected_index is None:
             return
         username = self.accounts[self.selected_index].username
+        if runtime.status == "QUARANTINED":
+            messagebox.showwarning(t("complete_http.title"), t("quar.err.account_quarantined"))
+            return
         job_ids = list_http_candidate_ids(self.connection, runtime.account_id)
         if not job_ids:
             messagebox.showinfo(

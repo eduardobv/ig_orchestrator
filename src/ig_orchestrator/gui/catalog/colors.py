@@ -18,6 +18,7 @@ DEFAULT_CATALOG_COLORS = {
     "archived": "#e8eaed",
     "private_fg": "#7b1fa2",  # text colour of accounts marked as private
     "deleted": "#f4cccc",  # same colour as "disabled": both mean "deleted"
+    "quarantine": "#f9cb9c",  # existing account that is also in 07.Quarantine
 }
 
 
