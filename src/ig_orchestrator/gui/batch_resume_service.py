@@ -4,6 +4,7 @@ from ig_orchestrator.gui.batches.resume import (
     PendingBatchSummary,
     ProblemUrlKind,
     activate_draft_batch,
+    awaiting_rename_run_message,
     complete_account_manually,
     delete_draft_batch,
     finish_batch,

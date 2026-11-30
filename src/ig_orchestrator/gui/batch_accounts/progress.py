@@ -259,11 +259,11 @@ class BatchProgressMixin:
                 "Completar cuenta", "No se encontró el estado persistido de la cuenta."
             )
             return
+        unresolved = runtime.total_items - runtime.completed_items - runtime.failed_items
+        key = "acct.complete.confirm_pending" if unresolved > 0 else "acct.complete.confirm_failed"
         if not messagebox.askyesno(
             "Completar cuenta",
-            f"¿Dar por completada @{account.username}?\n\n"
-            "Las URLs todavía pendientes quedarán como FAILED_FINAL con motivo de "
-            "finalización manual.",
+            t(key, username=account.username, pending=unresolved, failed=runtime.failed_items),
         ):
             return
         try:

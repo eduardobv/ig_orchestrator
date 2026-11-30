@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.45.1 - fix: Completar y Ejecutar en un lote POR RENOMBRAR
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Corregido
+* Un lote importado de otra instancia entra como *POR RENOMBRAR* aunque tenga cuentas incompletas o fallidas. *Completar* las rechazaba con «Manual completion is only available for an interrupted execution». Ahora completa la cuenta, conserva el error de cada URL fallida y el lote sigue *POR RENOMBRAR*. La confirmación dice cuántas URLs se cierran o que no queda ninguna sin terminar.
+* *Ejecutar* sobre un lote *POR RENOMBRAR* abierto con *Cargar* intentaba registrarlo como nuevo («Batch name … already exists»). Ahora explica el estado y qué opciones hay. Si cambias el nombre en pantalla se sigue registrando como lote nuevo.
+
+### Archivos
+* `gui/batches/resume.py`, `gui/batch_resume_service.py`, `gui/run/controller.py`, `gui/batch_accounts/progress.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_resume.py`.
+
+### Pruebas
+* Suite completa: 974 pasan. Comprobado sobre una copia de la base con el lote 320 (mensaje de Ejecutar y *Completar* de una cuenta). No se probó a mano en la ventana.
+
 ## v4.45.0 - feat-gui-40: tiempo estimado del lote en la tabla de cuentas
 
 Fecha: 2026-11-29 · Rama: `v4/main`

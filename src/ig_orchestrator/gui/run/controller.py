@@ -45,6 +45,7 @@ from ig_orchestrator.gui.batch_resume_service import (
     AccountRuntimeProgress,
     ProblemUrlKind,
     activate_draft_batch,
+    awaiting_rename_run_message,
     complete_account_manually,
     delete_draft_batch,
     fail_account_manually,
@@ -290,6 +291,13 @@ class RunControllerMixin:
             return
         if self.process_runner.is_running():
             return
+        if self.saved_batch_id is None and self.active_batch_id is not None:
+            message = awaiting_rename_run_message(
+                self.connection, self.active_batch_id, self.batch_name_var.get()
+            )
+            if message is not None:
+                messagebox.showinfo(t("run.awaiting_rename.title"), message)
+                return
 
         draft = BatchDraft(
             batch_name=self.batch_name_var.get(),

@@ -6,6 +6,7 @@ from sqlite3 import Connection
 from typing import Literal
 
 from ig_orchestrator.gui.batch_draft import AccountDraft, BatchDraft
+from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.models import InputBatchStatus
 
 
@@ -721,15 +722,20 @@ def complete_account_manually(
     batch_id: int,
     account_id: int,
 ) -> int:
-    """Close a stuck account while retaining unresolved URLs as audited failures."""
+    """Close a stuck account while retaining unresolved URLs as audited failures.
+
+    Also valid on a batch waiting for rename (e.g. imported from another instance with
+    unfinished accounts); that batch keeps waiting for rename.
+    """
 
     batch = connection.execute(
         "SELECT status FROM input_batches WHERE id = ?", (batch_id,)
     ).fetchone()
     if batch is None:
         raise ValueError(f"Batch not found: {batch_id}")
-    if str(batch["status"]) not in {"PARTIAL", "FAILED", "PROCESSING"}:
-        raise ValueError("Manual completion is only available for an interrupted execution")
+    batch_status = str(batch["status"])
+    if batch_status not in {"PARTIAL", "FAILED", "PROCESSING", "AWAITING_RENAME"}:
+        raise ValueError(t("acct.complete.bad_batch"))
     account = connection.execute(
         "SELECT status FROM accounts WHERE id = ? AND batch_id = ?",
         (account_id, batch_id),
@@ -770,13 +776,45 @@ def complete_account_manually(
         "UPDATE input_batches SET status = ?, updated_at = datetime('now') WHERE id = ?",
         (
             InputBatchStatus.AWAITING_RENAME.value
-            if remaining is None
+            if remaining is None or batch_status == InputBatchStatus.AWAITING_RENAME.value
             else InputBatchStatus.PARTIAL.value,
             batch_id,
         ),
     )
     connection.commit()
     return int(cursor.rowcount)
+
+
+def awaiting_rename_run_message(
+    connection: Connection, batch_id: int, batch_name: str
+) -> str | None:
+    """Why Run does nothing on a loaded batch that waits for rename; None if it does not apply.
+
+    A different name on screen means the user is registering a new batch.
+    """
+
+    row = connection.execute(
+        "SELECT status, batch_name FROM input_batches WHERE id = ?", (batch_id,)
+    ).fetchone()
+    if (
+        row is None
+        or str(row["status"]) != InputBatchStatus.AWAITING_RENAME.value
+        or str(row["batch_name"]) != batch_name.strip()
+    ):
+        return None
+    counts = connection.execute(
+        """
+        SELECT SUM(CASE WHEN j.status = 'FAILED_FINAL' THEN 1 ELSE 0 END) AS failed,
+               SUM(CASE WHEN j.status NOT IN ('COMPLETED', 'FAILED_FINAL')
+                        THEN 1 ELSE 0 END) AS pending
+        FROM url_jobs j JOIN accounts a ON a.id = j.account_id
+        WHERE a.batch_id = ?
+        """,
+        (batch_id,),
+    ).fetchone()
+    pending, failed = int(counts["pending"] or 0), int(counts["failed"] or 0)
+    key = "run.awaiting_rename.pending" if pending else "run.awaiting_rename.done"
+    return t(key, batch=batch_id, pending=pending, failed=failed)
 
 
 def promote_batch_if_ready(connection: Connection, batch_id: int) -> bool:
@@ -842,6 +880,7 @@ __all__ = [
     "PendingBatchSummary",
     "ProblemUrlKind",
     "activate_draft_batch",
+    "awaiting_rename_run_message",
     "complete_account_manually",
     "promote_batch_if_ready",
     "delete_draft_batch",

@@ -155,3 +155,7 @@ Sincronizar las **bases de datos** de las dos instancias (cada una conserva la s
 - `Settings` no distingue roles: el rol sale de la instancia marcada como local (`instances`).
 - Requiere la **versión 3.6.0 o superior en ambas máquinas** (`min_reader_version`); la laptop necesita el código nuevo para publicar.
 - Sin probar con dos máquinas reales.
+
+### Fix v4.45.1 (2026-11-30)
+
+- Un lote importado queda *POR RENOMBRAR* aunque tenga cuentas incompletas: *Completar* ya lo admite (el lote no cambia de estado) y *Ejecutar* explica el estado en vez de intentar registrar un lote duplicado.
