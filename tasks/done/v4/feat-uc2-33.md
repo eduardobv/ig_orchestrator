@@ -15,6 +15,8 @@ Cuando una cuenta deja de estar disponible (bloqueada o cancelada; a veces vuelv
 * Núcleo en `quarantine/` e interfaz en `gui/quarantine/` (ver sus `MODULE.md`).
 * Decisiones tomadas al implementar: *Unificar* usa la fusión existente (si ambas cuentas tienen carpeta, también se fusionan; bloqueado si las dos están en cuarentena); *Eliminar* de una cuenta nueva la deja como eliminada en el catálogo; tras una comprobación que no confirma, la siguiente exige el doble de errores; tras un 429 no se comprueba más en esa ejecución; una cuenta ya en cuarentena en otro lote queda marcada allí y sus URLs se suman a la entrada; *Continuar descarga* no añade con respuesta dudosa; la alta desde catálogo o estado de cuentas copia datos y URLs del último lote sin modificarlo.
 
+* Fix v4.46.1: el nodo del árbol cuelga de la raíz de la biblioteca (antes salía al mismo nivel) y la carpeta pasa a llamarse `07.QUARANTINE`.
+
 ## No se hizo
 * Tratamiento específico de los casos A y B (otro feat).
 * Detección automática de cambio de username y revisión periódica.

@@ -1,4 +1,4 @@
-"""Files of the quarantine: ``LIBRARY\\07.Quarantine\\<username>``.
+"""Files of the quarantine: ``LIBRARY\\07.QUARANTINE\\<username>``.
 
 A special, temporary folder. It is not part of the catalog (the scanner never enters it). Files are
 merged without overwriting (a name clash aborts) and "delete" goes to the library trash.

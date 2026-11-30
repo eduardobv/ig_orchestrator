@@ -176,7 +176,7 @@ def public_id_mismatch(entry: QuarantineEntry, verification: Verification) -> bo
 def selective_rename_job(
     connection: sqlite3.Connection, entry: QuarantineEntry, *, start_now_date: str = "", root: str | None = None
 ) -> RenameJob:
-    """Rename job over ``07.Quarantine`` limited to this account, with the data kept by the entry."""
+    """Rename job over ``07.QUARANTINE`` limited to this account, with the data kept by the entry."""
 
     disk = QuarantineDisk(connection, root=root)
     if not disk.is_online():

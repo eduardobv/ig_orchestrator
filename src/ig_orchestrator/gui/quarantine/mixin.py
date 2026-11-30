@@ -1,4 +1,4 @@
-"""Mixin: the special ``07.Quarantine`` folder of the catalog and everything done from it.
+"""Mixin: the special ``07.QUARANTINE`` folder of the catalog and everything done from it.
 
 Disk and network run in a worker thread with its own SQLite connection; Tk only shows results.
 """
@@ -21,7 +21,7 @@ from ig_orchestrator.gui.batch_resume_service import is_batch_ready_for_rename
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.library.plan_dialog import confirm_plan
 from ig_orchestrator.gui.quarantine.dialogs import InfoWindow, ask_account, ask_continuation
-from ig_orchestrator.gui.quarantine.text import entry_label, entry_report
+from ig_orchestrator.gui.quarantine.text import entry_label, entry_report, tree_parent_folders
 from ig_orchestrator.gui.shared.helpers import _instagram_profile_url, _open_chrome_tab, _open_path_in_explorer
 from ig_orchestrator.library.account_rename import AccountRenameService
 from ig_orchestrator.library.compat_lite import lite_path_from_settings
@@ -187,10 +187,18 @@ class QuarantineMixin:
         tree.tag_configure("quar_folder", foreground="#8a4b08")
         tree.tag_configure("quar_entry", foreground="#8a4b08")
         tree.tag_configure("quar_available", foreground="#1a7f37")
-        tree.insert(
-            "", tk.END, iid=FOLDER_IID, tags=("quar_folder",),
-            text=f"{quarantine_folder_rel(self.connection)} ({len(entries)})",
+        folder_rel = quarantine_folder_rel(self.connection)
+        parent = self._quarantine_tree_parent(tree, folder_rel, open_all=bool(match))
+        name = folder_rel.rsplit("\\", 1)[-1]
+        siblings = tree.get_children(parent)
+        position = next(  # in its place among the sibling folders (06…, 07.QUARANTINE, 08…)
+            (
+                index for index, iid in enumerate(siblings)
+                if not str(iid).startswith("folder:") or str(tree.item(iid, "text")).casefold() > name.casefold()
+            ),
+            len(siblings),
         )
+        tree.insert(parent, position, iid=FOLDER_IID, tags=("quar_folder",), text=f"{name} ({len(entries)})")
         for entry in shown:
             tree.insert(
                 FOLDER_IID, tk.END, iid=f"{ENTRY_PREFIX}{entry.id}", text=entry_label(service, entry),
@@ -198,6 +206,23 @@ class QuarantineMixin:
             )
         if was_open or match:
             tree.item(FOLDER_IID, open=True)
+
+    def _quarantine_tree_parent(self, tree, folder_rel: str, *, open_all: bool) -> str:
+        """Node that holds the quarantine folder: inside the library root, as on disk."""
+
+        parent = ""
+        for path, name in tree_parent_folders(QuarantineDisk(self.connection).fs.root, folder_rel):
+            wanted = f"folder:{path}"
+            found = next(
+                (str(i) for i in tree.get_children(parent) if str(i).casefold() == wanted.casefold()), None
+            )
+            if found is None:  # a search or filter left the root out of the tree
+                tree.insert(parent, tk.END, iid=wanted, text=name)
+                found = wanted
+            if open_all:
+                tree.item(found, open=True)
+            parent = found
+        return parent
 
     def _selected_quarantine_entry_id(self) -> int | None:
         tree = getattr(self, "catalog_tree", None)

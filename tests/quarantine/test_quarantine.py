@@ -8,8 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from ig_orchestrator.gui.account_catalog_service import AccountCatalogEntry
+from ig_orchestrator.gui.catalog.tree import build_catalog_tree
+from ig_orchestrator.library.rules import quarantine_folder_rel
 from ig_orchestrator.gui.i18n import load_language
-from ig_orchestrator.gui.quarantine.text import entry_label, entry_report
+from ig_orchestrator.gui.quarantine.text import entry_label, entry_report, tree_parent_folders
 from ig_orchestrator.account_status.checker import HttpResult
 from ig_orchestrator.db import (
     AccountRepository,
@@ -317,8 +320,8 @@ def test_batch_rename_moves_the_folder_without_renaming_and_creates_empty_ones(e
 
     assert done and not problems
     assert not (working / "ghost").exists()
-    assert (lib / "07.Quarantine" / "ghost" / "reels" / "3600000000000000000.mp4").read_bytes() == b"video"
-    assert (lib / "07.Quarantine" / "nothing").is_dir()
+    assert (lib / "07.QUARANTINE" / "ghost" / "reels" / "3600000000000000000.mp4").read_bytes() == b"video"
+    assert (lib / "07.QUARANTINE" / "nothing").is_dir()
     assert service.active_for_username("ghost").disk_state == "IN_QUARANTINE"
     assert batch_rename_plan(conn, batch_id).needs_confirmation is False
 
@@ -338,7 +341,7 @@ def test_offline_library_leaves_the_move_pending(env, tmp_path: Path) -> None:
 
 def test_scanner_never_adds_the_quarantine_folder_to_the_catalog(env) -> None:
     conn, lib, _working = env
-    folder = lib / "07.Quarantine" / "ghost"
+    folder = lib / "07.QUARANTINE" / "ghost"
     folder.mkdir(parents=True)
     (folder / "2025-01-10 10.00.00 3500000000000000000_5000.jpg").write_bytes(b"x")
 
@@ -365,13 +368,13 @@ def test_delete_sends_only_the_files_to_the_trash_and_can_be_restored(env) -> No
 
     service = QuarantineService(conn)
     assert service.get(entry.id).state == "DELETED"
-    assert not (lib / "07.Quarantine" / "ghost").exists()
+    assert not (lib / "07.QUARANTINE" / "ghost").exists()
     assert len(service.urls(entry.id)) == 4  # history is kept
     trash = TrashService(conn)
     assert [i.username for i in trash.list_items()] == ["ghost"]
     trash.restore(item_id)
     assert service.get(entry.id).state == "ACTIVE"
-    assert (lib / "07.Quarantine" / "ghost" / "reels" / "3600000000000000000.mp4").exists()
+    assert (lib / "07.QUARANTINE" / "ghost" / "reels" / "3600000000000000000.mp4").exists()
 
 
 def test_forgetting_trashed_files_never_removes_an_account_that_has_a_library_folder(env) -> None:
@@ -379,7 +382,7 @@ def test_forgetting_trashed_files_never_removes_an_account_that_has_a_library_fo
     conn.execute("UPDATE catalog_accounts SET rel_path = '02.NEWS\\ghost' WHERE id = ?", (entry.catalog_account_id,))
     conn.commit()
     trash = TrashService(conn)
-    trash.add_quarantine_folder(entry.catalog_account_id, entry.id, "07.Quarantine\\ghost")
+    trash.add_quarantine_folder(entry.catalog_account_id, entry.id, "07.QUARANTINE\\ghost")
     trash.purge(None, "ELIMINAR")
 
     removed, kept = trash.remove_from_catalog([entry.catalog_account_id])
@@ -448,7 +451,7 @@ def test_selective_rename_from_the_quarantine(env, with_pending, expected) -> No
     assert [p.name for p in (lib / "02.NEWS" / "ghost" / "reels").iterdir()][0].endswith("_manual.mp4")
     after = QuarantineService(conn).get(entry.id)
     assert after.active is with_pending
-    assert (lib / "07.Quarantine" / "ghost").is_dir() is with_pending
+    assert (lib / "07.QUARANTINE" / "ghost").is_dir() is with_pending
     if with_pending:
         assert not after.is_new_account  # it now has a library folder
 
@@ -464,7 +467,7 @@ def test_username_change_renames_the_quarantine_folder_and_story_urls(env) -> No
 
     after = QuarantineService(conn).get(entry.id)
     assert after.username == "reborn"
-    assert (lib / "07.Quarantine" / "reborn" / "reels").is_dir()
+    assert (lib / "07.QUARANTINE" / "reborn" / "reels").is_dir()
     assert any("/stories/reborn/" in u.url for u in QuarantineService(conn).urls(entry.id))
 
 
@@ -488,7 +491,7 @@ def test_unify_with_an_existing_account_moves_history_and_keeps_files_in_quarant
 
     after = QuarantineService(conn).get(entry.id)
     assert (after.catalog_account_id, after.username, after.is_new_account) == (target, "real", False)
-    assert (lib / "07.Quarantine" / "real" / "reels").is_dir()
+    assert (lib / "07.QUARANTINE" / "real" / "reels").is_dir()
     assert statuses(conn, batch_id)["real"] == "QUARANTINED"
 
 
@@ -583,3 +586,15 @@ def test_quarantine_texts_describe_the_entry(env) -> None:
     assert "pendiente de mover" in label
     assert "Lote de origen: manual" in report and "4 en total, 2 completadas, 2 pendientes" in report
     assert "quar." not in report
+
+
+def test_quarantine_node_hangs_inside_the_library_root_of_the_catalog_tree() -> None:
+    root = r"G:\4K Stogram"
+    entry = AccountCatalogEntry(username="someone", destination_path=root + r"\02.NEWS")
+
+    parents = tree_parent_folders(root, quarantine_folder_rel(None))
+    nodes = build_catalog_tree([entry])
+
+    assert quarantine_folder_rel(None) == "07.QUARANTINE"
+    assert parents == [(root, root)]
+    assert [(node.path, node.name) for node in nodes] == parents

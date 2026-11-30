@@ -62,7 +62,7 @@ Cada `batch_name` se importa una sola vez; una ejecución interrumpida se retoma
 | `src/ig_orchestrator/db/` | SQLite v1/v2, trazabilidad por URL, logs |
 | `src/ig_orchestrator/telemetry/` | Métricas por intento |
 | `src/ig_orchestrator/account_status/` | Estado de cuentas |
-| `src/ig_orchestrator/quarantine/` | Cuarentena de cuentas (`07.Quarantine`) |
+| `src/ig_orchestrator/quarantine/` | Cuarentena de cuentas (`07.QUARANTINE`) |
 | `src/ig_orchestrator/renaming/` | Renombrado, Renew |
 | `src/ig_orchestrator/staging/`, `library/`, `exchange/` | Almacén/volcado, biblioteca, intercambio entre instancias |
 | `src/ig_orchestrator/gui/` (+ subpaquetes) | Reglas de GUI, manual, reinicio de lote, informe de ejecución |

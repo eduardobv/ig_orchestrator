@@ -532,7 +532,7 @@ class CatalogPanelMixin:
         open_folders = self._open_catalog_folders(tree)
         tree_yview = tree.yview()[0]
         quarantine_open = tree.exists(FOLDER_IID) and bool(tree.item(FOLDER_IID, "open"))
-        hidden_new = self._quarantine_hidden_usernames(list(quarantine))  # only inside 07.Quarantine
+        hidden_new = self._quarantine_hidden_usernames(list(quarantine))  # only inside 07.QUARANTINE
         quarantined = {e.username.casefold() for e in quarantine}
         tree.delete(*tree.get_children())
         for key, color in self.catalog_colors.items():

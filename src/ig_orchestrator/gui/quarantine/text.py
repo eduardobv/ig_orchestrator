@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from ig_orchestrator.db.catalog_importer import split_destination_path
 from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.library.paths import to_abs
 from ig_orchestrator.quarantine.service import QuarantineEntry, QuarantineService
 
 
@@ -17,6 +19,20 @@ def local_time(value: str | None) -> str:
         return datetime.fromisoformat(value).astimezone().strftime("%Y-%m-%d %H:%M")
     except ValueError:
         return value
+
+
+def tree_parent_folders(library_root: str, folder_rel: str) -> list[tuple[str, str]]:
+    """``(path, name)`` of the catalog tree nodes above the quarantine folder, library root first.
+
+    Same paths as ``build_catalog_tree`` (its node ids are ``folder:<path>``).
+    """
+
+    found: list[tuple[str, str]] = []
+    path = ""
+    for name in split_destination_path(to_abs(folder_rel, library_root))[:-1]:
+        path = f"{path.rstrip(chr(92))}{chr(92)}{name}" if path else name
+        found.append((path, name))
+    return found
 
 
 def entry_label(service: QuarantineService, entry: QuarantineEntry) -> str:
@@ -83,4 +99,4 @@ def entry_report(service: QuarantineService, entry: QuarantineEntry, folder: str
     return "\n".join(lines)
 
 
-__all__ = ["entry_label", "entry_report", "local_time"]
+__all__ = ["entry_label", "entry_report", "local_time", "tree_parent_folders"]

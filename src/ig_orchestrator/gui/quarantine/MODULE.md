@@ -2,7 +2,7 @@
 
 | Archivo | Qué hace |
 |---|---|
-| `mixin.py` | `QuarantineMixin`: nodo `07.Quarantine` y sus menús, alta manual (lote, catálogo, estado de cuentas), acciones, bloqueo del editor y paso previo/posterior al renombrado. Red y disco en `_quarantine_task` (hilo con conexión propia). |
+| `mixin.py` | `QuarantineMixin`: nodo `07.QUARANTINE` y sus menús, alta manual (lote, catálogo, estado de cuentas), acciones, bloqueo del editor y paso previo/posterior al renombrado. Red y disco en `_quarantine_task` (hilo con conexión propia). |
 | `dialogs.py` | Ventana de información, *Continuar descarga* y selector de cuenta para *Unificar*. |
 | `text.py` | Textos del árbol y de la ficha (sin Tk). |
 

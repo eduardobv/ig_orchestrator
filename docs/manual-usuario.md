@@ -272,7 +272,7 @@ Clic derecho sobre un nombre: mismo menú de cuenta (las acciones de carpeta y l
 
 ---
 
-## 5.7 Cuarentena de cuentas (`07.Quarantine`, v4.46.0)
+## 5.7 Cuarentena de cuentas (`07.QUARANTINE`, v4.46.0)
 
 Para cuentas que dejan de estar disponibles (bloqueadas o canceladas; a veces vuelven a los pocos días). No se pierde nada: URLs completadas y pendientes, datos de renombrado, ficheros y la fecha, instancia, motivo y respuesta de cada comprobación.
 
@@ -288,24 +288,24 @@ Para cuentas que dejan de estar disponibles (bloqueadas o canceladas; a veces vu
 
 La automática solo actúa si la cuenta no existe **y** una cuenta que sabemos que existe sí responde. Con duda (red caída, límite de peticiones) la descarga sigue. Todo se ajusta en *Configuración > Ejecución > Cuarentena de cuentas*: activar/desactivar, URLs para comprobar antes (30), errores seguidos (3), lista de errores que cuentan, cuenta de control (`instagram`).
 
-**En el catálogo** (vista árbol) aparece el nodo **07.Quarantine (N)**. Cada fila indica si es *cuenta nueva* o *cuenta existente*, si no se descargó nada o hay descargas y pendientes, y además *Disponible de nuevo*, *continuando en <lote>* o *pendiente de mover*. Una cuenta nueva solo se ve ahí; una existente sigue también en su carpeta, marcada *[en cuarentena]* y con color propio (sus opciones habituales no cambian). Doble clic: información. No se puede arrastrar.
+**En el catálogo** (vista árbol) aparece el nodo **07.QUARANTINE (N)**, dentro de la raíz de la biblioteca (`4K Stogram`) y en su orden entre las demás carpetas. Cada fila indica si es *cuenta nueva* o *cuenta existente*, si no se descargó nada o hay descargas y pendientes, y además *Disponible de nuevo*, *continuando en <lote>* o *pendiente de mover*. Una cuenta nueva solo se ve ahí; una existente sigue también en su carpeta, marcada *[en cuarentena]* y con color propio (sus opciones habituales no cambian). Doble clic: información. No se puede arrastrar.
 
-| Clic derecho en una cuenta de 07.Quarantine | Qué hace |
+| Clic derecho en una cuenta de 07.QUARANTINE | Qué hace |
 |---|---|
 | **Ver información** | Todos los datos guardados, historial (cuándo entró, en qué instancia, qué respondió la comprobación) y URLs con su estado. Botón *Copiar*. |
 | **Verificar existencia** | Comprueba ahora. Si vuelve a estar, queda marcada *Disponible de nuevo*; **no sale sola**. |
 | **Cambiar username…** | Para cuando la reconoces con otro nombre. Verifica el nuevo, compara el id de Instagram (avisa si es distinto) y muestra la vista previa. Si el nombre ya está en el catálogo, usa *Unificar*. |
 | **Continuar descarga…** | Verifica antes. Añade las URLs no completadas (incluidas las «no disponibles» y highlights) a un lote nuevo o a un lote guardado que no se haya ejecutado. La cuenta sigue en cuarentena hasta renombrar ese lote. |
-| **Renombrado selectivo…** | Renombra lo descargado (en `07.Quarantine`) con los datos guardados y lo mueve a su destino. Si quedan URLs pendientes, sigue en cuarentena. |
+| **Renombrado selectivo…** | Renombra lo descargado (en `07.QUARANTINE`) con los datos guardados y lo mueve a su destino. Si quedan URLs pendientes, sigue en cuarentena. |
 | **Unificar con otra cuenta…** | Pasa URLs, historial y ficheros a una cuenta existente. Con ids de Instagram distintos pide una segunda confirmación. Los ficheros sin renombrar siguen en cuarentena hasta renombrarlos. Si las dos cuentas tienen carpeta en la biblioteca, también se fusionan (se ve en la vista previa). |
 | **Mover a la carpeta de cuarentena** | Solo si está *pendiente de mover*. |
 | **Sacar de cuarentena** | Los ficheros sin renombrar vuelven a la carpeta de Telegram y la cuenta deja de estar en cuarentena; las URLs pendientes quedan en su lote de origen. |
 | **Eliminar…** | Solo los ficheros de cuarentena van a la **papelera** (recuperables; restaurar la devuelve a cuarentena). La base conserva historial y URLs. Cuenta nueva: queda como eliminada. Cuenta existente: su carpeta no se toca y se pregunta si marcarla *Eliminada en Instagram*. |
 | **Abrir carpeta** / **Abrir en Chrome** | La carpeta de sus ficheros / su perfil. |
 
-Clic derecho en **07.Quarantine**: **Verificar todas** (con la espera de *Estado de cuentas* entre una y otra; se detiene ante un límite de peticiones), **Detener la verificación** y **Abrir carpeta**. La revisión es siempre manual.
+Clic derecho en **07.QUARANTINE**: **Verificar todas** (con la espera de *Estado de cuentas* entre una y otra; se detiene ante un límite de peticiones), **Detener la verificación** y **Abrir carpeta**. La revisión es siempre manual.
 
-**Renombrar un lote** con cuentas en cuarentena pide confirmación: «se moverán a 07.Quarantine **sin renombrar**» (si no descargaron nada se crea la carpeta vacía). Si el lote continúa una cuenta en cuarentena, sus ficheros anteriores vuelven a la carpeta de Telegram, se renombran con los nuevos y la cuenta sale de cuarentena. Con `G:` desconectada el movimiento queda pendiente.
+**Renombrar un lote** con cuentas en cuarentena pide confirmación: «se moverán a 07.QUARANTINE **sin renombrar**» (si no descargaron nada se crea la carpeta vacía). Si el lote continúa una cuenta en cuarentena, sus ficheros anteriores vuelven a la carpeta de Telegram, se renombran con los nuevos y la cuenta sale de cuarentena. Con `G:` desconectada el movimiento queda pendiente.
 
 **En la tabla del lote** la cuenta sale como *En cuarentena*; **Completar**, *Completar por bot/http*, *Pausar* y *Mover a lote guardado* quedan desactivados y **Información de cuarentena** abre su ficha. Si está en otro lote pendiente, al ejecutarlo se omite con aviso. Al agregarla desde el editor, la app lo avisa y ofrece *Continuar descarga* (las URLs escritas se suman a las pendientes si la verificación confirma que existe).
 

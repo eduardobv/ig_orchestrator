@@ -201,7 +201,7 @@ class CatalogAdvancedMixin:
         def on_press(event) -> str | None:
             row = tree.identify_row(event.y)
             state.update(items=[], start=(event.x, event.y), moving=False, row=row)
-            if not row or row.startswith("quar"):  # 07.Quarantine is never dragged
+            if not row or row.startswith("quar"):  # 07.QUARANTINE is never dragged
                 return None
             selected = list(tree.selection())
             plain_click = not (event.state & 0x0001 or event.state & 0x0004)  # no Shift / Ctrl

@@ -1104,4 +1104,4 @@ El `.gitignore` ya cubre estos archivos.
 
 ## Cuarentena de cuentas (v4.46.0)
 
-Las cuentas bloqueadas o canceladas se apartan en `07.Quarantine` sin perder URLs ni descargas y se pueden verificar y continuar más tarde. Ver `docs/manual-usuario.md` §5.7.
+Las cuentas bloqueadas o canceladas se apartan en `07.QUARANTINE` sin perder URLs ni descargas y se pueden verificar y continuar más tarde. Ver `docs/manual-usuario.md` §5.7.

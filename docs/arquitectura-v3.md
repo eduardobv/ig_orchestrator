@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.46.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.46.1** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -46,7 +46,7 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | `orchestration/` | Orquestadores de descarga, reintentos, política (`processing_policy`), comprobación anónima de existencia de posts (`post_availability`, v4.3.0: `Media not found` + página de error de Instagram → `MEDIA_REMOVED` sin reintentos; si no, máx. 3). | |
 | `http_fallback/` | Respaldo HTTP (v4.20.0): `client.py` (API `/media/<id>/info/`), `coordinator.py` (reglas de cuenta, aparcado, modo final, bot caído, 401/403/429), `schedule.py` (franja nocturna, variación), `probe.py` (URL de prueba), `manual.py` (hilo de la GUI: *Descargar por HTTP* de las modales y *Completar por http…*, v4.21.0), `store.py` (tabla `http_downloads`). Enganche: `AccountOrchestrator`/`BatchOrchestrator` reciben `fallback=`; `UrlJobProcessor.process_http`. | |
 | `telegram/` | Telethon y parser de respuestas del bot. Desde v4.16.0: pausa entre URLs (`between_urls_seconds`) y guarda de bot sin respuesta (`stall_guard_enabled`): `BotConversationService` recuerda la URL muda (`_unanswered`), la siguiente espera `stall_probe_delay_seconds`; si también es muda entra en modo espera (`_wait_for_bot_recovery`, `status_callback` → marcador `[GUI_BOT_STATUS]`), recoge la respuesta tardía de la anterior (`_collect_late_answer` → `BotConversationResult.late_results`, que cierra `UrlJobProcessor`) y la de la actual; atribución por `reply_to`. Desde v4.4.0 las respuestas llegan por eventos `NewMessage` (con sondeo de respaldo cada 1,5 s) y Telethon usa `cryptg`. Desde v4.10.0: `telemetry/report.py` genera el informe de ejecución de un lote (SQL sobre `url_job_attempts` + reglas de recomendación) y `gui/batches/execution_report.py` lo muestra (menú *Lote* y clic derecho en el modal de lotes). Desde v4.9.0: con `run.retry.global_queue` las URLs fallidas quedan `RETRY_PENDING` con `next_retry_at` y el lote las reintenta al final en una ronda global (`BatchOrchestrator._process_retry_round`, `AccountOrchestrator.process_account(only_job_id=)`); `NO_BOT_RESPONSE` tiene tope propio. Desde v4.8.0: una URL termina por conteo de items / descripción / silencio breve (`completion_mode`), con plazos de primera respuesta por tipo y plazo total renovable, y se ignoran los mensajes del bot con id menor que el enviado (rezagados de la URL anterior). Desde v4.7.0: ajustes `run.*` (ver «Claves de `app_settings`»). Desde v4.6.0: telemetría (`telemetry/`, tablas `url_job_attempts`, `bot_message_events`, `run_wait_events` en la base de la GUI; `TELEMETRY_LEVEL`, `TELEMETRY_RETENTION_DAYS`). Desde v4.5.0: reels > 50 MB por enlace directo (`large_file.py`, error `FILE_TOO_LARGE_DOWNLOAD_FAILED`). Desde v4.4.1: un fichero por `(nombre, tamaño)`, miniaturas sin nombre solo como respaldo, descargas en paralelo, carpeta propia (`TELEGRAM_DOWNLOAD_TEMP_FOLDER`) y vigilante opcional (`TELEGRAM_WATCHER_FALLBACK`, off). | |
-| `quarantine/` | Cuarentena de cuentas (v4.46.0): `verify` (existe / no existe / dudoso con cuenta de control), `guard` (comprobación en la ejecución), `service` (registro y URLs), `disk` (carpeta `07.Quarantine`), `actions` (continuar, renombrado, paso previo a renombrar), `exchange` (package). GUI en `gui/quarantine/`. | |
+| `quarantine/` | Cuarentena de cuentas (v4.46.0): `verify` (existe / no existe / dudoso con cuenta de control), `guard` (comprobación en la ejecución), `service` (registro y URLs), `disk` (carpeta `07.QUARANTINE`), `actions` (continuar, renombrado, paso previo a renombrar), `exchange` (package). GUI en `gui/quarantine/`. | |
 | `filesystem/` | Watcher, clasificación y movimiento de descargas, `story_inbox`. | |
 | `reports/` | Reporte Markdown. | |
 | `library/` | **Catálogo = disco**: rutas, escáner, operaciones de disco con diario, ciclo de vida, renombre de usernames, fusión, papelera, ficha, auditoría, importación bdsc1, espejo lite. | ver §3 |
@@ -131,7 +131,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 | `library.deleted_folder_rel`, `library.deleted_keep_group`, `library.*` (reglas) | Carpeta de eliminadas y reglas del escáner |
 | `renaming.engine` (`integrated`/`legacy_sc2`), `renaming.preview` | Motor y vista previa |
 | `trash.retention_days` | Días de retención de la papelera (0 = sin límite) |
-| `run.quarantine.*`, `library.quarantine_folder_rel` | Cuarentena: automática, URLs para comprobar antes (30), errores seguidos (3), lista de errores, cuenta de control; carpeta (`07.Quarantine`, sin ajuste en la GUI) |
+| `run.quarantine.*`, `library.quarantine_folder_rel` | Cuarentena: automática, URLs para comprobar antes (30), errores seguidos (3), lista de errores, cuenta de control; carpeta (`07.QUARANTINE`, sin ajuste en la GUI) |
 | `staging.root`, `staging.after_rename` (`ASK`/`STAGING`/`LIBRARY`) | Almacén |
 
 ---
@@ -141,7 +141,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 - **Regla de renombrado (v4.30.0):** ningún archivo descargado que solo tenga media id (`{id}.ext`) pasa al destino (`G:`/almacén) sin que el usuario lo haya aceptado o permitido. La app ofrece modales (fecha de inicio por carpeta, «solo mover» con confirmación) para decidir; si no hay decisión, la carpeta no se mueve (`NEEDS_DECISION`).
 
 1. **bdapp es la fuente de verdad.** Nada se lee de `accounts_lite` para decidir; el espejo es solo de salida y se puede apagar.
-2. **Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService`** (plan → vista previa → ejecutar, con diario y deshacer). Excepciones documentadas: renombrado/mover de descargas (`renaming/`), volcado (`staging/`) papelera (`trash.py`) y las carpetas de cuarentena (`quarantine/disk.py`: nunca sobrescribe y el escáner no entra en `07.Quarantine`), que tienen su propia lógica de seguridad.
+2. **Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService`** (plan → vista previa → ejecutar, con diario y deshacer). Excepciones documentadas: renombrado/mover de descargas (`renaming/`), volcado (`staging/`) papelera (`trash.py`) y las carpetas de cuarentena (`quarantine/disk.py`: nunca sobrescribe y el escáner no entra en `07.QUARANTINE`), que tienen su propia lógica de seguridad.
 3. **Nunca sobrescribir.** Choques de nombre → conflicto o sufijo, nunca reemplazo.
 4. **Rutas relativas** a `LIBRARY` en la base. La letra de unidad cambia sin migrar nada.
 5. **Una cuenta = una PK.** Renombrar el username no cambia el id; el índice usa `account_id`.

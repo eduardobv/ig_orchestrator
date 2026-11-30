@@ -13,7 +13,7 @@ DEFAULT_MEDIA_SUBFOLDERS = ("reels", "story", "highlights")
 DEFAULT_MEDIA_EXTENSIONS = ("mp4", "mov", "wmv", "jpe", "jpeg", "jpg", "png")
 DEFAULT_MAX_DEPTH = 3
 # feat-uc2-33: special, temporary folder of the account quarantine; never part of the catalog.
-DEFAULT_QUARANTINE_FOLDER = "07.Quarantine"
+DEFAULT_QUARANTINE_FOLDER = "07.QUARANTINE"
 QUARANTINE_FOLDER_SETTING = "library.quarantine_folder_rel"
 
 

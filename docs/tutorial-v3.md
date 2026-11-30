@@ -1409,8 +1409,8 @@ Detalle de cada opción: manual de usuario §5.7. Ajustes: *Configuración > Eje
 
 **Ejemplo (lote 320, `diafromnyc`, cuenta nueva sin descargas y 309 fallidas):**
 1. *Lote → Lotes guardados* → **Cargar** el lote 320 (*Por renombrar*).
-2. Clic derecho sobre `diafromnyc` → **Poner en cuarentena…**. Verifica y pregunta; al aceptar, la cuenta queda *En cuarentena* y el catálogo (vista árbol) muestra **07.Quarantine (1)**.
-3. **Renombrar**: la confirmación dice que se moverá sin renombrar. Al aceptar se crea `G:\4K Stogram\07.Quarantine\diafromnyc` (vacía) y las demás cuentas se renombran como siempre.
+2. Clic derecho sobre `diafromnyc` → **Poner en cuarentena…**. Verifica y pregunta; al aceptar, la cuenta queda *En cuarentena* y el catálogo (vista árbol) muestra **07.QUARANTINE (1)**.
+3. **Renombrar**: la confirmación dice que se moverá sin renombrar. Al aceptar se crea `G:\4K Stogram\07.QUARANTINE\diafromnyc` (vacía) y las demás cuentas se renombran como siempre.
 4. Más tarde, clic derecho en la cuenta → **Verificar existencia**. Cuando esté disponible: **Continuar descarga…** → lote nuevo → ejecutarlo → **Renombrar** (la cuenta sale de cuarentena).
 
 **Para probar sin esperar a una cuenta caída:** pon en una copia de la base una cuenta de prueba con un username inexistente en un lote y ejecútalo: con más de 30 URLs se comprueba antes de la primera; con menos, tras el tercer «Media not found».

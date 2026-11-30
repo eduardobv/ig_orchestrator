@@ -1,5 +1,19 @@
 # Changelog
 
+## v4.46.1 - fix: 07.QUARANTINE dentro de la raíz del catálogo y en mayúsculas
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Corregido
+* En el árbol del catálogo el nodo de cuarentena salía fuera de `4K Stogram`, al nivel de la raíz. Ahora está dentro, en su orden entre las demás carpetas (en disco ya se creaba dentro).
+* La carpeta se llama **`07.QUARANTINE`**, como el resto de carpetas de la biblioteca. En un disco Windows una carpeta ya creada como `07.Quarantine` sigue funcionando; para verla en mayúsculas hay que renombrarla.
+
+### Archivos
+* `library/rules.py`, `gui/quarantine/{mixin,text}.py`, `tests/quarantine/test_quarantine.py` y documentación.
+
+### Pruebas
+* Suite completa: 1001 pasan (nuevo test de regresión: el nodo cuelga de la raíz del árbol). Prueba de la interfaz sobre una copia de la base: el nodo queda dentro de la biblioteca, entre 06.EXCLUDED_PRIVATE y 08.ABANDONED, también al buscar. No se probó a mano en la ventana.
+
 ## v4.46.0 - feat-uc2-33: cuarentena de cuentas que dejan de estar disponibles
 
 Fecha: 2026-11-30 · Rama: `v4/main`
