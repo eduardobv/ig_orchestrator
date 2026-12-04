@@ -1415,6 +1415,15 @@ Detalle de cada opción: manual de usuario §5.7. Ajustes: *Configuración > Eje
 
 **Para probar sin esperar a una cuenta caída:** pon en una copia de la base una cuenta de prueba con un username inexistente en un lote y ejecútalo: con más de 30 URLs se comprueba antes de la primera; con menos, tras el tercer «Media not found».
 
+## Feat gui-41 · Cuentas repetidas en el lote y campo username (v4.47.0)
+
+Antes se podían tener dos filas de la misma cuenta y el error solo salía al guardar el lote. Ahora, al **Agregar** una cuenta que ya está en *Accounts in current batch*, la app pregunta si unir sus URLs / stories con la fila existente.
+
+1. Agrega `alpha` con una URL. Agrega otra vez `Alpha` con la misma URL y otra distinta, con *Stories* marcado.
+2. La modal indica 1 URL nueva, 1 repetida y que se activan las stories. **Sí**: una sola fila con 2 URLs. **No**: la tabla no cambia y el editor conserva lo escrito.
+
+Los campos **Username** del Editor y de búsqueda del **Catálogo** solo admiten letras, números, `.`, `_` (máx. 30, `@` inicial opcional). Probar: pega `https://www.instagram.com/alpha/` en ambos (con Ctrl+V, clic derecho y el botón pegar): no entra y sale *Username no válido*; pega `  alpha ` y entra como `alpha`. El Owner Id se sigue pudiendo pegar en el Catálogo.
+
 ## Feat gui-40 · Tiempo estimado del lote (v4.45.0)
 
 En la cabecera de *Accounts in current batch*, a la izquierda de *URLs*. Por cada URL suma la duración media reciente de su tipo (reel, post, story…; sin historial, un valor según *Configuración → Ejecución*) y la pausa entre URLs; añade la espera entre cuentas. El filtro de la tabla no lo cambia. En un lote cargado solo cuenta lo que falta (las fallidas definitivas y las cuentas renombradas no cuentan). No prevé reintentos ni esperas del bot.

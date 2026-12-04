@@ -1102,6 +1102,10 @@ El `.gitignore` ya cubre estos archivos.
   renombrado, limpieza de duplicados y movimiento final a `G:\4K Stogram` sigue
   fuera de este proyecto y pertenece a Manual Rename Files.
 
+## Cuentas repetidas y username (v4.47.0)
+
+Al agregar una cuenta que ya está en el lote, la GUI ofrece unir sus URLs y stories. Los campos de username no admiten enlaces. Ver `docs/manual-usuario.md` §4.
+
 ## Cuarentena de cuentas (v4.46.0)
 
 Las cuentas bloqueadas o canceladas se apartan en `07.QUARANTINE` sin perder URLs ni descargas y se pueden verificar y continuar más tarde. Ver `docs/manual-usuario.md` §5.7.

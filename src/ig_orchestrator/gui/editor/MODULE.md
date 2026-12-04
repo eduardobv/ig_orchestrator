@@ -34,3 +34,8 @@ cualquier otra con el mismo rank pasa a 0.
 ## v4.0 (feat-gui-26)
 - `panel.py`: `_copy_icon_button` (botón Copiar junto a Pegar en username, Owner Id, fecha y ruta).
 - v4.1 (feat-gui-27): sin etiqueta «URLs»; OwnerId de solo lectura a 16 caracteres.
+
+## v4.47.0 (feat-gui-41)
+- `_upsert_account` nunca deja dos filas de una cuenta: `_confirm_account_merge` + `gui/draft/merge.py`.
+- Username (y filtro del catálogo) validados con `gui/shared/username_entry.py`.
+- Tests: `tests/gui/test_feat_gui_41.py`.

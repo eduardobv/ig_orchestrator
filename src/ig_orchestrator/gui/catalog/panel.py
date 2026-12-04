@@ -118,6 +118,11 @@ from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
 )
+from ig_orchestrator.gui.shared.username_entry import (
+    attach_username_validation,
+    is_allowed_username_input,
+    warn_invalid_username,
+)
 
 
 class CatalogPanelMixin:
@@ -163,9 +168,10 @@ class CatalogPanelMixin:
             filter_row, textvariable=self.catalog_filter_var
         )
         self.catalog_filter_entry.grid(row=0, column=0, sticky="ew")
+        attach_username_validation(self.catalog_filter_entry, self.catalog_filter_var)
         bind_edit_context_menu(
             self.catalog_filter_entry,
-            after_change=self._on_catalog_filter_pasted,
+            after_change=lambda: self.root.after_idle(self._on_catalog_filter_pasted),
         )
         for sequence in ("<Control-v>", "<Control-V>", "<<Paste>>"):
             self.catalog_filter_entry.bind(
@@ -287,6 +293,9 @@ class CatalogPanelMixin:
             if len(found) == 1:
                 self.username_var.set(found[0].username)
                 self._apply_username_identity(found[0].username)
+            return
+        if not is_allowed_username_input(pasted):
+            warn_invalid_username(self.root, pasted)  # neither box takes a link
             return
         self.catalog_filter_var.set(pasted)
         self.username_var.set(pasted)

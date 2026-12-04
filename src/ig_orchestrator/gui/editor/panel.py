@@ -129,6 +129,16 @@ from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
 )
+from ig_orchestrator.gui.draft.merge import (
+    find_account_index,
+    merge_account_drafts,
+    preview_merge,
+)
+from ig_orchestrator.gui.shared.username_entry import (
+    attach_username_validation,
+    is_allowed_username_input,
+    warn_invalid_username,
+)
 
 
 class EditorPanelMixin:
@@ -161,13 +171,15 @@ class EditorPanelMixin:
             values=[entry.username for entry in self.catalog_entries],
         )
         self.username_combo.grid(row=0, column=0, sticky="w")
+        attach_username_validation(self.username_combo, self.username_var)
         self.username_combo.bind(
             "<<ComboboxSelected>>", lambda _event: self._on_username_combo_selected()
         )
         bind_edit_context_menu(
             self.username_combo,
-            after_change=lambda: self._apply_username_identity(
-                self.username_var.get()
+            # after_idle: a paste with extra spaces is cleaned by the validation first.
+            after_change=lambda: self.root.after_idle(
+                lambda: self._apply_username_identity(self.username_var.get())
             ),
         )
         for sequence in ("<Control-v>", "<Control-V>", "<<Paste>>"):
@@ -599,12 +611,25 @@ class EditorPanelMixin:
             destination_path=account.destination_path.strip(),
             priority=account.priority,
         )
+        # feat-gui-41: one row per account; a repeated username is merged or not added.
+        repeated = find_account_index(
+            self.accounts, stored.username, exclude=self.selected_index
+        )
+        if repeated is not None:
+            if not self._confirm_account_merge(self.accounts[repeated], stored):
+                return
+            stored = merge_account_drafts(self.accounts[repeated], stored)
         try:
             save_catalog_metadata_to_history(stored, self.connection)
         except (BatchDraftValidationError, ValueError) as exc:
             messagebox.showerror("Catalogo", str(exc))
             return
-        if self.selected_index is None:
+        if repeated is not None:
+            self.accounts[repeated] = stored
+            if self.selected_index is not None:  # the edited row became the other account
+                del self.accounts[self.selected_index]
+                self.selected_index = None
+        elif self.selected_index is None:
             self.accounts.append(stored)
         else:
             self.accounts[self.selected_index] = stored
@@ -636,6 +661,31 @@ class EditorPanelMixin:
         self._update_batch_context()
         self._clear_editor()
         self._reveal_batch_row(reveal_index)
+
+
+    def _confirm_account_merge(
+        self, existing: AccountDraft, incoming: AccountDraft
+    ) -> bool:
+        """Ask whether the repeated account's URLs / stories go into the existing row."""
+
+        preview = preview_merge(existing, incoming)
+        lines = [
+            t(
+                "acct.merge.exists",
+                username=existing.username,
+                count=preview.existing_urls,
+            ),
+            "",
+            t(
+                "acct.merge.urls",
+                added=preview.added_urls,
+                repeated=preview.repeated_urls,
+            ),
+        ]
+        if preview.adds_stories:
+            lines.append(t("acct.merge.stories"))
+        lines.extend(["", t("acct.merge.ask")])
+        return bool(messagebox.askyesno(t("acct.merge.title"), "\n".join(lines)))
 
 
     def _block_private_urls(self, account: AccountDraft) -> bool:
@@ -716,6 +766,9 @@ class EditorPanelMixin:
         if text is None:
             return False
         pasted = first_clipboard_line(text)
+        if not is_allowed_username_input(pasted):
+            warn_invalid_username(self.root, pasted)  # never let a link into the field
+            return False
         self.username_var.set(pasted)
         self._apply_username_identity(pasted)
         try:

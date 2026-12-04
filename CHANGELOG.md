@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.47.0 - feat-gui-41: cuentas repetidas en el lote y campos de username sin enlaces
+
+Fecha: 2026-12-04 · Rama: `v4/main`
+
+### Añadido
+* Al **Agregar** una cuenta que ya está en *Cuentas del lote actual* (o al renombrar una fila a otra existente) se pregunta si unir sus URLs / stories. Ya no pueden quedar dos filas de la misma cuenta ni fallar por ello al guardar.
+
+### Cambiado
+* Los campos **Username** del Editor y de búsqueda del **Catálogo** no dejan escribir ni pegar enlaces ni caracteres que no sean de un username de Instagram.
+
+### Archivos
+* Nuevos: `gui/draft/merge.py`, `gui/shared/username_entry.py`, `tests/gui/test_feat_gui_41.py`, `tasks/done/v4/feat-gui-41.md`.
+* Modificados: `gui/editor/panel.py`, `gui/catalog/panel.py`, `gui/shared/locales/{es,en}.json`, versión y documentación.
+
+### Pruebas
+* Suite completa: 1022 pasan; en la repetición final, 1021 y 1 omitida (`test_theme.py`, «Tk display is not available»). `test_feat_gui_41.py` (21, con widgets Tk reales) pasa. No se probó a mano en la ventana.
+
 ## v4.46.1 - fix: 07.QUARANTINE dentro de la raíz del catálogo y en mayúsculas
 
 Fecha: 2026-11-30 · Rama: `v4/main`
