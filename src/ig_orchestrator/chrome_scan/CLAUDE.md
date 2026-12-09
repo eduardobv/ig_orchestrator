@@ -8,6 +8,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 | `job.py` (GUI) | `plan_job` elige cuentas (ENABLED, fuera de `07.QUARANTINE`/`-Deleted`/`-Inactive`, con ficheros en disco), corte = `max(max_media_id kind 0/1)`, tope 1–50; `JobPlan.to_dict` = **`ig-scan-job/1`**; `save_job_file` → `data/chrome_jobs/<job_id>.json`; `recent_media_ids` (fase 4) |
 | userscript | Recorre el job, aplica el corte, devuelve **`ig-scan-result/1`** (ver `userscript/CLAUDE.md`) |
 | `result.py` (GUI) | `parse_result` valida esquema y `job_id` conocido; `plan_import` **filtra contra `media_index` (SQLite, nunca el disco `G:`)**, pliega carruseles, separa estados no OK; `build_draft` (stories siempre off, repetidas unidas con `gui/draft/merge.py`); `save_owner_ids`; `suggest_batch_name` |
+| `bridge.py` (GUI, fase 3) | `ScanBridge`: servidor HTTP en 127.0.0.1 (token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos); `/health`, `/job`, `/progress`, `/result`; eventos en `queue.Queue`, **nunca toca Tk**; se apaga con el resultado final, `stop()` o a las 12 h |
 | `gui/chrome_scan/mixin.py` | Menús «Preparar escaneo en Chrome…» / «Importar resultado de Chrome…», diálogos, copia al portapapeles |
 
 ## Contrato (resumen; ejemplos completos en el prompt de la fase 1)
@@ -18,7 +19,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 - Cambiar un campo del contrato = tocar `job.py`/`result.py`, el userscript (`jobNormalizar`, `jobCuentaAResultado`), `tests/chrome_scan/` y `userscript/tests/test_pure_core.js`.
 
 ## Reglas
-- Sin Tk ni red en este paquete; `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
+- Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
 - `download_stories` del lote importado **siempre False** (las stories las baja Chrome).
 - Tests: `tests/chrome_scan/` (Python) y `tests/userscript/` (lanza el test Node del script).
-- Pendiente: puente HTTP local (fase 3) y verificar recientes / `gaps` (fase 4). Idea futura anotada en `tasks/done/v4/feat-gui-43.md`.
+- Puente (fase 3): el script lo usa con `GM_xmlhttpRequest` (`bridgeLlamar`, `bridgeConectar`); 🛑 no envía resultado final. Pendiente: variante «archivo» si el POC falla, y verificar recientes / `gaps` (fase 4). Idea futura anotada en `tasks/done/v4/feat-gui-43.md`.

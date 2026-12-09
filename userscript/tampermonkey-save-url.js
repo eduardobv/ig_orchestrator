@@ -1,16 +1,18 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.0.1
-// @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador)
+// @version      3.1.0
+// @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
 // @grant        GM_download
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_deleteValue
+// @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      cdninstagram.com
+// @connect      127.0.0.1
 // @connect      fbcdn.net
 // ==/UserScript==
 
@@ -202,6 +204,31 @@
             started_at: iniciadoEn,
             finished_at: finalizadoEn,
             accounts: resultados,
+        };
+    }
+
+    // «Código de enlace» del puente del GUI: `puerto:token`. Devuelve {puerto, token} o null.
+    function bridgeParsearCodigo(texto) {
+        const m = /^\s*(\d{2,5}):([A-Za-z0-9_-]{8,128})\s*$/.exec(String(texto || ''));
+        if (!m) return null;
+        const puerto = Number(m[1]);
+        return puerto >= 1024 && puerto <= 65535 ? { puerto, token: m[2] } : null;
+    }
+
+    // Cuerpo de POST /progress tras cerrar una cuenta (resultados = entradas ya del contrato).
+    function bridgeProgreso(job, resultados) {
+        const ultima = resultados.length ? resultados[resultados.length - 1] : null;
+        const urls = resultados.reduce((n, r) => n + (r.urls ? r.urls.length : 0), 0);
+        const stories = resultados.reduce((n, r) => n + ((r.stories && r.stories.downloaded) || 0), 0);
+        return {
+            job_id: job.job_id,
+            index: resultados.length,
+            total: job.accounts.length,
+            username: ultima ? ultima.username : '',
+            status: ultima ? ultima.status : '',
+            urls_total: urls,
+            stories_total: stories,
+            last_url: ultima && ultima.urls && ultima.urls.length ? ultima.urls[0] : '',
         };
     }
     // <<PURE-CORE-FIN>>
@@ -2353,6 +2380,7 @@
         est.siguienteEn = Date.now() + aleatorioEntre(lo, hi) * 1000;
         est.navs = 0;
         jobGuardarEstado(est);
+        jobEnviarProgreso(est);
     }
 
     // Resultados hasta ahora + la cuenta en curso (si la hay) como ERROR/pendiente.
@@ -2363,6 +2391,34 @@
             lista.push(jobCuentaAResultado(copia));
         }
         return lista;
+    }
+
+    // ---- Puente HTTP con el GUI (fase 3). Solo GM_xmlhttpRequest a 127.0.0.1 (la CSP de
+    // Instagram bloquea fetch). Nunca rechaza: devuelve {ok, status}. Sin cookies, con timeout.
+    function bridgeLlamar(puente, metodo, ruta, datos) {
+        return new Promise((resolve) => {
+            try {
+                GM_xmlhttpRequest({
+                    method: metodo,
+                    url: `http://127.0.0.1:${puente.puerto}${ruta}`,
+                    timeout: 10000,
+                    anonymous: true,
+                    headers: { 'X-Token': puente.token, 'Content-Type': 'application/json' },
+                    data: datos === undefined ? undefined : JSON.stringify(datos),
+                    onload: (r) => resolve({ ok: r.status >= 200 && r.status < 300, status: r.status, texto: r.responseText }),
+                    onerror: () => resolve({ ok: false, status: 0, texto: '' }),
+                    ontimeout: () => resolve({ ok: false, status: 0, texto: '' }),
+                });
+            } catch (error) {
+                resolve({ ok: false, status: 0, texto: '' });
+            }
+        });
+    }
+
+    function jobEnviarProgreso(est) {
+        if (!est.puente) return;
+        bridgeLlamar(est.puente, 'POST', '/progress', bridgeProgreso(est.job, est.resultados))
+            .then((r) => { if (!r.ok) console.warn('[Job] El puente no aceptó el progreso:', r.status); });
     }
 
     function jobTerminar(est, abortado, mensaje) {
@@ -2378,7 +2434,20 @@
         estadoStory(abortado
             ? `⛔ Job abortado (${abortado}): ${mensaje || ''} · ${total} cuenta(s) en el resultado`
             : `✅ Job terminado: ${total} cuenta(s)`);
-        jobMostrarResultado(resultado);
+        if (!est.puente) {
+            jobMostrarResultado(resultado);
+            return;
+        }
+        // Con puente: se entrega al GUI; si no responde, no se pierde nada (modal Copiar).
+        bridgeLlamar(est.puente, 'POST', '/result', resultado).then((r) => {
+            if (r.ok) {
+                mostrarToast('Resultado enviado al GUI. Revisa la ventana del orquestador.', 6000);
+                estadoStory(`✅ Resultado enviado al GUI (${total} cuenta(s))`);
+            } else {
+                mostrarToast('El GUI no respondió: copia el resultado a mano', 6000);
+                jobMostrarResultado(resultado);
+            }
+        });
     }
 
     function jobMostrarResultado(resultado) {
@@ -2696,8 +2765,13 @@
         }
         const job = await jobPedirModal();
         if (!job) return;
+        jobArrancar(job, null);
+    }
+
+    function jobArrancar(job, puente) {
         const est = {
             tab: jobTabId(),
+            puente,
             job,
             indice: 0,
             resultados: [],
@@ -2712,6 +2786,48 @@
         GM_deleteValue(JOB_RESULT_KEY);
         if (job.omitidas_por_tope) mostrarToast(`${job.omitidas_por_tope} cuenta(s) fuera por el tope`, 4000);
         jobIr(est, 'perfil', jobUrlPerfil(job.accounts[0].username));
+    }
+
+    // «🔌 Conectar con el GUI»: pide el código de enlace (puerto:token), descarga el job del
+    // puente y arranca el runner con el puente activo (progreso y resultado al GUI).
+    async function bridgeConectar() {
+        if (jobBucleActivo) {
+            mostrarToast('Ya hay un job en curso');
+            return;
+        }
+        const previo = jobLeerEstado();
+        if (previo && JOB_FASES_ACTIVAS.includes(previo.fase)
+            && !window.confirm(`Hay un job sin terminar (${previo.job.job_id}). ¿Descartarlo y conectar con el GUI?`)) {
+            return;
+        }
+        const texto = await pedirTexto('Código de enlace del GUI (puerto:token). Pégalo con Ctrl+V:', false);
+        if (!texto) return;
+        const puente = bridgeParsearCodigo(texto);
+        if (!puente) {
+            mostrarToast('Código de enlace no válido (formato puerto:token)', 5000);
+            return;
+        }
+        estadoStory('Conectando con el GUI…');
+        const r = await bridgeLlamar(puente, 'GET', '/job');
+        if (!r.ok) {
+            const motivo = r.status === 401 ? 'token rechazado' : r.status ? `HTTP ${r.status}` : 'sin respuesta (¿GUI abierto, puerto correcto, permiso de Tampermonkey?)';
+            estadoStory(`No se pudo conectar con el GUI: ${motivo}`);
+            mostrarToast(`No se pudo conectar con el GUI: ${motivo}`, 6000);
+            return;
+        }
+        let datos;
+        try {
+            datos = JSON.parse(r.texto);
+        } catch (error) {
+            mostrarToast('El GUI devolvió un job ilegible', 5000);
+            return;
+        }
+        const v = jobNormalizar(datos);
+        if (!v.ok) {
+            mostrarToast(`Job no válido: ${v.error}`, 6000);
+            return;
+        }
+        jobArrancar(v.job, puente);
     }
 
     function jobReanudar() {
@@ -3057,13 +3173,16 @@
     const btnJob = crearBoton('▶ Escanear job', 'Pegar un job del GUI y escanear sus cuentas en esta pestaña (ventana visible)', '#6a1b9a', jobIniciar);
     btnJob.id = 'tm-job-button';
 
+    const btnBridge = crearBoton('🔌 Conectar con el GUI', 'Pedir el job al orquestador por el puente local (código puerto:token) y devolverle el resultado', '#1565c0', bridgeConectar);
+    btnBridge.id = 'tm-bridge-button';
+
     const btnJobResume = crearBoton('Reanudar job', 'Reanudar el job detenido/interrumpido o ver su último resultado', '#8e24aa', jobReanudar);
     btnJobResume.id = 'tm-job-resume-button';
 
     const storyStatus = document.createElement('div');
     storyStatus.id = 'tm-story-status';
 
-    topRightControls.append(btnCloseClear, btnUsername, btnCopyUrl, btnStory, btnDownloadStory, btnStoryForce, btnStorySettings, btnBack, btnJob, btnJobResume, storyStatus);
+    topRightControls.append(btnCloseClear, btnUsername, btnCopyUrl, btnStory, btnDownloadStory, btnStoryForce, btnStorySettings, btnBack, btnJob, btnBridge, btnJobResume, storyStatus);
     document.body.appendChild(topRightControls);
 
     const floatingNextButton = crearBoton(

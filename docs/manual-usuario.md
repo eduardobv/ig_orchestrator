@@ -454,6 +454,16 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
 
+## Puente con Chrome: «Iniciar y esperar a Chrome» (feat-gui-44, v4.50.0)
+
+Quita el copiar/pegar del job y del resultado.
+
+1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Se abre la ventana *Esperando a Chrome* con un **código de enlace** (`puerto:token`); **Copiar** lo pone en el portapapeles.
+2. En instagram.com, botón **🔌 Conectar con el GUI** (esquina superior derecha) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
+3. El script descarga el job y escanea; la ventana del GUI muestra cuenta N/M, URLs, stories y la última URL. Solo acepta conexiones de este equipo.
+4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > General > Chrome: pedir confirmación antes de guardar** (activa por defecto) antes ves la vista previa.
+5. **Detener el puente / Cancelar** cierra el servidor; también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.
+
 ## Script de Chrome: «▶ Escanear job» (feat-gui-43)
 
 El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copiando su contenido) recorre en Chrome las cuentas de un job generado con **Preparar escaneo en Chrome…**.

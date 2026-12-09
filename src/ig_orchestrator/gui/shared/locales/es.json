@@ -1304,5 +1304,21 @@
   "chrome.created_open": "Lote «{name}» guardado: {accounts} cuentas, {urls} URLs.\n\n¿Abrirlo ahora en la ventana principal (listo para RUN)?",
   "chrome.created": "Lote «{name}» guardado: {accounts} cuentas, {urls} URLs. Ábrelo desde Archivo > Lotes.",
   "chrome.rejected_title": "Cuentas que no entran al lote",
-  "chrome.owner_mismatch_hint": "OWNER_MISMATCH: el usuario puede haber cambiado de nombre; usa «Username cambiado» en el menú de la cuenta."
+  "chrome.owner_mismatch_hint": "OWNER_MISMATCH: el usuario puede haber cambiado de nombre; usa «Username cambiado» en el menú de la cuenta.",
+  "chrome.bridge_start": "Iniciar y esperar a Chrome",
+  "chrome.bridge_busy": "Ya hay un puente con Chrome esperando. Cancélalo primero.",
+  "chrome.bridge_log": "Puente con Chrome iniciado para el job {job} (puerto {port}); copia del job en {path}.",
+  "chrome.bridge_title": "Esperando a Chrome",
+  "chrome.bridge_hint": "En Chrome pulsa «🔌 Conectar con el GUI» y pega este código de enlace. Mantén la ventana de Chrome visible; el job puede tardar horas. Solo acepta conexiones de este equipo.",
+  "chrome.bridge_code": "Código de enlace:",
+  "chrome.bridge_copy": "Copiar",
+  "chrome.bridge_waiting": "Esperando a Chrome… ({total} cuentas en el job)",
+  "chrome.bridge_connected": "Chrome conectado: el job está en marcha.",
+  "chrome.bridge_progress": "Cuenta {index}/{total} · @{username}",
+  "chrome.bridge_detail": "URLs hasta ahora: {urls} · stories bajadas: {stories} · última URL: {last}",
+  "chrome.bridge_confirm": "Pedir confirmación antes de guardar el lote",
+  "chrome.bridge_stop": "Detener el puente",
+  "chrome.bridge_closed_log": "Puente con Chrome cerrado ({reason}).",
+  "chrome.bridge_save_q": "¿Crear y guardar el lote «{name}»?",
+  "settings.chrome_confirm": "Chrome: pedir confirmación antes de guardar el lote recibido por el puente"
 }

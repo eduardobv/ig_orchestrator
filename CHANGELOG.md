@@ -1,5 +1,23 @@
 # Changelog
 
+## v4.50.0 - feat-gui-44: escaneo desde Chrome, fase 3 (puente HTTP local)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* `chrome_scan/bridge.py`: `ScanBridge`, servidor HTTP **solo en 127.0.0.1**, puerto efímero, token aleatorio por job (`X-Token`, comparación en tiempo constante). Endpoints `GET /health`, `GET /job`, `POST /progress`, `POST /result`; token incorrecto = 401, cuerpo > 5 MB = 413 (sin leerlo), JSON inválido = 400, `job_id`/esquema desconocidos = 400. Solo datos: nada recibido se ejecuta. Se apaga con el resultado final, con Cancelar o a las 12 h. El hilo no toca Tk: encola `BridgeEvent` y la ventana los lee con `after()`.
+* Diálogo «Preparar escaneo en Chrome»: botón **Iniciar y esperar a Chrome** (junto a «Generar y copiar job»). Abre la ventana «Esperando a Chrome» con el **código de enlace** `puerto:token`, progreso en vivo (cuenta N/M, URLs, stories, última URL) y **Detener el puente / Cancelar**.
+* Al llegar el resultado final (también parcial/abortado) se ejecuta la importación de la fase 1 («crear y guardar»). Ajuste **Configuración > General > Chrome: pedir confirmación antes de guardar** (`chrome.confirm_before_save`, por defecto sí; muestra la vista previa y pregunta).
+* Userscript v3.1.0: botón **🔌 Conectar con el GUI** (botonera A, tras «▶ Escanear job»): pide el código, hace `GET /job` y arranca el runner con el puente; `POST /progress` tras cada cuenta y `POST /result` al terminar/abortar. Si el puente no responde, el resultado queda en el modal Copiar (modo fase 2). `@grant GM_xmlhttpRequest`, `@connect 127.0.0.1`; peticiones con `timeout`, `anonymous: true` (sin cookies) y token en cabecera. 🛑 (`user_stop`) no envía resultado final: el puente sigue vivo para «Reanudar job».
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/bridge.py`, `tests/chrome_scan/test_bridge.py`, `tasks/done/v4/feat-gui-44.md`.
+* Modificados: `gui/chrome_scan/mixin.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `chrome_scan/{CLAUDE,MODULE}.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, versión.
+
+### Pruebas
+* pytest: 13 pruebas del puente con `http.client` en puerto libre (token, 413, 400, 404, progreso, resultado, TTL, parada). Node: 19 pruebas del núcleo puro (código de enlace y cuerpo de progreso nuevos).
+* **No probado**: `GM_xmlhttpRequest` real a 127.0.0.1 desde Tampermonkey ni el ciclo completo con Chrome (requiere la prueba pendiente del POC `tasks/spikes/poc_bridge/`). Si el POC falla, la variante «archivo» (`GM_download` + vigilancia de carpeta) sigue pendiente.
+
 ## v4.49.1 - fix: fijados y documentación del escaneo desde Chrome (feat-gui-43)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

@@ -1304,5 +1304,21 @@
   "chrome.created_open": "Batch «{name}» saved: {accounts} accounts, {urls} URLs.\n\nOpen it now in the main window (ready to RUN)?",
   "chrome.created": "Batch «{name}» saved: {accounts} accounts, {urls} URLs. Open it from File > Batches.",
   "chrome.rejected_title": "Accounts left out of the batch",
-  "chrome.owner_mismatch_hint": "OWNER_MISMATCH: the user may have changed name; use «Username changed» in the account menu."
+  "chrome.owner_mismatch_hint": "OWNER_MISMATCH: the user may have changed name; use «Username changed» in the account menu.",
+  "chrome.bridge_start": "Start and wait for Chrome",
+  "chrome.bridge_busy": "A Chrome bridge is already waiting. Cancel it first.",
+  "chrome.bridge_log": "Chrome bridge started for job {job} (port {port}); job copy at {path}.",
+  "chrome.bridge_title": "Waiting for Chrome",
+  "chrome.bridge_hint": "In Chrome press «🔌 Conectar con el GUI» and paste this link code. Keep the Chrome window visible; the job can take hours. Only accepts connections from this computer.",
+  "chrome.bridge_code": "Link code:",
+  "chrome.bridge_copy": "Copy",
+  "chrome.bridge_waiting": "Waiting for Chrome… ({total} accounts in the job)",
+  "chrome.bridge_connected": "Chrome connected: the job is running.",
+  "chrome.bridge_progress": "Account {index}/{total} · @{username}",
+  "chrome.bridge_detail": "URLs so far: {urls} · stories downloaded: {stories} · last URL: {last}",
+  "chrome.bridge_confirm": "Ask for confirmation before saving the batch",
+  "chrome.bridge_stop": "Stop the bridge",
+  "chrome.bridge_closed_log": "Chrome bridge closed ({reason}).",
+  "chrome.bridge_save_q": "Create and save the batch «{name}»?",
+  "settings.chrome_confirm": "Chrome: ask for confirmation before saving the batch received through the bridge"
 }

@@ -223,6 +223,12 @@ class SettingsDialogWithTabs:
         ttk.Label(frame, text=t("settings.language_restart")).grid(
             row=3, column=0, sticky="w", pady=(6, 10)
         )
+        self.chrome_confirm = tk.BooleanVar(
+            value=_gui_setting(self.connection, "chrome.confirm_before_save", "1") in {"1", "true"}
+        )
+        ttk.Checkbutton(
+            frame, text=t("settings.chrome_confirm"), variable=self.chrome_confirm
+        ).grid(row=4, column=0, sticky="w")
 
     def _build_ui_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
@@ -455,6 +461,10 @@ class SettingsDialogWithTabs:
                     """,
                     (self.language.get(),),
                 )
+
+            write_setting(
+                self.connection, "chrome.confirm_before_save", "1" if self.chrome_confirm.get() else "0"
+            )
 
             # Window position
             self.connection.execute(

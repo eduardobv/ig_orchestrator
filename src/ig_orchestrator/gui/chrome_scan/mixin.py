@@ -6,11 +6,20 @@ Phase 1: the job leaves by clipboard and the result comes back pasted. The logic
 
 from __future__ import annotations
 
+import queue
 import sqlite3
 import tkinter as tk
 from datetime import date
 from tkinter import messagebox, ttk
 
+from ig_orchestrator.chrome_scan.bridge import (
+    EVENT_CONNECTED,
+    EVENT_EXPIRED,
+    EVENT_PROGRESS,
+    EVENT_RESULT,
+    EVENT_STOPPED,
+    ScanBridge,
+)
 from ig_orchestrator.chrome_scan.job import (
     MAX_ACCOUNTS_LIMIT,
     STALE_INDEX_DAYS,
@@ -35,11 +44,16 @@ from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_dr
 from ig_orchestrator.gui.batches.resume import load_batch_draft
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.shared.helpers import _gui_setting
 
 _RECENT_CHOICES = ("0", "24", "48")
+CONFIRM_SETTING = "chrome.confirm_before_save"
+_POLL_MS = 500
 
 
 class ChromeScanMixin:
+    _chrome_bridge: ScanBridge | None = None
+
     # ------------------------------------------------------------ selection
     def _chrome_scan_jobs_dir(self):
         return jobs_dir(self.settings.sqlite_gui_db_path)
@@ -166,6 +180,25 @@ class ChromeScanMixin:
                     t("chrome.title"), self._chrome_skipped_text(plan.skipped_no_files), parent=self.root
                 )
 
+        def start_bridge() -> None:
+            refresh()
+            if self._chrome_bridge is not None and self._chrome_bridge.running:
+                messagebox.showwarning(t("chrome.title"), t("chrome.bridge_busy"), parent=window)
+                return
+            try:
+                path, _text = save_job_file(plan, self.connection, self._chrome_scan_jobs_dir())
+                bridge = ScanBridge(plan.to_dict(self.connection)).start()
+            except (OSError, ValueError) as exc:
+                messagebox.showerror(t("chrome.title"), str(exc), parent=window)
+                return
+            self._write_console(t("chrome.bridge_log", job=plan.job_id, port=bridge.port, path=str(path)) + "\n")
+            skipped = list(plan.skipped_no_files)
+            window.destroy()
+            self._chrome_bridge_window(bridge, len(plan.selected))
+            if skipped:
+                messagebox.showinfo(t("chrome.title"), self._chrome_skipped_text(skipped), parent=self.root)
+
+        ttk.Button(buttons, text=t("chrome.bridge_start"), command=start_bridge).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(buttons, text=t("chrome.generate"), command=generate).pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(buttons, text=t("chrome.cancel"), command=window.destroy).pack(side=tk.LEFT)
         refresh()
@@ -235,16 +268,12 @@ class ChromeScanMixin:
             state["plan"] = None
             create_button.configure(state="disabled")
             try:
-                scan = parse_result(text_box.get("1.0", tk.END), jobs_directory=self._chrome_scan_jobs_dir())
+                plan, suggested = self._chrome_scan_plan_from_text(text_box.get("1.0", tk.END))
             except ResultError as exc:
                 show(t("chrome.invalid", error=str(exc)))
                 return
-            job = load_job(self._chrome_scan_jobs_dir(), scan.job_id)
-            usernames = [str(a.get("username")) for a in job.get("accounts", []) if isinstance(a, dict)]
-            plan = plan_import(self.connection, scan, job_usernames=usernames)
             state["plan"] = plan
-            existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
-            name_var.set(suggest_batch_name(job, scan.job_id, existing))
+            name_var.set(suggested)
             show(self._chrome_preview_text(plan))
             if plan.total_urls:
                 create_button.configure(state="normal")
@@ -266,6 +295,132 @@ class ChromeScanMixin:
         create_button.pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(bottom, text=t("chrome.cancel"), command=window.destroy).pack(side=tk.LEFT)
         text_box.focus_set()
+
+    def _chrome_scan_plan_from_text(self, text: str) -> tuple[ImportPlan, str]:
+        """Validate a result text against the saved job; the plan and a free batch name."""
+
+        scan = parse_result(text, jobs_directory=self._chrome_scan_jobs_dir())
+        job = load_job(self._chrome_scan_jobs_dir(), scan.job_id)
+        usernames = [str(a.get("username")) for a in job.get("accounts", []) if isinstance(a, dict)]
+        plan = plan_import(self.connection, scan, job_usernames=usernames)
+        existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
+        return plan, suggest_batch_name(job, scan.job_id, existing)
+
+    # --------------------------------------------------------------- bridge
+    def _chrome_bridge_window(self, bridge: ScanBridge, total: int) -> None:
+        """Status window of a running bridge: link code, live progress, Cancel / Stop."""
+
+        self._chrome_bridge = bridge
+        window = tk.Toplevel(self.root)
+        window.title(t("chrome.bridge_title"))
+        window.transient(self.root)
+        window.resizable(False, False)
+        frame = ttk.Frame(window, padding=14)
+        frame.pack(fill=tk.BOTH, expand=True)
+        status = tk.StringVar(value=t("chrome.bridge_waiting", total=total))
+        detail = tk.StringVar(value="")
+        ttk.Label(frame, text=t("chrome.bridge_hint"), justify=tk.LEFT, wraplength=460).grid(
+            row=0, column=0, columnspan=3, sticky="w"
+        )
+        code_row = ttk.Frame(frame)
+        code_row.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(code_row, text=t("chrome.bridge_code")).pack(side=tk.LEFT)
+        code_entry = ttk.Entry(code_row, width=44)
+        code_entry.insert(0, bridge.link_code)
+        code_entry.configure(state="readonly")
+        code_entry.pack(side=tk.LEFT, padx=6)
+
+        def copy_code() -> None:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(bridge.link_code)
+
+        ttk.Button(code_row, text=t("chrome.bridge_copy"), command=copy_code).pack(side=tk.LEFT)
+        ttk.Label(frame, textvariable=status, justify=tk.LEFT, wraplength=460).grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(12, 0)
+        )
+        ttk.Label(frame, textvariable=detail, justify=tk.LEFT, wraplength=460, foreground="#555").grid(
+            row=3, column=0, columnspan=3, sticky="w"
+        )
+        confirm_var = tk.BooleanVar(value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"})
+        ttk.Checkbutton(frame, text=t("chrome.bridge_confirm"), variable=confirm_var).grid(
+            row=4, column=0, columnspan=3, sticky="w", pady=(10, 0)
+        )
+        state = {"closed": False, "total": total}
+
+        def close(message: str | None = None) -> None:
+            state["closed"] = True
+            bridge.stop(notify=False)
+            if self._chrome_bridge is bridge:
+                self._chrome_bridge = None
+            if message:
+                self._write_console(message + "\n")
+            window.destroy()
+
+        def poll() -> None:
+            if state["closed"]:
+                return
+            try:
+                while True:
+                    event = bridge.events.get_nowait()
+                    if event.kind == EVENT_CONNECTED:
+                        status.set(t("chrome.bridge_connected"))
+                    elif event.kind == EVENT_PROGRESS:
+                        data = event.data
+                        status.set(
+                            t(
+                                "chrome.bridge_progress",
+                                index=data.get("index", "?"),
+                                total=data.get("total", state["total"]),
+                                username=data.get("username", ""),
+                            )
+                        )
+                        detail.set(
+                            t(
+                                "chrome.bridge_detail",
+                                urls=data.get("urls_total", 0),
+                                stories=data.get("stories_total", 0),
+                                last=data.get("last_url", "") or "—",
+                            )
+                        )
+                    elif event.kind == EVENT_RESULT:
+                        close()
+                        self._chrome_bridge_import(event.raw, confirm_var.get())
+                        return
+                    elif event.kind in (EVENT_STOPPED, EVENT_EXPIRED):
+                        close(t("chrome.bridge_closed_log", reason=event.kind))
+                        return
+            except queue.Empty:
+                pass
+            window.after(_POLL_MS, poll)
+
+        def cancel() -> None:
+            close(t("chrome.bridge_closed_log", reason="cancel"))
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=5, column=0, columnspan=3, sticky="e", pady=(14, 0))
+        ttk.Button(buttons, text=t("chrome.bridge_stop"), command=cancel).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(buttons, text=t("chrome.cancel"), command=cancel).pack(side=tk.LEFT)
+        window.protocol("WM_DELETE_WINDOW", cancel)
+        poll()
+
+    def _chrome_bridge_import(self, raw: str, confirm: bool) -> None:
+        """Final result from Chrome: build and save the batch (preview first when *confirm*)."""
+
+        try:
+            plan, name = self._chrome_scan_plan_from_text(raw)
+        except ResultError as exc:
+            messagebox.showerror(t("chrome.import_title"), t("chrome.invalid", error=str(exc)), parent=self.root)
+            return
+        if not plan.total_urls:
+            messagebox.showinfo(t("chrome.import_title"), self._chrome_preview_text(plan) + "\n\n" + t("chrome.nothing_new"), parent=self.root)
+            return
+        if confirm and not messagebox.askyesno(
+            t("chrome.import_title"),
+            self._chrome_preview_text(plan) + "\n\n" + t("chrome.bridge_save_q", name=name),
+            parent=self.root,
+        ):
+            return
+        self._chrome_scan_apply(self.root, plan, name)
 
     @staticmethod
     def _chrome_preview_text(plan: ImportPlan) -> str:

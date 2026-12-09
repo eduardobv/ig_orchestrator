@@ -4,7 +4,7 @@
 - Todo el trabajo es sobre **`tampermonkey-save-url.js`** (una IIFE única, ~3000 líneas); no lo leas entero: usa el **mapa** de abajo y `Grep` por nombre de función.
 - Carpeta del repo del orquestador (antes en `ManualRenameFiles/script`, abandonado). Se instala **copiando el contenido** en Tampermonkey; no se empaqueta con la app.
 - Contratos con la GUI (`ig-scan-job/1` entrada, `ig-scan-result/1` salida): `src/ig_orchestrator/chrome_scan/CLAUDE.md`. Si cambias un campo, cambias **los dos lados** y sus tests.
-- Plan de fases (puente HTTP = fase 3, verificar recientes = fase 4): `tasks/spikes/prompts_chrome_batch_automation.md`.
+- Plan de fases (puente HTTP = fase 3, hecho en v3.1.0; verificar recientes = fase 4): `tasks/spikes/prompts_chrome_batch_automation.md`.
 
 ## Qué es el script
 Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `unsafeWindow`, `GM_setValue/GetValue/DeleteValue`; `@connect` cdninstagram.com/fbcdn.net). Hace:
@@ -73,7 +73,8 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | 7 | `btnStorySettings` | ⚙ Story | Formulario de tiempos (persisten en localStorage) y restaurar valores por defecto |
 | 8 | `btnBack` | Atrás | `history.back()` |
 | 9 | `btnJob` | ▶ Escanear job | Modal para pegar un `ig-scan-job/1` y recorrer sus cuentas en esta pestaña (estado en `GM_setValue`); 🛑 / Escape 1,5 s = parada limpia |
-| 10 | `btnJobResume` | Reanudar job | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
+| 10 | `btnBridge` | 🔌 Conectar con el GUI | Pide el código de enlace `puerto:token`, descarga el job del puente local (`GM_xmlhttpRequest`) y lo corre; progreso/resultado van al GUI |
+| 11 | `btnJobResume` | Reanudar job | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
 | — | `#tm-story-status` | (texto) | Progreso/cuenta atrás/errores de Download story (debajo de los botones) |
 
 ### Botonera B — filas (máx. 4 iconos por fila)
@@ -102,6 +103,8 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.1.0:
+  - Puente HTTP con el GUI (fase 3): `@grant GM_xmlhttpRequest`, `@connect 127.0.0.1`; `bridgeConectar`/`bridgeLlamar` (timeout, `anonymous`, `X-Token`), `bridgeParsearCodigo`/`bridgeProgreso` en el núcleo puro; estado `est.puente`; progreso tras cada cuenta y resultado final por `POST /result` (si falla, modal Copiar). Botón 🔌 Conectar con el GUI en A.
 - v3.0.1:
   - Fijados: todos entran en `urls` (el GUI filtra contra `media_index`); un fijado antiguo sin icono en las 3 primeras posiciones se infiere por estar fuera de orden y no corta el escaneo.
 - v3.0:

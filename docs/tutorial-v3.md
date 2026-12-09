@@ -1449,6 +1449,13 @@ Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: m
 **Notas:** se para al primer post **no fijado** con id <= corte (no hace falta que exista el post del corte: una cuenta que borró lo anterior no impide el corte). **Todos los fijados entran en las URLs** (nuevos o antiguos); el GUI descarta al importar los que ya están en `media_index` (consulta SQLite, sin tocar `G:`). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
 **Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
 
+## Feat gui-44 · Puente HTTP local con Chrome (v4.50.0)
+
+* **Dónde:** *Preparar escaneo en Chrome…* > **Iniciar y esperar a Chrome**; en Chrome, **🔌 Conectar con el GUI**.
+* **Cómo funciona:** `ScanBridge` escucha en `127.0.0.1:<puerto aleatorio>`; el script (con `GM_xmlhttpRequest`, porque la CSP de Instagram bloquea `fetch`) envía `X-Token`. `GET /job` entrega el `ig-scan-job/1`; `POST /progress` tras cada cuenta; `POST /result` con el `ig-scan-result/1` final, que dispara la importación de la fase 1.
+* **Probarlo (a mano):** 1) completa antes la prueba del POC (`tasks/spikes/poc_bridge/`, debe dar `GET 200 / POST 200`). 2) Job de 1 cuenta con corte reciente: debe terminar con `urls: []` y el GUI avisar «No hay URLs nuevas». 3) Job con corte antiguo: lote guardado. 4) Cierra el GUI a mitad: al terminar, el resultado sale en el modal Copiar.
+* **Pruebas automáticas:** `python -m pytest tests/chrome_scan/test_bridge.py` (401, 413, 400, resultado a la cola, TTL).
+
 ## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
 
 Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:

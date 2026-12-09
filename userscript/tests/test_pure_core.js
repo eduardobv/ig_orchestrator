@@ -13,7 +13,7 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
-    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'JOB_SCHEMA', 'RESULT_SCHEMA',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -212,6 +212,28 @@ prueba('resultado: contrato ig-scan-result/1', () => {
     assert.strictEqual(a.current_username, null);
     assert.strictEqual(nucleo.jobCuentaAResultado({ username: 'x' }).status, 'ERROR');
     assert.doesNotThrow(() => JSON.stringify(resultado)); // sin BigInt
+});
+
+prueba('puente: código de enlace puerto:token', () => {
+    assert.deepStrictEqual(plano(nucleo.bridgeParsearCodigo(' 51234:abcDEF123_-xyz ')), { puerto: 51234, token: 'abcDEF123_-xyz' });
+    assert.strictEqual(nucleo.bridgeParsearCodigo('80:abcdefghij'), null); // puerto privilegiado
+    assert.strictEqual(nucleo.bridgeParsearCodigo('51234:corto'), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo('http://127.0.0.1:51234'), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo(''), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo(null), null);
+});
+
+prueba('puente: cuerpo de progreso', () => {
+    const job = { job_id: 'J1', accounts: [{}, {}, {}] };
+    const res = [
+        { username: 'a', status: 'OK', urls: ['u1', 'u2'], stories: { downloaded: 3 } },
+        { username: 'b', status: 'OK', urls: ['u3'], stories: { downloaded: 0 } },
+    ];
+    const p = nucleo.bridgeProgreso(job, res);
+    assert.deepStrictEqual(plano(p), {
+        job_id: 'J1', index: 2, total: 3, username: 'b', status: 'OK', urls_total: 3, stories_total: 3, last_url: 'u3',
+    });
+    assert.strictEqual(nucleo.bridgeProgreso(job, []).username, '');
 });
 
 console.log(`\n${pruebas} pruebas OK`);

@@ -1,6 +1,6 @@
 # Módulo: chrome_scan
 
-Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (feat-gui-42). Sin Tk ni red.
+Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (feat-gui-42). Sin Tk; la red es solo el puente loopback.
 
 | Archivo | Qué hace |
 |---|---|
@@ -8,6 +8,8 @@ Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (f
 | `result.py` | `parse_result` valida `ig-scan-result/1` y el `job_id`; `plan_import` descarta lo ya en disco y pliega carruseles; `build_draft` (stories siempre off, repetidas unidas); `save_owner_ids`; `suggest_batch_name` |
 
 Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base 64 (`A-Za-z0-9-_`). `result.py` importa `gui.draft` dentro de `build_draft` para evitar un import circular. Fase 2 (runner en el userscript): `userscript/` (feat-gui-43). Fases 3–4 (puente HTTP, verificar recientes): `tasks/spikes/prompts_chrome_batch_automation.md`.
+
+| `bridge.py` | `ScanBridge`: puente HTTP local (127.0.0.1, token por job, eventos por cola; feat-gui-44) |
 
 Tests: `tests/chrome_scan/`.
 
