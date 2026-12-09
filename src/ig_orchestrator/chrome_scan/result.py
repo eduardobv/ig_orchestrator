@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from pathlib import Path
 from sqlite3 import Connection
@@ -17,6 +18,11 @@ RESULT_SCHEMA = "ig-scan-result/1"
 _ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 _DIGITS = re.compile(r"^\d+$")
 OK_STATUS = "OK"
+# A carousel post has the id of the *post*, but its files on disk carry the ids of the *slides*,
+# which Instagram allocates a few seconds earlier (1.5-54 s measured). A post is therefore treated as
+# already on disk when a post/reel file of the account has an id within this window below it.
+CAROUSEL_WINDOW_SECONDS = 180
+_CAROUSEL_WINDOW_IDS = (CAROUSEL_WINDOW_SECONDS * 1000) << 23  # an id is (milliseconds << 23)
 NOT_IMPORTED_STATUSES = {"OWNER_MISMATCH", "NOT_FOUND", "PRIVATE_NO_ACCESS", "CUTOFF_NOT_REACHED", "ERROR"}
 
 
@@ -171,18 +177,28 @@ class ImportPlan:
         return sum(a.result.stories_downloaded for a in self.accounts)
 
 
-def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str]:
+def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
+    """``(every media id, catalog owner id, sorted post/reel ids)`` of the account's indexed files."""
+
     row = connection.execute(
         "SELECT id, COALESCE(instagram_user_id, '') FROM catalog_accounts WHERE username = ? COLLATE NOCASE",
         (username,),
     ).fetchone()
     if row is None:
-        return set(), ""
-    ids = {
-        int(r[0])
-        for r in connection.execute("SELECT media_id FROM media_index WHERE account_id = ?", (row[0],))
-    }
-    return ids, str(row[1])
+        return set(), "", []
+    rows = connection.execute("SELECT media_id, kind FROM media_index WHERE account_id = ?", (row[0],)).fetchall()
+    ids = {int(r[0]) for r in rows}
+    publications = sorted({int(r[0]) for r in rows if r[1] in (0, 1)})  # not stories/highlights
+    return ids, str(row[1]), publications
+
+
+def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
+    """Exact id, or a carousel whose slides (ids just below the post id) are on disk."""
+
+    if media_id in all_ids:
+        return True
+    index = bisect_left(publications, media_id - _CAROUSEL_WINDOW_IDS)
+    return index < len(publications) and publications[index] <= media_id
 
 
 def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list[str] | None = None) -> ImportPlan:
@@ -191,7 +207,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
     items: list[AccountImport] = []
     for account in scan.accounts:
         item = AccountImport(result=account)
-        known_ids, catalog_owner = _disk_ids(connection, account.username)
+        known_ids, catalog_owner, publications = _disk_ids(connection, account.username)
         if account.status != OK_STATUS:
             item.warnings.append(account.status)
             items.append(item)
@@ -207,7 +223,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             if media_id in seen:
                 continue
             seen.add(media_id)
-            if media_id in known_ids:
+            if on_disk(media_id, known_ids, publications):
                 item.already_on_disk += 1
                 continue
             item.urls.append(canonical)

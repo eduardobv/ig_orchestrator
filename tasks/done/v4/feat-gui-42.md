@@ -12,3 +12,5 @@ Generar un job para el script de Tampermonkey desde el catálogo e importar su r
 * `OWNER_MISMATCH` solo lista y sugiere «Username cambiado»; no abre el flujo.
 * `recent_check` se serializa (`known_recent_ids`) pero `gaps` lo usa la fase 4.
 * Sin prueba con Chrome real ni `G:` real. Los locales viven en `gui/shared/locales` (el prompt decía `gui/locales`).
+
+* v4.51.1 (fix): el importador reconoce los carruseles ya descargados (ventana de 180 s bajo el id del post; ver CHANGELOG).

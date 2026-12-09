@@ -1,5 +1,22 @@
 # Changelog
 
+## v4.51.1 - fix: el importador de Chrome reconoce los carruseles ya descargados (feat-gui-42)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Problema
+En el batch 373 (`adriannaeves`) entraron 6 posts fijados que ya estaban en disco. Son carruseles: el id del post (shortcode) no coincide con los ids de sus diapositivas, que son los que llevan los ficheros y `media_index` (las diapositivas se crean 1,5–54 s antes que el post). Al no coincidir, el importador los daba por nuevos y el bot los volvió a bajar: duplicados al renombrar.
+
+### Corregido
+* `chrome_scan/result.py`: un post cuenta como **ya en disco** si su id coincide con un fichero de la cuenta (como antes) **o** si hay un post/reel de la cuenta (kind 0/1; no stories ni destacadas) con id hasta **180 s por debajo** (`CAROUSEL_WINDOW_SECONDS`; ids = milisegundos << 23). Un fichero posterior no oculta un post anterior. Cubre también el carrusel más nuevo en disco, cuyo id queda por encima del corte (máximo de ids de diapositivas) y reaparecería como nuevo en cada escaneo.
+* Riesgo conocido: dos posts de la misma cuenta publicados con menos de 3 min de diferencia (el segundo se tomaría por descargado).
+
+### Archivos
+* Modificados: `src/ig_orchestrator/chrome_scan/{result.py,CLAUDE.md}`, `tests/chrome_scan/test_chrome_scan.py`, `docs/tutorial-v3.md`, `tasks/done/v4/feat-gui-42.md`, versión. Sin cambios en el userscript (los fijados se siguen devolviendo todos; el filtrado es del importador).
+
+### Pruebas
+* pytest: carruseles con diapositivas en disco no entran; story justo debajo no oculta un post; post lejano entra; la ventana solo mira hacia abajo. Comprobado contra la base real (solo lectura): las 6 URLs del batch 373 salen como ya en disco. Los duplicados ya creados en disco no se tocan.
+
 ## v4.51.0 - feat-gui-45: escaneo desde Chrome, fase 4 (verificar recientes)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

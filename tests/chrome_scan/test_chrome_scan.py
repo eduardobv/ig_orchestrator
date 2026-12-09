@@ -248,3 +248,55 @@ def test_gap_already_on_disk_is_dropped_and_recent_check_preselected(db):
     assert first.already_on_disk == 1
     assert first.urls == ["https://www.instagram.com/reel/DWWWWWWWWWW/"]
     assert first.recovered == first.urls
+
+
+def _shortcode(media_id: int) -> str:
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    code = ""
+    for _ in range(11):
+        code = alphabet[media_id % 64] + code
+        media_id //= 64
+    return code
+
+
+def test_carousel_posts_whose_slides_are_on_disk_are_not_new(db):
+    """Real case (batch 373): pinned carousels carry the slides' ids on disk, a few seconds below the post id."""
+
+    conn, ids, _, _ = db
+    account = ids["murbovision"]
+    seconds = lambda n: (n * 1000) << 23  # noqa: E731
+    pinned = [3522359332369187473, 3439167245257287001, 3393288724081616509]
+    for post in pinned:
+        for slide in (seconds(1) + 1, seconds(2) + 7):  # slides allocated 1-2 s before the post id
+            conn.execute(
+                "INSERT INTO media_index (account_id, kind, media_id, taken_at, owner_id, ext) VALUES (?, 0, ?, 0, 0, 0)",
+                (account, post - slide),
+            )
+    story = 3391922854143196226
+    conn.execute(  # a story right below a post must NOT hide it
+        "INSERT INTO media_index (account_id, kind, media_id, taken_at, owner_id, ext) VALUES (?, 2, ?, 0, 0, 0)",
+        (account, story - seconds(5)),
+    )
+    far_post = 3883217147812259699  # nothing within the window
+    conn.execute(
+        "INSERT INTO media_index (account_id, kind, media_id, taken_at, owner_id, ext) VALUES (?, 0, ?, 0, 0, 0)",
+        (account, far_post - seconds(600)),
+    )
+    conn.commit()
+    urls = [f"https://www.instagram.com/p/{_shortcode(i)}/" for i in (*pinned, story, far_post)]
+    scan = parse_result(_result("j", [{"username": "murbovision", "status": "OK", "urls": urls}]))
+    first = plan_import(conn, scan).accounts[0]
+    assert first.already_on_disk == 3
+    assert first.urls == urls[3:]  # the story-adjacent post and the far one are new
+
+
+def test_on_disk_window_is_below_the_post_only():
+    from ig_orchestrator.chrome_scan.result import on_disk
+
+    post = 3522359332369187473
+    below = post - ((60 * 1000) << 23)
+    above = post + ((60 * 1000) << 23)
+    assert on_disk(post, set(), [below])
+    assert not on_disk(post, set(), [above])  # a later post does not make an older one "downloaded"
+    assert not on_disk(post, set(), [post - ((400 * 1000) << 23)])
+    assert on_disk(post, {post}, [])

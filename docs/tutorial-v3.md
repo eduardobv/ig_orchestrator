@@ -1434,6 +1434,91 @@ Probar: con el lote vacío muestra `--`; agrega una cuenta y luego otra y compru
 
 Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: márcala; en el catálogo en árbol haz un clic en una carpeta (se despliega, otro clic la pliega) y un clic en una cuenta (abre su perfil); pasa el cursor sobre *Pegar/Agregar*, *Agregar/Actualizar* o la casilla *Stories* y reaccionan (los demás botones/casillas no, salvo los que actives en *Configuración → Modo fácil*, guardado en `ui.easy_mode_items`); los campos de texto solo toman foco al hacer clic. Código: `gui/shared/easy_mode.py` y `gui/catalog/panel.py`.
 
+## Escaneo automático desde Chrome: cómo funciona de principio a fin (feats gui-42 a gui-45)
+
+Antes, crear un batch era manual: abrir cada perfil en Instagram, buscar por dónde te quedaste, copiar las URLs nuevas y pegarlas en la app. Ahora la app y Chrome se reparten ese trabajo y el batch se crea solo. Este apartado explica el reparto; las secciones «Feat gui-42/43/44/45» de debajo tienen el detalle de cada pieza.
+
+### Quién hace qué
+
+| | **GUI (esta app)** | **Chrome (script de Tampermonkey)** |
+|---|---|---|
+| Sabe | Qué tienes en disco: para cada cuenta, el **media id más reciente** que ya descargaste (`media_index`). | Qué hay publicado ahora en Instagram (con tu sesión abierta). |
+| No sabe | Qué hay nuevo en Instagram. | Qué tienes en disco. Solo conoce el «corte» que le manda la app. |
+| Hace | Elige las cuentas, calcula el corte, genera el job, recibe el resultado, descarta lo que ya tienes y **crea y guarda el batch**. | Recorre las cuentas, baja las stories, hace scroll por posts y reels hasta pasar el corte y devuelve las URLs nuevas. |
+
+La idea clave es el **corte**: cada post tiene un media id que crece con el tiempo. Si el id más reciente que tienes de una cuenta es X, todo lo que en Instagram tenga un id mayor que X es nuevo. Chrome solo tiene que bajar por el perfil hasta ver un post (no fijado) con id ≤ X y parar.
+
+### El recorrido completo
+
+```
+ GUI                                                     Chrome (instagram.com)
+ ───                                                     ──────────────────────
+ 1. Clic derecho en carpeta/cuenta/favoritos
+    > Preparar escaneo en Chrome…
+ 2. Elige cuentas ACTIVAS con ficheros en disco,
+    calcula el corte de cada una y guarda el job
+    en data/chrome_jobs/<job_id>.json
+ 3. «Start and wait for Chrome»  ──código puerto:token──►  4. 🔌 Conectar con el GUI (pegas el código)
+    abre el puente (solo 127.0.0.1)  ◄────── GET /job ───────  pide el job
+                                                           5. Por cada cuenta, en esta misma pestaña:
+                                                              a. carga el perfil y comprueba el owner id
+                                                              b. baja las stories (si está activado)
+                                                              c. scroll por posts hasta pasar el corte
+                                                              d. lo mismo en Reels
+                                                              e. (opcional) verifica los N últimos
+                                                              f. (opcional) da like a las URLs nuevas
+                                                              g. espera 20–60 s y pasa a la siguiente
+    ventana «Esperando a Chrome»  ◄── POST /progress ───────  (tras cada cuenta)
+    cuenta N/M, URLs, stories
+ 6. Al terminar:                  ◄── POST /result ─────────  6. envía el resultado (ig-scan-result/1)
+    - descarta lo que ya está en media_index
+    - pliega carruseles (?img_index)
+    - separa las cuentas con problemas
+    - crea un batch NUEVO «Chrome_<fecha>_<carpeta>»
+      con stories desactivadas y lo GUARDA
+ 7. Tú abres el batch y pulsas RUN (el flujo de siempre)
+```
+
+Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 son copiar y pegar a mano (job al portapapeles y ▶ Escanear job en Chrome; resultado desde el modal «Copiar» a *Archivo > Importar resultado de Chrome…*). Sirve de plan B.
+
+### Qué hace Chrome con cada cuenta (paso 5)
+
+1. **Perfil y owner id.** Carga `instagram.com/<usuario>/`. Si el job traía el owner id y el de la página es distinto, la cuenta cambió de nombre o es otra: queda como `OWNER_MISMATCH` y no entra al batch. Si el catálogo no tenía owner id, Chrome lo devuelve y el GUI te ofrece guardarlo.
+2. **Stories primero**, nada más abrir la cuenta (caducan). Usa los tiempos de «⚙ Story» que ya existían.
+3. **Posts y reels.** Hace scroll con pausas aleatorias hasta ver un post no fijado con id ≤ corte. Los **fijados** se ignoran para decidir cuándo parar (son antiguos y están arriba) pero se devuelven; el GUI descarta los que ya tienes. Si llega al tope de páginas (`max_pages`, 8) sin alcanzar el corte, la cuenta queda como `CUTOFF_NOT_REACHED` y **no** se asume que todo sea nuevo.
+4. **Verificar recientes (opcional, 24/48).** Además de lo nuevo, revisa los N últimos posts no fijados y devuelve en `gaps` los que Instagram muestra y tú no tienes en disco (posts archivados y desarchivados después).
+5. **Like (opcional, desmarcado por defecto).** Abre cada URL nueva de **esa** cuenta y da like (máximo 30 por cuenta).
+6. **Espera larga** (20–60 s, aleatoria) y siguiente cuenta. El job puede tardar horas a propósito: la prioridad es no levantar sospechas, no la rapidez.
+
+### Cómo se mantiene fiable
+
+* **Una sola pestaña**, con carga completa de cada perfil. El estado del job vive en Tampermonkey (`GM_setValue`), no en la página: si pulsas F5, se cuelga la pestaña o cierras Chrome, **Reanudar job** continúa por la cuenta en curso.
+* **Parada**: 🛑 (o mantener Escape 1,5 s) detiene limpiamente y **no** envía nada al GUI; el puente sigue abierto y al reanudar y terminar se envía el resultado.
+* **Aborto**: ante 429, 401, 403, checkpoint o petición de login, el job se **detiene entero** sin reintentos y entrega lo recogido hasta ese momento (el GUI importa lo recibido y te avisa de las cuentas sin escanear).
+* **Si el GUI no responde** al final, el resultado no se pierde: Chrome lo deja en el modal «Copiar» y lo importas a mano.
+* **Ventana visible**: Chrome frena los timers de las pestañas ocultas. El script pide a Windows que no apague la pantalla mientras corre y avisa si la ventana se oculta.
+
+### Qué hace el GUI con el resultado (paso 6)
+
+* Compara cada URL contra `media_index` en SQLite (**no** contra `G:`), por media id, no por texto de URL. Un **carrusel** se reconoce aunque el id del post no coincida: sus ficheros llevan el id de cada diapositiva, que está unos segundos por debajo del del post, así que se considera descargado si hay un post/reel de la cuenta hasta 3 minutos por debajo (v4.51.1).
+* Cuentas con estado distinto de OK (`OWNER_MISMATCH`, `NOT_FOUND`, `PRIVATE_NO_ACCESS`, `CUTOFF_NOT_REACHED`, `ERROR`) **no entran** al batch; se listan para que decidas.
+* El batch nuevo se llama `Chrome_<fecha>_<carpeta>`, lleva `download_stories` **siempre desactivado** (Chrome ya las bajó), y las cuentas repetidas se unen. Queda guardado y listo para RUN.
+* Por defecto te pregunta antes de guardar, con la vista previa por cuenta (*Configuración > General*).
+* Una cuenta sin nada nuevo no genera fila. Si no hay URLs nuevas en todo el job, no se crea batch.
+
+### Seguridad del puente
+
+* Escucha **solo en 127.0.0.1** (nunca visible en la red), en un puerto aleatorio, y cada job tiene su propio **token** (el código `puerto:token`). Sin token, 401.
+* Es solo de datos: el GUI valida el tamaño (≤ 5 MB) y el formato y **nunca ejecuta** nada de lo que recibe. Se apaga con el resultado final, con Cancelar o a las 12 h.
+* Chrome **no llama a la API de Instagram** salvo para las stories (que ya lo hacían). Todo lo demás lee la propia página. No se envían cookies ni tokens de Instagram al GUI: el job y el resultado solo llevan usernames, ids y URLs.
+* Instagram bloquea `fetch` desde su página hacia `127.0.0.1`, por eso el script usa `GM_xmlhttpRequest`, que Tampermonkey ejecuta fuera de la página (y por eso pide permiso la primera vez).
+
+### Límites actuales
+
+* Máximo 50 cuentas por job; las cuentas sin ficheros en disco no entran (no hay corte desde el que partir).
+* Si el índice de disco de una cuenta está desfasado (más de 7 días), el corte es antiguo y saldrán URLs que ya tienes (se descartan al importar, pero el escaneo es más largo). El diálogo avisa y ofrece «Sincronizar con disco».
+* Un job a la vez. El DOM de Instagram cambia: si deja de detectar el grid de un perfil, la cuenta sale como error, no como «sin novedades».
+
 ## Feat gui-42 · Escaneo de cuentas desde Chrome, fase 1 (v4.48.0)
 
 **Dónde:** clic derecho en una cuenta o carpeta del catálogo → *Preparar escaneo en Chrome…*; menú Catálogo (también «favoritos»); Archivo → *Importar resultado de Chrome…*.

@@ -20,6 +20,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 
 ## Reglas
 - Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
+- **Carruseles:** los ficheros llevan los ids de las diapositivas, no el del post; `plan_import`/`on_disk` aceptan un post como ya descargado si hay un post/reel (kind 0/1) hasta 180 s por debajo de su id. No cambiar a comparación solo por id exacto.
 - `download_stories` del lote importado **siempre False** (las stories las baja Chrome).
 - Tests: `tests/chrome_scan/` (Python) y `tests/userscript/` (lanza el test Node del script).
 - Puente (fase 3): el script lo usa con `GM_xmlhttpRequest` (`bridgeLlamar`, `bridgeConectar`); 🛑 no envía resultado final. Pendiente: variante «archivo» si el POC falla, . Fase 4 hecha: `gaps` los calcula el script (`jobCalcularGaps`); el importador ya los une a `urls` como `recovered`. Idea futura anotada en `tasks/done/v4/feat-gui-43.md`.
