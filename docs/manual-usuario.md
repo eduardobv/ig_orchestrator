@@ -458,12 +458,21 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 
 En **Preparar escaneo en Chrome…** elige *Verificar los últimos N del perfil contra el disco* (24 o 48), o usa el clic derecho de una cuenta > **Verificar últimos 48 en Chrome…**. Además de las URLs nuevas, Chrome revisa los N últimos posts no fijados (y Reels) y devuelve los que Instagram muestra pero no tienes en disco (p. ej. un post archivado y desarchivado después). Al importar aparecen en la vista previa como «recuperadas (antes ocultas)». Más páginas = más tiempo por cuenta.
 
+## Panel del script de Chrome: interruptor «Automatic» (feat-gui-46, v4.52.0)
+
+La esquina superior derecha de instagram.com empieza siempre por el interruptor **Automatic**:
+
+* **Desactivado (manual):** botones de descarga manual (Cerrar ❌, Username, URL, Story, Download story, Forzar, ⚙ Story, Atrás) y la botonera de iconos de abajo (flechas, Get URLs, etc.).
+* **Activado (automático):** solo **▶ Escanear** (pegar el job), **🔌 Conectar** (puente con el GUI), **↻ Reanudar** y **🛑 Parar**; la botonera de iconos de abajo se oculta.
+
+El grupo visible queda siempre debajo del interruptor. El script recuerda el modo; si hay un job en marcha en esa pestaña, se abre en automático.
+
 ## Puente con Chrome: «Iniciar y esperar a Chrome» (feat-gui-44, v4.50.0)
 
 Quita el copiar/pegar del job y del resultado.
 
 1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Se abre la ventana *Esperando a Chrome* con un **código de enlace** (`puerto:token`); **Copiar** lo pone en el portapapeles.
-2. En instagram.com, botón **🔌 Conectar con el GUI** (esquina superior derecha) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
+2. En instagram.com, botón **🔌 Conectar** (esquina superior derecha, con **Automatic** activado) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
 3. El script descarga el job y escanea; la ventana del GUI muestra cuenta N/M, URLs, stories y la última URL. Solo acepta conexiones de este equipo.
 4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > General > Chrome: pedir confirmación antes de guardar** (activa por defecto) antes ves la vista previa.
 5. **Detener el puente / Cancelar** cierra el servidor; también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.

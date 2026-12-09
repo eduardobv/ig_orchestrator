@@ -1458,7 +1458,7 @@ La idea clave es el **corte**: cada post tiene un media id que crece con el tiem
  2. Elige cuentas ACTIVAS con ficheros en disco,
     calcula el corte de cada una y guarda el job
     en data/chrome_jobs/<job_id>.json
- 3. «Start and wait for Chrome»  ──código puerto:token──►  4. 🔌 Conectar con el GUI (pegas el código)
+ 3. «Start and wait for Chrome»  ──código puerto:token──►  4. 🔌 Conectar (pegas el código)    
     abre el puente (solo 127.0.0.1)  ◄────── GET /job ───────  pide el job
                                                            5. Por cada cuenta, en esta misma pestaña:
                                                               a. carga el perfil y comprueba el owner id
@@ -1534,6 +1534,12 @@ Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 
 **Notas:** se para al primer post **no fijado** con id <= corte (no hace falta que exista el post del corte: una cuenta que borró lo anterior no impide el corte). **Todos los fijados entran en las URLs** (nuevos o antiguos); el GUI descarta al importar los que ya están en `media_index` (consulta SQLite, sin tocar `G:`). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
 **Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
 
+## Feat gui-46 · Interruptor «Automatic» del script (v4.52.0)
+
+* **Qué es:** el panel de la esquina superior derecha mezclaba los botones manuales (URLs, stories) con los del escáner de jobs. Ahora el interruptor **Automatic** elige uno u otro grupo; el elegido se coloca bajo el interruptor y, en automático, la botonera de iconos inferior se oculta.
+* **Botones del grupo automático:** ▶ Escanear (job pegado), 🔌 Conectar (código `puerto:token`), ↻ Reanudar, 🛑 Parar. En los pasos de este tutorial, «🔌 Conectar» es ahora **🔌 Conectar** (con Automatic activado).
+* **Probar:** actualiza el script a v3.3.0 (pega el contenido de `userscript/tampermonkey-save-url.js`), recarga instagram.com y alterna el interruptor: con él activado deben verse solo los 4 botones y desaparecer los iconos de abajo; desactivado, al revés. Recarga la página: debe recordar el modo. Comprueba que todos los textos se leen (fondos oscuros).
+
 ## Feat gui-45 · Verificar recientes (v4.51.0)
 
 * **Dónde:** casilla «Verificar los últimos N…» del diálogo de escaneo, o menú de cuenta > *Verificar últimos 48 en Chrome…*.
@@ -1542,7 +1548,7 @@ Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 
 
 ## Feat gui-44 · Puente HTTP local con Chrome (v4.50.0)
 
-* **Dónde:** *Preparar escaneo en Chrome…* > **Iniciar y esperar a Chrome**; en Chrome, **🔌 Conectar con el GUI**.
+* **Dónde:** *Preparar escaneo en Chrome…* > **Iniciar y esperar a Chrome**; en Chrome (con **Automatic** activado), **🔌 Conectar**.
 * **Cómo funciona:** `ScanBridge` escucha en `127.0.0.1:<puerto aleatorio>`; el script (con `GM_xmlhttpRequest`, porque la CSP de Instagram bloquea `fetch`) envía `X-Token`. `GET /job` entrega el `ig-scan-job/1`; `POST /progress` tras cada cuenta; `POST /result` con el `ig-scan-result/1` final, que dispara la importación de la fase 1.
 * **Probarlo (a mano):** 1) completa antes la prueba del POC (`tasks/spikes/poc_bridge/`, debe dar `GET 200 / POST 200`). 2) Job de 1 cuenta con corte reciente: debe terminar con `urls: []` y el GUI avisar «No hay URLs nuevas». 3) Job con corte antiguo: lote guardado. 4) Cierra el GUI a mitad: al terminar, el resultado sale en el modal Copiar.
 * **Pruebas automáticas:** `python -m pytest tests/chrome_scan/test_bridge.py` (401, 413, 400, resultado a la cola, TTL).

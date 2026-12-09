@@ -13,7 +13,7 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
-    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'JOB_SCHEMA', 'RESULT_SCHEMA',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -274,6 +274,13 @@ prueba('fase 4: fijado antiguo sin icono en las 3 primeras posiciones no cuenta 
     const items = [mk(900), mk(0), mk(1)];
     const r = nucleo.jobRecientesNoFijados(items, 2);
     assert.deepStrictEqual(plano(r.map((x) => x.code)), [items[1].code, items[2].code]);
+});
+
+prueba('interruptor Automatic: guardado y job activo', () => {
+    assert.strictEqual(nucleo.uiModoAutomatico(null, false), false); // por defecto, manual
+    assert.strictEqual(nucleo.uiModoAutomatico('0', false), false);
+    assert.strictEqual(nucleo.uiModoAutomatico('1', false), true);
+    assert.strictEqual(nucleo.uiModoAutomatico('0', true), true); // un job en curso fuerza el automático
 });
 
 console.log(`\n${pruebas} pruebas OK`);

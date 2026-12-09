@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.2.0
+// @version      3.3.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -258,6 +258,12 @@
             stories_total: stories,
             last_url: ultima && ultima.urls && ultima.urls.length ? ultima.urls[0] : '',
         };
+    }
+
+    // Modo del panel («Automatic»): un job en curso en esta pestaña fuerza el modo automático; si no,
+    // manda lo guardado ('1' = automático; por defecto manual).
+    function uiModoAutomatico(guardado, hayJobActivo) {
+        return !!hayJobActivo || guardado === '1';
     }
     // <<PURE-CORE-FIN>>
 
@@ -861,7 +867,7 @@
             };
             const pasteButton = crear('📋 Pegar', '#546e7a');
             const cancelButton = crear('Cancelar', '#616161');
-            const acceptButton = crear('Aceptar', '#3897f0');
+            const acceptButton = crear('Aceptar', '#1565c0');
             pasteButton.style.marginRight = 'auto';
 
             const cerrar = (value) => {
@@ -1512,7 +1518,7 @@
             return button;
         };
         const closeButton = crear('Cerrar', '#616161');
-        const copyButton = crear('📋 Copiar', '#3897f0');
+        const copyButton = crear('📋 Copiar', '#1565c0');
 
         const cerrar = () => overlay.remove();
         closeButton.addEventListener('click', cerrar);
@@ -2494,7 +2500,7 @@
             + 'Cópialo y pégalo en «Importar resultado de Chrome» del GUI.';
         mostrarModalCopiar(texto, titulo, [{
             texto: '💾 Descargar .json',
-            color: '#00897b',
+            color: '#00695c',
             accion: () => jobDescargarJSON(texto, `ig-scan-result-${resultado.job_id}.json`),
         }]);
     }
@@ -2994,7 +3000,7 @@
             display: none !important;
         }
         #tm-url-controls button.tm-running {
-            background: #4caf50;
+            background: #2e7d32;
             box-shadow: 0 0 0 2px rgba(76, 175, 80, .35);
         }
         #tm-url-controls .tm-url-controls-separator {
@@ -3062,32 +3068,91 @@
             background: #d32f2f;
         }
         #tm-username-button {
-            background: #3897f0;
+            background: #1565c0;
         }
         #tm-copy-url-button {
-            background: #7e57c2;
+            background: #5e35b1;
         }
         #tm-story-button {
-            background: #e1306c;
+            background: #ad1457;
         }
         #tm-back-button {
             background: #546e7a;
         }
         #tm-story-download-button {
-            background: #00897b;
+            background: #00695c;
         }
         #tm-story-force-button {
-            background: #f57c00;
+            background: #bf360c;
         }
         #tm-story-settings-button {
             background: #546e7a;
         }
         #tm-job-button {
-            background: #6a1b9a;
+            background: #4a148c;
+        }
+        #tm-bridge-button {
+            background: #0d47a1;
         }
         #tm-job-resume-button {
-            background: #8e24aa;
+            background: #6a1b9a;
         }
+        #tm-job-stop-button {
+            background: #b71c1c;
+        }
+        #tm-top-right-controls {
+            min-width: 128px;
+        }
+        #tm-top-right-controls .tm-group {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
+        }
+        #tm-top-right-controls [hidden] {
+            display: none !important;
+        }
+        #tm-top-right-controls .tm-auto-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 6px;
+            background: #263238;
+            color: #fff;
+            box-shadow: 0 2px 9px rgba(0, 0, 0, .45);
+            font: 600 13px/1 "Segoe UI", sans-serif;
+            cursor: pointer;
+            user-select: none;
+        }
+        #tm-top-right-controls .tm-switch {
+            appearance: none;
+            -webkit-appearance: none;
+            position: relative;
+            flex: none;
+            width: 34px;
+            height: 18px;
+            margin: 0;
+            border-radius: 9px;
+            background: #78909c;
+            cursor: pointer;
+            transition: background .15s;
+        }
+        #tm-top-right-controls .tm-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #fff;
+            transition: left .15s;
+        }
+        #tm-top-right-controls .tm-switch:checked { background: #2e7d32; }
+        #tm-top-right-controls .tm-switch:checked::after { left: 18px; }
         #tm-top-right-controls button:disabled {
             cursor: wait;
             opacity: .65;
@@ -3111,7 +3176,7 @@
     controls.id = 'tm-url-controls';
     controls.setAttribute('aria-label', 'Controles de URLs de Instagram');
 
-    const btnLeft = crearBoton('◀️', `<-Auto (${DELAY_MS / 1000}s)`, '#3897f0', () => {
+    const btnLeft = crearBoton('◀️', `<-Auto (${DELAY_MS / 1000}s)`, '#1565c0', () => {
         detenerAutomatizaciones();
         leftInterval = setInterval(simularLeftArrow, DELAY_MS);
         btnLeft.classList.add('tm-running');
@@ -3120,14 +3185,14 @@
 
     const btnStop = crearBoton('🛑', 'Stop', '#d32f2f', detenerAutomatizaciones);
 
-    const btnNext = crearBoton('▶️', `Auto -> (${NEXT_DELAY_MS / 1000}s)`, '#3897f0', () => {
+    const btnNext = crearBoton('▶️', `Auto -> (${NEXT_DELAY_MS / 1000}s)`, '#1565c0', () => {
         detenerAutomatizaciones();
         nextInterval = setInterval(irASiguiente, NEXT_DELAY_MS);
         btnNext.classList.add('tm-running');
         console.log(`Auto siguiente iniciado — delay ${NEXT_DELAY_MS}ms`);
     });
 
-    const btnPageDown = crearBoton('🔽', `Pag down (${DELAY_MS / 1000}s)`, '#3897f0', () => {
+    const btnPageDown = crearBoton('🔽', `Pag down (${DELAY_MS / 1000}s)`, '#1565c0', () => {
         detenerAutomatizaciones();
         simularPageDown();
         pageDownInterval = setInterval(simularPageDown, DELAY_MS);
@@ -3135,18 +3200,18 @@
         console.log(`Page down iniciado — delay ${DELAY_MS}ms`);
     });
 
-    const btnClear = crearBoton('🧹', 'Clear URLs', '#f39c12', limpiarURLs);
+    const btnClear = crearBoton('🧹', 'Clear URLs', '#b45309', limpiarURLs);
     btnClear.classList.add('tm-clear-button');
     const clearBadge = document.createElement('span');
     clearBadge.className = 'tm-url-count-badge';
     clearBadge.hidden = true;
     btnClear.appendChild(clearBadge);
-    const btnView = crearBoton('🗒️', 'Ver URLs', '#3897f0', mostrarURLs);
-    const btnOwnerId = crearBoton('🆔', 'ownerId', '#3897f0', obtenerYCopiarOwnerId);
-    const btnGetDate = crearBoton('📅', 'Get Date', '#3897f0', obtenerYCopiarFecha);
-    const btnCopy = crearBoton('📝', 'Copy URLs', '#7e57c2', () => copiarURLs());
-    const btnCopyMinusOne = crearBoton('✂️', 'Copy URLs-1', '#7e57c2', () => copiarURLs());
-    const btnGetUrls = crearBoton('🔗', 'Get URLs', '#7e57c2', copiarUrlsPerfil);
+    const btnView = crearBoton('🗒️', 'Ver URLs', '#1565c0', mostrarURLs);
+    const btnOwnerId = crearBoton('🆔', 'ownerId', '#1565c0', obtenerYCopiarOwnerId);
+    const btnGetDate = crearBoton('📅', 'Get Date', '#1565c0', obtenerYCopiarFecha);
+    const btnCopy = crearBoton('📝', 'Copy URLs', '#5e35b1', () => copiarURLs());
+    const btnCopyMinusOne = crearBoton('✂️', 'Copy URLs-1', '#5e35b1', () => copiarURLs());
+    const btnGetUrls = crearBoton('🔗', 'Get URLs', '#5e35b1', copiarUrlsPerfil);
     btnGetUrls.classList.add('tm-get-urls-button');
     const getUrlsBadge = document.createElement('span');
     getUrlsBadge.className = 'tm-url-count-badge';
@@ -3156,11 +3221,11 @@
     const btnDateSearch = crearBoton(
         '📆',
         'Buscar por fecha: baja el perfil hasta una fecha y copia las URLs más nuevas',
-        '#7e57c2',
+        '#5e35b1',
         buscarPorFecha
     );
-    const btnHome = crearBoton('⏫', 'Subir al inicio de la página', '#3897f0', irAlInicio);
-    const btnGetUrlsUntil = crearBoton('🎯', GET_URLS_UNTIL_LABEL, '#7e57c2', copiarUrlsHastaMediaCode);
+    const btnHome = crearBoton('⏫', 'Subir al inicio de la página', '#1565c0', irAlInicio);
+    const btnGetUrlsUntil = crearBoton('🎯', GET_URLS_UNTIL_LABEL, '#5e35b1', copiarUrlsHastaMediaCode);
     btnGetUrlsUntil.classList.add('tm-get-urls-button');
     const getUrlsUntilBadge = document.createElement('span');
     getUrlsUntilBadge.className = 'tm-url-count-badge';
@@ -3196,41 +3261,94 @@
     const btnCloseClear = crearBoton('Cerrar ❌', 'Cerrar pestaña y limpiar URLs/portapapeles', '#d32f2f', cerrarYLimpiar);
     btnCloseClear.id = 'tm-close-clear-button';
 
-    const btnUsername = crearBoton('Username', 'Copiar username de la URL', '#3897f0', obtenerYCopiarUsername);
+    const btnUsername = crearBoton('Username', 'Copiar username de la URL', '#1565c0', obtenerYCopiarUsername);
     btnUsername.id = 'tm-username-button';
 
-    const btnCopyUrl = crearBoton('URL', 'Copiar URL actual', '#7e57c2', copiarUrlActual);
+    const btnCopyUrl = crearBoton('URL', 'Copiar URL actual', '#5e35b1', copiarUrlActual);
     btnCopyUrl.id = 'tm-copy-url-button';
 
-    const btnStory = crearBoton('Story', 'Abrir descargador de stories', '#e1306c', abrirDescargadorStory);
+    const btnStory = crearBoton('Story', 'Abrir descargador de stories', '#ad1457', abrirDescargadorStory);
     btnStory.id = 'tm-story-button';
 
     const btnBack = crearBoton('Atrás', 'Atrás (history.back)', '#546e7a', irAtras);
     btnBack.id = 'tm-back-button';
 
     // Download story (Shift+clic = forzar); Forzar ignora el set de pk ya descargados.
-    const btnDownloadStory = crearBoton('Download story', 'Descargar stories activas (Shift+clic = forzar)', '#00897b', (event) => descargarStories(event.shiftKey));
+    const btnDownloadStory = crearBoton('Download story', 'Descargar stories activas (Shift+clic = forzar)', '#00695c', (event) => descargarStories(event.shiftKey));
     btnDownloadStory.id = 'tm-story-download-button';
 
-    const btnStoryForce = crearBoton('Forzar', 'Descargar stories ignorando las ya descargadas', '#f57c00', () => descargarStories(true));
+    const btnStoryForce = crearBoton('Forzar', 'Descargar stories ignorando las ya descargadas', '#bf360c', () => descargarStories(true));
     btnStoryForce.id = 'tm-story-force-button';
 
     const btnStorySettings = crearBoton('⚙ Story', 'Ajustes de tiempos de Download story', '#546e7a', alternarPanelAjustesStory);
     btnStorySettings.id = 'tm-story-settings-button';
 
-    const btnJob = crearBoton('▶ Escanear job', 'Pegar un job del GUI y escanear sus cuentas en esta pestaña (ventana visible)', '#6a1b9a', jobIniciar);
+    const btnJob = crearBoton('▶ Escanear', 'Escanear job: pegar un job del GUI y escanear sus cuentas en esta pestaña (ventana visible)', '#6a1b9a', jobIniciar);
     btnJob.id = 'tm-job-button';
 
-    const btnBridge = crearBoton('🔌 Conectar con el GUI', 'Pedir el job al orquestador por el puente local (código puerto:token) y devolverle el resultado', '#1565c0', bridgeConectar);
+    const btnBridge = crearBoton('🔌 Conectar', 'Conectar con el GUI: pedir el job al orquestador por el puente local (código puerto:token) y devolverle el resultado', '#1565c0', bridgeConectar);
     btnBridge.id = 'tm-bridge-button';
 
-    const btnJobResume = crearBoton('Reanudar job', 'Reanudar el job detenido/interrumpido o ver su último resultado', '#8e24aa', jobReanudar);
+    const btnJobResume = crearBoton('↻ Reanudar', 'Reanudar job: continuar el job detenido/interrumpido o ver su último resultado', '#8e24aa', jobReanudar);
     btnJobResume.id = 'tm-job-resume-button';
+
+    const btnJobStop = crearBoton('🛑 Parar', 'Parar el job de escaneo (parada limpia, resultado parcial)', '#b71c1c', detenerAutomatizaciones);
+    btnJobStop.id = 'tm-job-stop-button';
 
     const storyStatus = document.createElement('div');
     storyStatus.id = 'tm-story-status';
 
-    topRightControls.append(btnCloseClear, btnUsername, btnCopyUrl, btnStory, btnDownloadStory, btnStoryForce, btnStorySettings, btnBack, btnJob, btnBridge, btnJobResume, storyStatus);
+    // Interruptor «Automatic»: arriba del todo; debajo, SOLO el grupo del modo activo (el otro se oculta,
+    // así el grupo visible siempre queda pegado al interruptor). Automático = escáner de jobs; manual =
+    // descarga manual de URLs/stories (y la botonera de iconos de abajo).
+    const MODO_AUTO_KEY = 'tm_modo_automatico';
+    const toggleAuto = document.createElement('label');
+    toggleAuto.className = 'tm-auto-toggle';
+    toggleAuto.title = 'Automatic: muestra solo los botones del escáner de jobs. Desactivado: botones de descarga manual';
+    const toggleTexto = document.createElement('span');
+    toggleTexto.textContent = 'Automatic';
+    const checkAuto = document.createElement('input');
+    checkAuto.type = 'checkbox';
+    checkAuto.className = 'tm-switch';
+    checkAuto.id = 'tm-auto-switch';
+    toggleAuto.append(toggleTexto, checkAuto);
+
+    const grupoManual = document.createElement('div');
+    grupoManual.className = 'tm-group';
+    grupoManual.id = 'tm-group-manual';
+    grupoManual.append(btnCloseClear, btnUsername, btnCopyUrl, btnStory, btnDownloadStory, btnStoryForce, btnStorySettings, btnBack);
+
+    const grupoAuto = document.createElement('div');
+    grupoAuto.className = 'tm-group';
+    grupoAuto.id = 'tm-group-auto';
+    grupoAuto.append(btnJob, btnBridge, btnJobResume, btnJobStop);
+
+    function aplicarModoAutomatico(auto) {
+        checkAuto.checked = auto;
+        grupoManual.hidden = auto;
+        grupoAuto.hidden = !auto;
+        controls.style.display = auto ? 'none' : ''; // botonera B (iconos de abajo)
+    }
+    checkAuto.addEventListener('change', () => {
+        try {
+            localStorage.setItem(MODO_AUTO_KEY, checkAuto.checked ? '1' : '0');
+        } catch (error) {
+            console.warn('No se pudo guardar el modo Automatic:', error.message);
+        }
+        aplicarModoAutomatico(checkAuto.checked);
+    });
+    const estadoJobInicial = jobLeerEstado();
+    const hayJobEnEstaPestana = !!(estadoJobInicial && JOB_FASES_ACTIVAS.includes(estadoJobInicial.fase)
+        && estadoJobInicial.tab === jobTabId());
+    let modoGuardado = null;
+    try {
+        modoGuardado = localStorage.getItem(MODO_AUTO_KEY);
+    } catch (error) {
+        modoGuardado = null;
+    }
+    aplicarModoAutomatico(uiModoAutomatico(modoGuardado, hayJobEnEstaPestana));
+
+    topRightControls.append(toggleAuto, grupoManual, grupoAuto, storyStatus);
     document.body.appendChild(topRightControls);
 
     const floatingNextButton = crearBoton(
@@ -3244,7 +3362,7 @@
     const floatingCopyMinusOneButton = crearBoton(
         '✂️',
         'Copy URLs-1 (Mayús+X)',
-        '#7e57c2',
+        '#5e35b1',
         () => copiarURLs()
     );
     floatingCopyMinusOneButton.id = 'tm-floating-copy-minus-one-button';
@@ -3252,7 +3370,7 @@
     const floatingMediaCodeButton = crearBoton(
         '🏷️',
         'Copiar media code del post',
-        '#00897b',
+        '#00695c',
         obtenerYCopiarMediaCode
     );
     floatingMediaCodeButton.id = 'tm-floating-media-code-button';

@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.52.0 - feat-gui-46: userscript con interruptor «Automatic» y panel reorganizado
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido / cambiado (userscript v3.3.0)
+* Interruptor **Automatic** arriba de la botonera A. **Activado**: solo los botones del escáner de jobs (**▶ Escanear**, **🔌 Conectar**, **↻ Reanudar**, **🛑 Parar**) y se oculta la botonera de iconos de abajo (B). **Desactivado**: los botones de descarga manual (Cerrar, Username, URL, Story, Download story, Forzar, ⚙ Story, Atrás) y la botonera B. El grupo visible se coloca siempre justo bajo el interruptor (se ocultan los del otro modo, no solo se atenúan). El modo se recuerda (localStorage) y un job en curso en la pestaña fuerza el modo automático al recargar.
+* Etiquetas cortas: «Conectar con el GUI» → **🔌 Conectar**, «Escanear job» → **▶ Escanear**, «Reanudar job» → **↻ Reanudar**.
+* Nuevo **🛑 Parar** en el grupo automático (la botonera B, donde estaba el único 🛑, queda oculta en ese modo). Escape 1,5 s sigue valiendo.
+* Colores: fondos oscuros para el texto blanco (se sustituyeron azul claro `#3897f0`, amarillo `#f39c12`, naranja, rosa, verde y violeta claros). El botón de conectar no tenía regla de fondo y quedaba blanco sobre claro (ilegible).
+
+### Archivos
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `docs/{manual-usuario,tutorial-v3,plan-v3-features,arquitectura-v3}.md`, `tasks/done/v4/feat-gui-46.md` (nuevo), versión. Sin cambios en el GUI de la app.
+
+### Pruebas
+* Node: 23 pruebas (`uiModoAutomatico`); `node --check`; pytest completo. **No probado en Chrome real** (disposición visual y contraste a revisar a ojo).
+
 ## v4.51.1 - fix: el importador de Chrome reconoce los carruseles ya descargados (feat-gui-42)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

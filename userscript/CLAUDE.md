@@ -62,20 +62,26 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 (Para moverlos: modificar esta tabla y pasarla; el orden de izquierda→derecha / arriba→abajo es el de la tabla.)
 
 ### Botonera A — columna, de arriba hacia abajo
-| # | Botón | Etiqueta | Acción |
-|---|---|---|---|
-| 1 | `btnCloseClear` | Cerrar ❌ | Limpia URLs + portapapeles y cierra la pestaña |
-| 2 | `btnUsername` | Username | Copia el username (URL actual; si no hay, el guardado al cargar) |
-| 3 | `btnCopyUrl` | URL | Copia la URL actual |
-| 4 | `btnStory` | Story | Abre el descargador de stories con el username (mismo respaldo) |
-| 5 | `btnDownloadStory` | Download story | Descarga todas las stories activas de la cuenta (perfil o `/stories/<u>/`) a `<username>/story/<pk>.<ext>`; Shift+clic = forzar |
-| 6 | `btnStoryForce` | Forzar | Igual que Download story ignorando los pk ya descargados |
-| 7 | `btnStorySettings` | ⚙ Story | Formulario de tiempos (persisten en localStorage) y restaurar valores por defecto |
-| 8 | `btnBack` | Atrás | `history.back()` |
-| 9 | `btnJob` | ▶ Escanear job | Modal para pegar un `ig-scan-job/1` y recorrer sus cuentas en esta pestaña (estado en `GM_setValue`); 🛑 / Escape 1,5 s = parada limpia |
-| 10 | `btnBridge` | 🔌 Conectar con el GUI | Pide el código de enlace `puerto:token`, descarga el job del puente local (`GM_xmlhttpRequest`) y lo corre; progreso/resultado van al GUI |
-| 11 | `btnJobResume` | Reanudar job | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
-| — | `#tm-story-status` | (texto) | Progreso/cuenta atrás/errores de Download story (debajo de los botones) |
+Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en localStorage `tm_modo_automatico`; un job en curso en la pestaña lo fuerza a activado). Debajo va **solo un grupo** (el otro se oculta con `hidden`, así el visible queda pegado al interruptor). Con Automatic activado también se oculta la **botonera B** entera.
+
+| # | Grupo | Botón | Etiqueta | Acción |
+|---|---|---|---|---|
+| 0 | (siempre) | `toggleAuto` | Automatic | Interruptor: activado = grupo automático; desactivado = grupo manual + botonera B |
+| 1 | manual (`#tm-group-manual`) | `btnCloseClear` | Cerrar ❌ | Limpia URLs + portapapeles y cierra la pestaña |
+| 2 | manual | `btnUsername` | Username | Copia el username (URL actual; si no hay, el guardado al cargar) |
+| 3 | manual | `btnCopyUrl` | URL | Copia la URL actual |
+| 4 | manual | `btnStory` | Story | Abre el descargador de stories con el username (mismo respaldo) |
+| 5 | manual | `btnDownloadStory` | Download story | Descarga todas las stories activas de la cuenta (perfil o `/stories/<u>/`) a `<username>/story/<pk>.<ext>`; Shift+clic = forzar |
+| 6 | manual | `btnStoryForce` | Forzar | Igual que Download story ignorando los pk ya descargados |
+| 7 | manual | `btnStorySettings` | ⚙ Story | Formulario de tiempos (persisten en localStorage) y restaurar valores por defecto |
+| 8 | manual | `btnBack` | Atrás | `history.back()` |
+| 9 | automático (`#tm-group-auto`) | `btnJob` | ▶ Escanear | Modal para pegar un `ig-scan-job/1` y recorrer sus cuentas en esta pestaña (estado en `GM_setValue`) |
+| 10 | automático | `btnBridge` | 🔌 Conectar | Pide el código de enlace `puerto:token`, descarga el job del puente local (`GM_xmlhttpRequest`) y lo corre; progreso/resultado van al GUI |
+| 11 | automático | `btnJobResume` | ↻ Reanudar | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
+| 12 | automático | `btnJobStop` | 🛑 Parar | Parada limpia del job (igual que 🛑 de B y Escape 1,5 s); existe porque B está oculta en modo Automatic |
+| — | (siempre) | `#tm-story-status` | (texto) | Progreso/cuenta atrás/errores de Download story y del job (debajo de los botones) |
+
+**Colores:** texto blanco → fondos **oscuros** (nada de amarillo/blanco/azul claro). Los botones de A se colorean por regla CSS de su `id` (un botón sin regla queda ilegible: añade siempre la suya).
 
 ### Botonera B — filas (máx. 4 iconos por fila)
 | Fila | Pos. | Botón | Icono | Acción |
@@ -103,6 +109,8 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.3.0:
+  - Interruptor **Automatic** en la botonera A (arriba): activado = solo los botones del escáner de jobs (▶ Escanear, 🔌 Conectar, ↻ Reanudar, 🛑 Parar); desactivado = los botones de descarga manual + botonera B. El grupo visible queda siempre bajo el interruptor. Etiquetas cortas. Colores oscuros (el botón Conectar no tenía regla de fondo y no se leía). `uiModoAutomatico` en el núcleo puro.
 - v3.2.0:
   - Fase 4 (`recent_check` 24/48): `jobEscanear` exige N no fijados por grid antes de parar; `jobCalcularGaps` (núcleo puro) devuelve en `gaps` los N primeros no fijados con id <= corte fuera de `known_recent_ids`.
 - v3.1.0:

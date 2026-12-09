@@ -40,7 +40,7 @@ class BridgeEvent:
 
 
 def link_code(port: int, token: str) -> str:
-    """``port:token``, what the user pastes into «Conectar con el GUI»."""
+    """``port:token``, what the user pastes into «Conectar»."""
 
     return f"{port}:{token}"
 

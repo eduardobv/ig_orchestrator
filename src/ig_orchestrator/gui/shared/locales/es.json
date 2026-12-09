@@ -1309,7 +1309,7 @@
   "chrome.bridge_busy": "Ya hay un puente con Chrome esperando. Cancélalo primero.",
   "chrome.bridge_log": "Puente con Chrome iniciado para el job {job} (puerto {port}); copia del job en {path}.",
   "chrome.bridge_title": "Esperando a Chrome",
-  "chrome.bridge_hint": "En Chrome pulsa «🔌 Conectar con el GUI» y pega este código de enlace. Mantén la ventana de Chrome visible; el job puede tardar horas. Solo acepta conexiones de este equipo.",
+  "chrome.bridge_hint": "En Chrome pulsa «🔌 Conectar» y pega este código de enlace. Mantén la ventana de Chrome visible; el job puede tardar horas. Solo acepta conexiones de este equipo.",
   "chrome.bridge_code": "Código de enlace:",
   "chrome.bridge_copy": "Copiar",
   "chrome.bridge_waiting": "Esperando a Chrome… ({total} cuentas en el job)",
