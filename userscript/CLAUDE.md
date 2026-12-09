@@ -103,6 +103,8 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.2.0:
+  - Fase 4 (`recent_check` 24/48): `jobEscanear` exige N no fijados por grid antes de parar; `jobCalcularGaps` (núcleo puro) devuelve en `gaps` los N primeros no fijados con id <= corte fuera de `known_recent_ids`.
 - v3.1.0:
   - Puente HTTP con el GUI (fase 3): `@grant GM_xmlhttpRequest`, `@connect 127.0.0.1`; `bridgeConectar`/`bridgeLlamar` (timeout, `anonymous`, `X-Token`), `bridgeParsearCodigo`/`bridgeProgreso` en el núcleo puro; estado `est.puente`; progreso tras cada cuenta y resultado final por `POST /result` (si falla, modal Copiar). Botón 🔌 Conectar con el GUI en A.
 - v3.0.1:

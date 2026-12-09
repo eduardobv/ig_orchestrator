@@ -58,7 +58,7 @@ class ChromeScanMixin:
     def _chrome_scan_jobs_dir(self):
         return jobs_dir(self.settings.sqlite_gui_db_path)
 
-    def _chrome_scan_prepare(self, *, favorites: bool = False) -> None:
+    def _chrome_scan_prepare(self, *, favorites: bool = False, recent_check: int = 0) -> None:
         """Menu action: build a job from the selected folders / accounts (or the favorites)."""
 
         if not is_gui_schema(self.connection):
@@ -70,7 +70,11 @@ class ChromeScanMixin:
             messagebox.showinfo(t("chrome.title"), t("chrome.select_something"), parent=self.root)
             return
         plan = plan_job(
-            self.connection, folder_ids=folder_ids, account_ids=account_ids, favorites=favorites
+            self.connection,
+            folder_ids=folder_ids,
+            account_ids=account_ids,
+            favorites=favorites,
+            options=JobOptions(recent_check=recent_check),
         )
         if not plan.candidates:
             text = t("chrome.none")
@@ -100,7 +104,7 @@ class ChromeScanMixin:
         cap_var = tk.IntVar(value=MAX_ACCOUNTS_LIMIT)
         like_var = tk.BooleanVar(value=False)
         stories_var = tk.BooleanVar(value=True)
-        recent_var = tk.StringVar(value="0")
+        recent_var = tk.StringVar(value=str(plan.options.recent_check))
 
         def refresh(*_args: object) -> None:
             try:

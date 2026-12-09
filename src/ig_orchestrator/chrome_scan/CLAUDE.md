@@ -22,4 +22,4 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 - Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
 - `download_stories` del lote importado **siempre False** (las stories las baja Chrome).
 - Tests: `tests/chrome_scan/` (Python) y `tests/userscript/` (lanza el test Node del script).
-- Puente (fase 3): el script lo usa con `GM_xmlhttpRequest` (`bridgeLlamar`, `bridgeConectar`); 🛑 no envía resultado final. Pendiente: variante «archivo» si el POC falla, y verificar recientes / `gaps` (fase 4). Idea futura anotada en `tasks/done/v4/feat-gui-43.md`.
+- Puente (fase 3): el script lo usa con `GM_xmlhttpRequest` (`bridgeLlamar`, `bridgeConectar`); 🛑 no envía resultado final. Pendiente: variante «archivo» si el POC falla, . Fase 4 hecha: `gaps` los calcula el script (`jobCalcularGaps`); el importador ya los une a `urls` como `recovered`. Idea futura anotada en `tasks/done/v4/feat-gui-43.md`.

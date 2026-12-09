@@ -235,3 +235,16 @@ def test_suggest_batch_name_and_load_job(tmp_path):
     assert load_job(tmp_path, "nope") == {}
     (tmp_path / "j.json").write_text(json.dumps(job))
     assert load_job(tmp_path, "j") == job
+
+
+def test_gap_already_on_disk_is_dropped_and_recent_check_preselected(db):
+    conn, _, _, _ = db
+    scan = parse_result(_result("j", [
+        {"username": "murbovision", "status": "OK", "urls": [],
+         "gaps": ["https://www.instagram.com/p/DJryedPJmGk/",       # on disk (older than the window)
+                  "https://www.instagram.com/reel/DWWWWWWWWWW/"]},
+    ]))
+    first = plan_import(conn, scan).accounts[0]
+    assert first.already_on_disk == 1
+    assert first.urls == ["https://www.instagram.com/reel/DWWWWWWWWWW/"]
+    assert first.recovered == first.urls

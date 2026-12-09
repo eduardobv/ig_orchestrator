@@ -1320,5 +1320,6 @@
   "chrome.bridge_stop": "Detener el puente",
   "chrome.bridge_closed_log": "Puente con Chrome cerrado ({reason}).",
   "chrome.bridge_save_q": "¿Crear y guardar el lote «{name}»?",
-  "settings.chrome_confirm": "Chrome: pedir confirmación antes de guardar el lote recibido por el puente"
+  "settings.chrome_confirm": "Chrome: pedir confirmación antes de guardar el lote recibido por el puente",
+  "chrome.verify_recent": "Verificar últimos 48 en Chrome…"
 }

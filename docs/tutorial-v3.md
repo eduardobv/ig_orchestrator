@@ -1449,6 +1449,12 @@ Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: m
 **Notas:** se para al primer post **no fijado** con id <= corte (no hace falta que exista el post del corte: una cuenta que borró lo anterior no impide el corte). **Todos los fijados entran en las URLs** (nuevos o antiguos); el GUI descarta al importar los que ya están en `media_index` (consulta SQLite, sin tocar `G:`). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
 **Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
 
+## Feat gui-45 · Verificar recientes (v4.51.0)
+
+* **Dónde:** casilla «Verificar los últimos N…» del diálogo de escaneo, o menú de cuenta > *Verificar últimos 48 en Chrome…*.
+* **Qué hace:** el job lleva `known_recent_ids` (ids de disco más recientes, strings); el script devuelve `gaps` = URLs de los N primeros no fijados (posts y Reels) con id `<=` corte y fuera de esa lista.
+* **Probar a mano:** borra de disco un post reciente de una cuenta (copia, no `G:` real), reindexa, lanza el escaneo con 24: debe volver en `gaps` y aparecer «recuperada» en la vista previa. Automático: `node userscript/tests/test_pure_core.js`.
+
 ## Feat gui-44 · Puente HTTP local con Chrome (v4.50.0)
 
 * **Dónde:** *Preparar escaneo en Chrome…* > **Iniciar y esperar a Chrome**; en Chrome, **🔌 Conectar con el GUI**.

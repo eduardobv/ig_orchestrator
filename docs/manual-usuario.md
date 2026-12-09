@@ -454,6 +454,10 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
 
+## Verificar recientes (feat-gui-45, v4.51.0)
+
+En **Preparar escaneo en Chrome…** elige *Verificar los últimos N del perfil contra el disco* (24 o 48), o usa el clic derecho de una cuenta > **Verificar últimos 48 en Chrome…**. Además de las URLs nuevas, Chrome revisa los N últimos posts no fijados (y Reels) y devuelve los que Instagram muestra pero no tienes en disco (p. ej. un post archivado y desarchivado después). Al importar aparecen en la vista previa como «recuperadas (antes ocultas)». Más páginas = más tiempo por cuenta.
+
 ## Puente con Chrome: «Iniciar y esperar a Chrome» (feat-gui-44, v4.50.0)
 
 Quita el copiar/pegar del job y del resultado.

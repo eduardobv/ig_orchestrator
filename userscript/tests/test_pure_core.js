@@ -13,7 +13,7 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
-    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'JOB_SCHEMA', 'RESULT_SCHEMA',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -234,6 +234,46 @@ prueba('puente: cuerpo de progreso', () => {
         job_id: 'J1', index: 2, total: 3, username: 'b', status: 'OK', urls_total: 3, stories_total: 3, last_url: 'u3',
     });
     assert.strictEqual(nucleo.bridgeProgreso(job, []).username, '');
+});
+
+// ids reales: DgfFo15IUf8 = 4043975787280418812; los demás se generan restando al id.
+const codigoDeId = (id) => {
+    const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let n = BigInt(id);
+    let out = '';
+    while (out.length < 11) { out = alfabeto[Number(n % 64n)] + out; n /= 64n; }
+    return out;
+};
+
+prueba('fase 4: id intermedio ausente de disco aparece en gaps; presente no', () => {
+    const base = 4043975787280418812n;
+    const ids = [0n, 1n, 2n, 3n, 4n].map((k) => base - k * 1000000000n);
+    const items = ids.map((id) => ({ code: codigoDeId(id), tipo: 'post', fijado: false }));
+    const corte = ids[0].toString(); // todo <= corte
+    const conocidos = [ids[0], ids[1], ids[3], ids[4]].map(String); // falta ids[2]
+    const huecos = nucleo.jobCalcularGaps(items, corte, conocidos, 5);
+    assert.deepStrictEqual(plano(huecos.map((h) => h.code)), [items[2].code]);
+    assert.deepStrictEqual(plano(nucleo.jobCalcularGaps(items, corte, ids.map(String), 5)), []);
+});
+
+prueba('fase 4: solo los N primeros no fijados, fijados fuera y > corte no cuentan', () => {
+    const base = 4043975787280418812n;
+    const mk = (k, fijado = false) => ({ code: codigoDeId(base - BigInt(k) * 1000000000n), tipo: 'post', fijado });
+    const items = [mk(50, true), mk(0), mk(1), mk(2), mk(3)];
+    // N=2: solo mk(0) y mk(1) (el fijado no cuenta); corte = id de mk(1) -> mk(0) es > corte
+    const corte = (base - 1000000000n).toString();
+    const huecos = nucleo.jobCalcularGaps(items, corte, [], 2);
+    assert.deepStrictEqual(plano(huecos.map((h) => h.code)), [items[2].code]);
+    assert.deepStrictEqual(plano(nucleo.jobCalcularGaps(items, corte, [], 0)), []);
+    assert.strictEqual(nucleo.jobRecientesNoFijados(items, 3).length, 3);
+});
+
+prueba('fase 4: fijado antiguo sin icono en las 3 primeras posiciones no cuenta como reciente', () => {
+    const base = 4043975787280418812n;
+    const mk = (k) => ({ code: codigoDeId(base - BigInt(k) * 1000000000n), tipo: 'reel', fijado: false });
+    const items = [mk(900), mk(0), mk(1)];
+    const r = nucleo.jobRecientesNoFijados(items, 2);
+    assert.deepStrictEqual(plano(r.map((x) => x.code)), [items[1].code, items[2].code]);
 });
 
 console.log(`\n${pruebas} pruebas OK`);

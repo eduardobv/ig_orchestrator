@@ -46,6 +46,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 22 ✅ | [`feat-uc2-22`](../tasks/done/v3/feat-uc2-22.md) · Stories Inbox: informe de problemas, sobrantes y forzar mover (incremental) | UC2 | Saber qué falló al mover stories sin leer un log | ⬤○○○ | 21 | 0,5 d |
 | 23 ✅ | [`feat-uc2-23`](../tasks/done/v3/feat-uc2-23.md) · Ocultar carpetas -Deleted/-Inactive en el árbol del catálogo (incremental) | UC2 | Árbol menos saturado sin perder acceso | ⬤○○○ | 22 | 0,25 d |
 | 24 ✅ | [`feat-uc2-24`](../tasks/done/v3/feat-uc2-24.md) · El árbol del catálogo conserva lo expandido al refrescar; -Deleted/-Inactive ocultas por defecto (incremental) | UC2 | Navegar sin reabrir nodos | ⬤○○○ | 23 | 0,25 d |
+| 45 ✅ | [`feat-gui-45`](../tasks/done/v4/feat-gui-45.md) · Escaneo desde Chrome, fase 4: verificar recientes / `gaps` (v4.51.0) | GUI | Cubrir posts desarchivados | ⬤⬤○○ | 44 | 0,5 d |
 | 44 ✅ | [`feat-uc4-8`](../tasks/done/v3/feat-uc4-8.md) · no publicar solo lotes con muchas URLs pendientes (v4.31.0) | UC4 | evitar publicar un lote a medias | ⬤⬤○○ | 3 | 0,5 d |
 | 44 ✅ | [`feat-run-44`](../tasks/done/v4/feat-run-44.md) · Stories mixtas conservan sus fotos (v4.44.0) | Ejecución / Telegram | No perder fotos de stories | ⬤⬤○○ | 35 | 1 d |
 | 43 ✅ | [`feat-uc4-7`](../tasks/done/v3/feat-uc4-7.md) · inst_sync: replicar el código en otra instancia con doble clic (v4.18.0; dos partes en v4.18.1) | UC4 | copiar cambios, instalar dependencias y migrar la base | ⬤⬤⬤○ | 4 | 0,5 d |

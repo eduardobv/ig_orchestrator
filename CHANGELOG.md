@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.51.0 - feat-gui-45: escaneo desde Chrome, fase 4 (verificar recientes)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* Userscript v3.2.0: con `recent_check` 24/48 el escaneo no se detiene hasta haber visto N posts **no fijados** en cada grid (posts y Reels; con `max_pages` como tope) y devuelve en `gaps` los que no están en `known_recent_ids` y son `<=` corte (los `>` ya van en `urls`). Cubre posts archivados y desarchivados después. Si el tope de páginas impide ver N, nota en el resultado (y no se marca `CUTOFF_NOT_REACHED` si el corte sí se alcanzó). Núcleo puro: `jobCalcularGaps`, `jobRecientesNoFijados`, `jobListaConFijados`.
+* Menú contextual de cuenta del catálogo: **Verificar últimos 48 en Chrome…** (abre «Preparar escaneo» con `recent_check` = 48 preseleccionado; usa el corte real de la cuenta).
+* El GUI ya generaba `known_recent_ids` e importaba `gaps` como URLs «recuperadas (antes ocultas)» (fases 1–2); el importador sigue descartando lo que esté en `media_index`.
+
+### Archivos
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `gui/chrome_scan/mixin.py`, `gui/catalog/panel.py`, `gui/shared/locales/{es,en}.json`, `tests/chrome_scan/test_chrome_scan.py`, `chrome_scan/CLAUDE.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `tasks/done/v4/feat-gui-45.md` (nuevo), versión.
+
+### Pruebas
+* Node: 22 pruebas (grid simulado: id intermedio ausente de disco aparece en `gaps`, presente no; fijados y `>` corte fuera; fijado antiguo sin icono). pytest: gap ya en disco descartado al importar. Sin probar en Chrome real.
+
 ## v4.50.0 - feat-gui-44: escaneo desde Chrome, fase 3 (puente HTTP local)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

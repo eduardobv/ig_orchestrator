@@ -1320,5 +1320,6 @@
   "chrome.bridge_stop": "Stop the bridge",
   "chrome.bridge_closed_log": "Chrome bridge closed ({reason}).",
   "chrome.bridge_save_q": "Create and save the batch «{name}»?",
-  "settings.chrome_confirm": "Chrome: ask for confirmation before saving the batch received through the bridge"
+  "settings.chrome_confirm": "Chrome: ask for confirmation before saving the batch received through the bridge",
+  "chrome.verify_recent": "Verify last 48 in Chrome…"
 }

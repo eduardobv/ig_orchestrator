@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.1.0
+// @version      3.2.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -129,8 +129,7 @@
     //   grid y en /reels/), del más nuevo al más antiguo.
     // - Fijados no detectados: en las 3 primeras posiciones, un item con algún id mayor detrás está
     //   fuera de orden, así que se trata como fijado (evita cortar el escaneo por un fijado antiguo).
-    function jobClasificarGrid(items, corte) {
-        const limite = BigInt(corte || '0');
+    function jobListaConFijados(items) {
         const lista = [];
         for (const item of items) {
             const id = jobMediaIdDeCode(item.code);
@@ -141,6 +140,35 @@
                 entrada.fijado = true;
             }
         });
+        return lista;
+    }
+
+    // Fase 4 (recent_check): los `n` primeros items NO fijados de UN grid, en orden de página.
+    function jobRecientesNoFijados(items, n) {
+        return jobListaConFijados(items).filter((e) => !e.fijado).slice(0, Math.max(0, n)).map((e) => e.item);
+    }
+
+    // Fase 4: de los `n` primeros no fijados de un grid, los que NO están en `conocidos` (ids de
+    // disco, strings) y son <= corte (los > corte ya van en `urls`). Un post desarchivado reaparece
+    // en su posición original por fecha, así que cae dentro de esos `n`.
+    function jobCalcularGaps(items, corte, conocidos, n) {
+        if (!(n > 0)) return [];
+        const limite = BigInt(corte || '0');
+        const sabidos = new Set(conocidos || []);
+        const vistos = new Set();
+        const huecos = [];
+        for (const item of jobRecientesNoFijados(items, n)) {
+            const id = jobMediaIdDeCode(item.code);
+            if (id === null || id > limite || sabidos.has(id.toString()) || vistos.has(item.code)) continue;
+            vistos.add(item.code);
+            huecos.push({ code: item.code, tipo: item.tipo });
+        }
+        return huecos;
+    }
+
+    function jobClasificarGrid(items, corte) {
+        const limite = BigInt(corte || '0');
+        const lista = jobListaConFijados(items);
         const porCodigo = new Map();
         let alcanzado = false;
         let newest = null;
@@ -2274,6 +2302,8 @@
         let pasos = 0;
         let stalls = 0;
         let estado = null;
+        let corto = false;
+        const minimo = est.job.options.recent_check; // fase 4: hay que ver al menos N no fijados
         for (;;) {
             jobComprobarParada();
             const antes = acumulado.size;
@@ -2285,12 +2315,17 @@
             pasos += 1;
             stalls = pasos > 1 && acumulado.size === antes ? stalls + 1 : 0;
 
-            if (jobClasificarGrid(Array.from(acumulado.values()), cuenta.cutoff).alcanzado) {
+            const lista = Array.from(acumulado.values());
+            const alcanzado = jobClasificarGrid(lista, cuenta.cutoff).alcanzado;
+            const suficiente = minimo === 0 || jobRecientesNoFijados(lista, minimo).length >= minimo;
+            if (alcanzado && suficiente) {
                 estado = 'alcanzado';
                 break;
             }
             if (pasos >= maxPasos) {
-                estado = 'tope';
+                // Corte alcanzado pero sin los N recientes: no es CUTOFF_NOT_REACHED.
+                corto = alcanzado;
+                estado = alcanzado ? 'alcanzado' : 'tope';
                 break;
             }
             if (stalls >= JOB_STALLS_FIN && !jobHayCargando()) {
@@ -2298,13 +2333,14 @@
                 break;
             }
             if (stalls >= JOB_STALLS_TOPE) {
-                estado = 'tope';
+                corto = alcanzado;
+                estado = alcanzado ? 'alcanzado' : 'tope';
                 break;
             }
             window.scrollTo(0, document.documentElement.scrollHeight);
             await jobPausa(est, `Página ${pasos}/${maxPasos}, cargando más en`);
         }
-        return { estado, items: Array.from(acumulado.values()), pasos };
+        return { estado, items: Array.from(acumulado.values()), pasos, corto };
     }
 
     function jobNuevaCuenta(cj) {
@@ -2312,6 +2348,7 @@
             username: cj.username,
             cutoff: cj.cutoff_media_id,
             owner_job: cj.owner_id,
+            conocidos: cj.known_recent_ids || [],
             owner_id_seen: '',
             current_username: null,
             status: null,
@@ -2541,6 +2578,7 @@
         const posts = await jobEscanear(est, cuenta);
         cuenta.postsItems = posts.items;
         cuenta.postsEstado = posts.estado;
+        cuenta.postsCorto = posts.corto;
         cuenta.pages_scanned += posts.pasos;
         jobGuardarEstado(est);
         await jobPausa(est, 'Posts escaneados, abriendo Reels en');
@@ -2563,6 +2601,7 @@
                 const reels = await jobEscanear(est, cuenta);
                 cuenta.reelsItems = reels.items;
                 cuenta.reelsEstado = reels.estado;
+                cuenta.reelsCorto = reels.corto;
                 cuenta.pages_scanned += reels.pasos;
             } else {
                 cuenta.notes.push(`REELS_SIN_GRID (${pagina})`);
@@ -2576,7 +2615,16 @@
         if (cuenta.postsEstado === 'fin') cuenta.notes.push('FIN_DEL_GRID de posts sin alcanzar el corte (todo lo visible es nuevo)');
         if (cuenta.reelsEstado === 'fin') cuenta.notes.push('FIN_DEL_GRID de reels sin alcanzar el corte');
         if (tope) cuenta.notes.push(`Tope de ${est.job.options.max_pages} páginas sin llegar al corte ${cuenta.cutoff}`);
-        if (est.job.options.recent_check > 0) cuenta.notes.push('recent_check solicitado: lo implementa la fase 4 (no hecho)');
+        const n = est.job.options.recent_check;
+        if (n > 0) {
+            const huecos = jobCalcularGaps(cuenta.postsItems || [], cuenta.cutoff, cuenta.conocidos, n)
+                .concat(jobCalcularGaps(cuenta.reelsItems || [], cuenta.cutoff, cuenta.conocidos, n));
+            const unicos = new Map();
+            huecos.forEach((h) => { if (!unicos.has(h.code)) unicos.set(h.code, h); });
+            cuenta.gaps = Array.from(unicos.values()).map(jobUrlDeItem);
+            cuenta.notes.push(`recent_check ${n}: ${cuenta.gaps.length} hueco(s) respecto al disco`);
+            if (cuenta.postsCorto || cuenta.reelsCorto) cuenta.notes.push(`recent_check ${n}: no se llegaron a ver ${n} no fijados (tope de páginas)`);
+        }
         cuenta.status = tope ? 'CUTOFF_NOT_REACHED' : 'OK';
         jobGuardarEstado(est);
 

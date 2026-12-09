@@ -272,6 +272,9 @@ class CatalogPanelMixin:
         # 5. Maintenance
         menu.add_command(label=t("scan.account"), command=self._sync_account)
         menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        menu.add_command(
+            label=t("chrome.verify_recent"), command=lambda: self._chrome_scan_prepare(recent_check=48)
+        )
         menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         menu.add_separator()
         # 6. Destructive, on its own
