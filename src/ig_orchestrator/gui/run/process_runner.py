@@ -18,9 +18,16 @@ class NewAccountRenameParameters:
     owner_id: str
     start_init_date: str
     destination_path: str
+    renew: bool = False  # only the integrated renamer supports Renew
 
 
-def build_run_continue_command(batch_id: int, *, dry_run: bool = False) -> list[str]:
+def build_run_continue_command(
+    batch_id: int,
+    *,
+    dry_run: bool = False,
+    account_ids: frozenset[int] | None = None,
+    stop_after_failures: int = 0,
+) -> list[str]:
     command = [
         sys.executable,
         "-m",
@@ -29,6 +36,10 @@ def build_run_continue_command(batch_id: int, *, dry_run: bool = False) -> list[
     if dry_run:
         command.append("--dry-run")
     command.extend(["run_continue", "--batch-id", str(batch_id)])
+    if account_ids:
+        command.extend(["--accounts", ",".join(str(i) for i in sorted(account_ids))])
+    if stop_after_failures > 0:
+        command.extend(["--stop-after-failures", str(int(stop_after_failures))])
     return command
 
 
@@ -46,7 +57,7 @@ def build_manual_rename_command(
         "--startNowDate",
         start_now_date,
     ]
-    for account in new_accounts:
+    for account in (a for a in new_accounts if not a.renew):
         command.extend(
             [
                 "--new-account",
@@ -80,8 +91,8 @@ def format_manual_rename_command_preview(
     shell_line = format_command_for_shell(command)
     args_block = "\n".join(f"  [{index}] {part}" for index, part in enumerate(command))
     new_account_lines: list[str] = []
-    if new_accounts:
-        for account in new_accounts:
+    if any(not a.renew for a in new_accounts):
+        for account in (a for a in new_accounts if not a.renew):
             new_account_lines.append(
                 "  --new-account "
                 f"{account.username} {account.owner_id} "

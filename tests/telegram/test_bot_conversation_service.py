@@ -42,6 +42,7 @@ class FakeMessage:
     media: object | None = None
     document: object | None = None
     photo: object | None = None
+    grouped_id: int | None = None
 
 
 class FakeTelegramClient:
@@ -288,6 +289,76 @@ def test_process_story_job_keeps_video_document_and_photo_previews(
     ]
 
 
+def _story_service(tmp_path: Path, messages: list[FakeMessage]):
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    job = _stored_job(
+        job_repo,
+        url="https://www.instagram.com/stories/joellperry/",
+        publication_type=PublicationType.STORY,
+        source=UrlSource.GENERATED_STORY,
+        username="joellperry",
+    )
+    service = _service(
+        tmp_path,
+        job_repo,
+        download_repo,
+        messages=messages,
+        watcher=lambda *_args: [],
+        enable_direct_download=True,
+    )
+    return service, job
+
+
+def test_mixed_story_album_keeps_the_two_photos_next_to_the_video(
+    tmp_path: Path,
+) -> None:
+    # Regression (joellperry): 1 video document + 2 PHOTO of the same album.
+    service, job = _story_service(
+        tmp_path,
+        [
+            _incoming_media(
+                101,
+                document=_document("3924073435592992042.mp4", "video/mp4"),
+                grouped_id=777,
+            ),
+            _incoming_media(102, photo=object(), grouped_id=777),
+            _incoming_media(103, photo=object(), grouped_id=777),
+        ],
+    )
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert result.job.status == UrlJobStatus.DOWNLOADED
+    assert [file.media_type for file in result.files] == [
+        MediaType.VIDEO,
+        MediaType.IMAGE,
+        MediaType.IMAGE,
+    ]
+
+
+def test_single_item_story_still_skips_its_ungrouped_thumbnail(
+    tmp_path: Path,
+) -> None:
+    service, job = _story_service(
+        tmp_path,
+        [
+            _incoming_media(101, photo=object()),
+            _incoming_media(
+                102,
+                document=_document("3924073435592992042.jpg", "image/jpeg"),
+            ),
+        ],
+    )
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert [file.original_path.name for file in result.files] == [
+        "3924073435592992042.jpg"
+    ]
+
+
 def test_process_url_job_marks_non_retryable_error_as_failed_final(
     tmp_path: Path,
 ) -> None:
@@ -467,6 +538,7 @@ def _incoming_media(
     *,
     document: object | None = None,
     photo: object | None = None,
+    grouped_id: int | None = None,
 ) -> FakeMessage:
     return FakeMessage(
         id=message_id,
@@ -475,6 +547,7 @@ def _incoming_media(
         media=object(),
         document=document,
         photo=photo,
+        grouped_id=grouped_id,
     )
 
 
@@ -489,3 +562,304 @@ def _document(file_name: str, mime_type: str) -> object:
             ],
         },
     )()
+
+
+class EventTelegramClient(FakeTelegramClient):
+    """Fake client delivering replies through a subscription, never polling."""
+
+    def __init__(self, replies: list[FakeMessage]) -> None:
+        super().__init__([])
+        self.replies = replies
+        self.polls = 0
+        self.closed = False
+        self.subscribed_before_send = False
+
+    def subscribe_bot_messages(self) -> "EventTelegramClient":
+        self.subscribed_before_send = not self.sent_urls
+        self._queue: asyncio.Queue[FakeMessage] = asyncio.Queue()
+        return self
+
+    async def send_message_to_bot(self, text: str) -> FakeMessage:
+        sent = await super().send_message_to_bot(text)
+        for reply in self.replies:
+            self._queue.put_nowait(reply)
+        return sent
+
+    async def get(self, timeout: float) -> FakeMessage | None:
+        try:
+            return await asyncio.wait_for(self._queue.get(), timeout=timeout)
+        except asyncio.TimeoutError:
+            return None
+
+    def get_nowait(self) -> FakeMessage | None:
+        try:
+            return self._queue.get_nowait()
+        except asyncio.QueueEmpty:
+            return None
+
+    def close(self) -> None:
+        self.closed = True
+
+    async def get_bot_messages_after(self, timestamp, *, limit=100):
+        self.polls += 1
+        return []
+
+
+def _event_service(tmp_path: Path, client: EventTelegramClient, job_repo, download_repo):
+    folder = tmp_path / "downloads"
+    folder.mkdir(exist_ok=True)
+    return BotConversationService(
+        telegram_client=client,
+        url_job_repository=job_repo,
+        download_repository=download_repo,
+        config=BotConversationConfig(
+            download_folder=folder,
+            download_wait_timeout_seconds=1,
+            download_stable_seconds=0,
+            response_wait_timeout_seconds=1,
+            response_fallback_poll_seconds=0.3,
+        ),
+        watcher=lambda *_args: [],
+    )
+
+
+def test_process_url_job_uses_event_subscription_without_polling(
+    tmp_path: Path,
+) -> None:
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    job = _stored_job(job_repo)
+    client = EventTelegramClient(
+        [_incoming("The service is overloaded, please try again later.")]
+    )
+    service = _event_service(tmp_path, client, job_repo, download_repo)
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert result.job.status == UrlJobStatus.RETRY_PENDING
+    assert client.subscribed_before_send is True
+    assert client.closed is True
+    assert client.polls == 0
+
+
+def test_event_mode_runs_backup_poll_when_no_event_arrives(tmp_path: Path) -> None:
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    job = _stored_job(job_repo)
+    client = EventTelegramClient([])
+    service = _event_service(tmp_path, client, job_repo, download_repo)
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert result.job.last_error_type == "NO_BOT_RESPONSE"
+    assert 1 <= client.polls <= 4
+    assert client.closed is True
+
+
+class CountingClient(FakeTelegramClient):
+    """Direct-download client that records calls and peak concurrency."""
+
+    def __init__(self, messages: list[FakeMessage]) -> None:
+        super().__init__(messages, enable_direct_download=True)
+        self.downloaded_ids: list[int] = []
+        self.active = 0
+        self.peak = 0
+
+    async def download_message_media(self, message, destination):
+        self.active += 1
+        self.peak = max(self.peak, self.active)
+        await asyncio.sleep(0.02)
+        self.downloaded_ids.append(message.id)
+        self.active -= 1
+        return await super().download_message_media(message, destination)
+
+
+def _counting_service(
+    tmp_path: Path,
+    client: CountingClient,
+    *,
+    watcher_fallback_enabled: bool = True,
+    parallel_downloads: int = 4,
+) -> tuple[BotConversationService, UrlJobRepository, DownloadRepository]:
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    folder = tmp_path / "downloads"
+    folder.mkdir(exist_ok=True)
+    service = BotConversationService(
+        telegram_client=client,
+        url_job_repository=job_repo,
+        download_repository=download_repo,
+        config=BotConversationConfig(
+            download_folder=folder,
+            download_wait_timeout_seconds=0,
+            download_stable_seconds=0,
+            response_wait_timeout_seconds=0,
+            parallel_downloads=parallel_downloads,
+            watcher_fallback_enabled=watcher_fallback_enabled,
+        ),
+        watcher=lambda *_args: [],
+    )
+    return service, job_repo, download_repo
+
+
+def test_reel_with_same_attachment_twice_downloads_it_once(tmp_path: Path) -> None:
+    video = _document("4014272112143137696.mp4", "video/mp4")
+    messages = [
+        _incoming_media(101, document=video),
+        _incoming_media(102, document=video),
+        _incoming("description"),
+    ]
+    client = CountingClient(messages)
+    service, job_repo, _ = _counting_service(tmp_path, client)
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert client.downloaded_ids == [101]
+    assert [f.original_path.name for f in result.files] == ["4014272112143137696.mp4"]
+
+
+def test_carousel_skips_preview_downloads_and_keeps_media_id_names(
+    tmp_path: Path,
+) -> None:
+    messages = [_incoming_media(100 + i, photo=object()) for i in range(1, 4)]
+    names = [f"39000000000000000{i}.jpg" for i in range(1, 4)]
+    messages += [
+        _incoming_media(200 + i, document=_document(name, "image/jpeg"))
+        for i, name in enumerate(names)
+    ]
+    client = CountingClient(messages)
+    service, job_repo, _ = _counting_service(tmp_path, client)
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert sorted(client.downloaded_ids) == [200, 201, 202]
+    assert sorted(f.original_path.name for f in result.files) == sorted(names)
+
+
+def test_downloads_run_in_parallel_up_to_the_configured_limit(tmp_path: Path) -> None:
+    messages = [
+        _incoming_media(200 + i, document=_document(f"39{i:02d}.jpg", "image/jpeg"))
+        for i in range(8)
+    ]
+    client = CountingClient(messages)
+    service, job_repo, _ = _counting_service(tmp_path, client, parallel_downloads=3)
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert len(result.files) == 8
+    assert 2 <= client.peak <= 3
+
+
+def test_watcher_fallback_disabled_does_not_scan_telegram_folder(
+    tmp_path: Path,
+) -> None:
+    client = CountingClient([_incoming("Download completed successfully")])
+    service, job_repo, _ = _counting_service(
+        tmp_path, client, watcher_fallback_enabled=False
+    )
+    service._watcher = lambda *_a: (_ for _ in ()).throw(AssertionError("watcher used"))
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert result.job.last_error_type == "NO_FILES_DETECTED"
+
+
+def _large_file_service(tmp_path: Path, downloader, *, enabled: bool = True):
+    from ig_orchestrator.telegram.large_file import LargeFileConfig
+
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    download_repo = DownloadRepository(connection)
+    folder = tmp_path / "downloads"
+    folder.mkdir(exist_ok=True)
+    service = BotConversationService(
+        telegram_client=FakeTelegramClient(
+            [_incoming("error_file_too_large_link\nhttps://cdn.example.com/big.mp4?sig=1")]
+        ),
+        url_job_repository=job_repo,
+        download_repository=download_repo,
+        config=BotConversationConfig(
+            download_folder=folder,
+            download_wait_timeout_seconds=0,
+            download_stable_seconds=0,
+            response_wait_timeout_seconds=0,
+            large_file=LargeFileConfig(enabled=enabled),
+        ),
+        watcher=lambda *_args: [],
+        large_file_downloader=downloader,
+    )
+    return service, job_repo
+
+
+def test_large_file_link_is_downloaded_named_by_media_id(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    async def downloader(url, destination, _config):
+        calls.append(url)
+        destination.write_bytes(b"big video")
+        return destination
+
+    service, job_repo = _large_file_service(tmp_path, downloader)
+    job = _stored_job(job_repo)
+
+    result = asyncio.run(service.process_url_job(job))
+
+    assert result.job.status == UrlJobStatus.DOWNLOADED
+    assert calls == ["https://cdn.example.com/big.mp4?sig=1"]
+    assert len(result.files) == 1
+    assert result.files[0].original_path.suffix == ".mp4"
+    assert result.files[0].original_path.stem.isdigit()
+    assert result.files[0].media_type == MediaType.VIDEO
+
+
+def test_large_file_failure_goes_to_retry_with_its_own_error_type(
+    tmp_path: Path,
+) -> None:
+    from ig_orchestrator.telegram.large_file import LargeFileDownloadError
+
+    async def downloader(*_args):
+        raise LargeFileDownloadError("HTTP Error 403: Forbidden")
+
+    service, job_repo = _large_file_service(tmp_path, downloader)
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert result.job.status == UrlJobStatus.RETRY_PENDING
+    assert result.job.last_error_type == "FILE_TOO_LARGE_DOWNLOAD_FAILED"
+
+
+def test_large_file_download_can_be_disabled(tmp_path: Path) -> None:
+    async def downloader(*_args):
+        raise AssertionError("must not download")
+
+    service, job_repo = _large_file_service(tmp_path, downloader, enabled=False)
+
+    result = asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert result.job.last_error_type == "FILE_TOO_LARGE_DOWNLOAD_FAILED"
+
+
+def test_events_can_be_disabled_to_force_polling(tmp_path: Path) -> None:
+    connection = _connection(tmp_path)
+    job_repo = UrlJobRepository(connection)
+    client = EventTelegramClient([])
+    service = BotConversationService(
+        telegram_client=client,
+        url_job_repository=job_repo,
+        download_repository=DownloadRepository(connection),
+        config=BotConversationConfig(
+            download_folder=tmp_path,
+            download_wait_timeout_seconds=0,
+            download_stable_seconds=0,
+            response_wait_timeout_seconds=0,
+            use_events=False,
+        ),
+        watcher=lambda *_args: [],
+    )
+
+    asyncio.run(service.process_url_job(_stored_job(job_repo)))
+
+    assert client.subscribed_before_send is False and client.polls >= 1

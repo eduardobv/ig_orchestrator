@@ -1,0 +1,276 @@
+"""Build the ``ig-scan-job/1`` that the Tampermonkey runner reads (no Tk, no network).
+
+Every media id travels as a **string**: Instagram ids exceed 2**53 and JavaScript would round them.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from sqlite3 import Connection
+
+JOB_SCHEMA = "ig-scan-job/1"
+MAX_ACCOUNTS_LIMIT = 50
+STALE_INDEX_DAYS = 7
+QUARANTINE_FOLDER = "07.quarantine"
+_DELETED_INACTIVE = re.compile(r"-(delete[d]?|inactiv(?:e|a|o))$", re.IGNORECASE)
+
+
+@dataclass(frozen=True, slots=True)
+class JobOptions:
+    stories: bool = True
+    mark_like: bool = False
+    recent_check: int = 0  # 0 / 24 / 48 (phase 4)
+    max_accounts: int = MAX_ACCOUNTS_LIMIT
+    max_pages: int = 8
+    delay_between_accounts_s: tuple[int, int] = (20, 60)
+    delay_between_steps_ms: tuple[int, int] = (2500, 6000)
+    speed_mode: str = "medium"  # informational: which speed profile filled the two delays
+
+    def clamped(self) -> "JobOptions":
+        recent = self.recent_check if self.recent_check in (0, 24, 48) else 0
+        return JobOptions(
+            stories=self.stories,
+            mark_like=self.mark_like,
+            recent_check=recent,
+            max_accounts=max(1, min(MAX_ACCOUNTS_LIMIT, int(self.max_accounts))),
+            max_pages=max(1, int(self.max_pages)),
+            delay_between_accounts_s=self.delay_between_accounts_s,
+            delay_between_steps_ms=self.delay_between_steps_ms,
+            speed_mode=self.speed_mode,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    account_id: int
+    username: str
+    owner_id: str
+    folder_path: str  # absolute catalog folder path
+    rel_path: str  # relative to the library root, ``<folder>\<username>``
+    cutoff_media_id: int | None  # None: no files on disk
+    index_age_days: int | None
+    indexed_at: str | None
+
+
+@dataclass(slots=True)
+class JobPlan:
+    """What the dialog shows and what ``to_dict`` serialises."""
+
+    source_kind: str
+    source_path: str
+    candidates: list[Candidate] = field(default_factory=list)  # with files, tree order
+    skipped_no_files: list[str] = field(default_factory=list)
+    options: JobOptions = field(default_factory=JobOptions)
+    job_id: str = ""
+    created_at: str = ""
+
+    @property
+    def selected(self) -> list[Candidate]:
+        return self.candidates[: self.options.max_accounts]
+
+    @property
+    def left_out(self) -> list[Candidate]:
+        return self.candidates[self.options.max_accounts :]
+
+    @property
+    def stale(self) -> list[Candidate]:
+        return [c for c in self.candidates if c.index_age_days is not None and c.index_age_days > STALE_INDEX_DAYS]
+
+    def to_dict(self, connection: Connection | None = None) -> dict:
+        options = self.options
+        accounts = []
+        for item in self.selected:
+            known = (
+                recent_media_ids(connection, item.account_id, options.recent_check)
+                if connection is not None and options.recent_check
+                else []
+            )
+            accounts.append(
+                {
+                    "username": item.username,
+                    "owner_id": item.owner_id,
+                    "path": item.rel_path,
+                    "cutoff_media_id": str(item.cutoff_media_id),
+                    "cutoff_date": _cutoff_date(item.indexed_at),
+                    "index_age_days": item.index_age_days,
+                    "known_recent_ids": known,
+                }
+            )
+        return {
+            "schema": JOB_SCHEMA,
+            "job_id": self.job_id,
+            "created_at": self.created_at,
+            "source": {"kind": self.source_kind, "path": self.source_path},
+            "options": {
+                "stories": options.stories,
+                "mark_like": options.mark_like,
+                "recent_check": options.recent_check,
+                "max_accounts": options.max_accounts,
+                "max_pages": options.max_pages,
+                "delay_between_accounts_s": list(options.delay_between_accounts_s),
+                "delay_between_steps_ms": list(options.delay_between_steps_ms),
+                "speed_mode": options.speed_mode,
+            },
+            "accounts": accounts,
+        }
+
+
+def _cutoff_date(indexed_at: str | None) -> str:
+    return (indexed_at or "")[:10]
+
+
+def _library_root(connection: Connection) -> str:
+    row = connection.execute(
+        "SELECT full_path FROM catalog_folders WHERE parent_id IS NULL ORDER BY depth, id LIMIT 1"
+    ).fetchone()
+    return str(row[0]) if row else ""
+
+
+def _relative(path: str, root: str) -> str:
+    if root and path.casefold().startswith(root.casefold()):
+        return path[len(root) :].lstrip("\\/")
+    return path
+
+
+def _is_excluded_folder(full_path: str) -> bool:
+    for part in re.split(r"[\\/]+", full_path):
+        if part.casefold() == QUARANTINE_FOLDER or _DELETED_INACTIVE.search(part):
+            return True
+    return False
+
+
+def folder_paths(connection: Connection, folder_ids: list[int]) -> list[str]:
+    paths: list[str] = []
+    for folder_id in folder_ids:
+        row = connection.execute("SELECT full_path FROM catalog_folders WHERE id = ?", (folder_id,)).fetchone()
+        if row:
+            paths.append(str(row[0]))
+    return paths
+
+
+def _age_days(indexed_at: str | None, now: datetime) -> int | None:
+    if not indexed_at:
+        return None
+    try:
+        stamp = datetime.fromisoformat(indexed_at)
+    except ValueError:
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    reference = now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+    return max(0, (reference - stamp).days)
+
+
+def plan_job(
+    connection: Connection,
+    *,
+    folder_ids: list[int] | None = None,
+    account_ids: list[int] | None = None,
+    favorites: bool = False,
+    options: JobOptions | None = None,
+    now: datetime | None = None,
+) -> JobPlan:
+    """Pick the active accounts of the selection; accounts without files on disk are listed apart."""
+
+    options = (options or JobOptions()).clamped()
+    now = now or datetime.now(timezone.utc)
+    root = _library_root(connection)
+    where = ["s.code = 'ENABLED'"]
+    params: list[object] = []
+    if favorites:
+        where.append("a.is_favorite = 1")
+        kind, source_path = "favorites", "favorites"
+    elif account_ids:
+        where.append("a.id IN (%s)" % ",".join("?" * len(account_ids)))
+        params.extend(account_ids)
+        kind, source_path = "accounts", ""
+    else:
+        paths = folder_paths(connection, folder_ids or [])
+        if not paths:
+            return JobPlan("folder", "", options=options, **_stamp(now, "folder"))
+        clauses = []
+        for path in paths:
+            clauses.append("(lower(f.full_path) = lower(?) OR lower(f.full_path) LIKE lower(?) ESCAPE '\\')")
+            escaped = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            params.extend([path, escaped + "\\\\%"])
+        where.append("(" + " OR ".join(clauses) + ")")
+        kind = "folder"
+        source_path = _relative(paths[0], root) if len(paths) == 1 else ""
+    rows = connection.execute(
+        f"""
+        SELECT a.id, a.username, COALESCE(a.instagram_user_id, ''), COALESCE(f.full_path, '')
+        FROM catalog_accounts a
+        JOIN catalog_account_statuses s ON s.id = a.status_id
+        LEFT JOIN catalog_folders f ON f.id = a.folder_id
+        WHERE {' AND '.join(where)}
+        """,
+        params,
+    ).fetchall()
+    rows = sorted(rows, key=lambda r: (str(r[3]).casefold(), str(r[1]).casefold()))
+    plan = JobPlan(kind, source_path, options=options, **_stamp(now, source_path or kind))
+    for account_id, username, owner_id, folder in rows:
+        if _is_excluded_folder(str(folder)):
+            continue
+        state = connection.execute(
+            "SELECT max_media_id, indexed_at FROM media_index_state WHERE account_id = ? AND kind IN (0, 1)",
+            (account_id,),
+        ).fetchall()
+        ids = [int(r[0]) for r in state if r[0] is not None]
+        if not state or not ids:
+            plan.skipped_no_files.append(str(username))
+            continue
+        indexed_at = max((str(r[1]) for r in state if r[1]), default=None)
+        relative_folder = _relative(str(folder), root)
+        plan.candidates.append(
+            Candidate(
+                account_id=int(account_id),
+                username=str(username),
+                owner_id=str(owner_id),
+                folder_path=str(folder),
+                rel_path=f"{relative_folder}\\{username}" if relative_folder else str(username),
+                cutoff_media_id=max(ids),
+                index_age_days=_age_days(indexed_at, now),
+                indexed_at=indexed_at,
+            )
+        )
+    return plan
+
+
+def _stamp(now: datetime, label: str) -> dict[str, str]:
+    local = now.astimezone() if now.tzinfo else now
+    safe = re.sub(r"[^\w.\-]+", "-", label).strip("-") or "job"
+    return {
+        "job_id": f"{local:%Y%m%d-%H%M}-{safe}",
+        "created_at": f"{local:%Y-%m-%dT%H:%M:%S}",
+    }
+
+
+def recent_media_ids(connection: Connection, account_id: int, count: int) -> list[str]:
+    """Newest *count* media ids on disk (kinds 0 and 1), as strings."""
+
+    if count <= 0:
+        return []
+    rows = connection.execute(
+        "SELECT DISTINCT media_id FROM media_index WHERE account_id = ? AND kind IN (0, 1)"
+        " ORDER BY media_id DESC LIMIT ?",
+        (account_id, count),
+    ).fetchall()
+    return [str(int(r[0])) for r in rows]
+
+
+def jobs_dir(gui_db_path: str | Path) -> Path:
+    return Path(gui_db_path).parent / "chrome_jobs"
+
+
+def save_job_file(plan: JobPlan, connection: Connection, directory: Path) -> tuple[Path, str]:
+    """Write ``<job_id>.json`` and return it with the JSON text."""
+
+    text = json.dumps(plan.to_dict(connection), ensure_ascii=False, indent=2)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{plan.job_id}.json"
+    path.write_text(text, encoding="utf-8")
+    return path, text

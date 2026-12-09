@@ -9,6 +9,7 @@ from tkinter import font as tkfont
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
 from ig_orchestrator import __version__
+from ig_orchestrator.account_status.service import DEFAULT_REUSE_HOURS, REUSE_SETTING, reuse_hours
 from ig_orchestrator.library.trash import configured_retention_days
 from ig_orchestrator.renaming.settings import (
     lite_mirror_enabled,
@@ -18,6 +19,7 @@ from ig_orchestrator.renaming.settings import (
     staging_root_setting,
     write_setting,
 )
+from ig_orchestrator.gui.settings.chrome_tab import ChromeSettingsTab
 from ig_orchestrator.gui.settings.instances_tab import InstancesTab
 from ig_orchestrator.db.downloaded_files_cleanup import purge_downloaded_files
 from ig_orchestrator.db.schema_mode import is_gui_schema
@@ -123,10 +125,14 @@ from ig_orchestrator.gui.theme import Tooltip, compact_icon_button, icon_button
 from ig_orchestrator.gui.treeview_sort import bind_treeview_sort
 from ig_orchestrator.input.batch_creation_service import DuplicateBatchNameError
 from ig_orchestrator.models import AccountHistoryStatus
-from ig_orchestrator.orchestration.processing_policy import (
-    read_stories_first_enabled,
-    write_stories_first_enabled,
+from ig_orchestrator.gui.settings.run_tab import RunSettingsTab
+from ig_orchestrator.gui.shared.easy_mode import (
+    EASY_ITEMS,
+    EASY_SETTING_KEY,
+    parse_easy_keys,
+    serialize_easy_keys,
 )
+from ig_orchestrator.settings import SettingsError, load_settings
 
 
 class SettingsDialogWithTabs:
@@ -151,10 +157,13 @@ class SettingsDialogWithTabs:
         # Build tabs
         self._build_general_tab()
         self._build_ui_tab()
+        self._build_run_tab()
         self._build_processing_tab()
         self._build_catalog_tab()
         self._build_instances_tab()
+        self._build_chrome_tab()
         self._build_notify_tab()
+        self._build_easy_mode_tab()
 
         # Buttons
         button_frame = ttk.Frame(main_frame)
@@ -170,6 +179,30 @@ class SettingsDialogWithTabs:
             self.dialog, root_for_center, root_for_center.state() == "zoomed"
         )
         bind_escape_close(self.dialog, on_close=self._on_cancel)
+
+    def _build_easy_mode_tab(self) -> None:
+        frame = ttk.Frame(self.notebook, padding=12)
+        self.notebook.add(frame, text=t("settings.tabs.easy"))
+        enabled = parse_easy_keys(_gui_setting(self.connection, EASY_SETTING_KEY, ""))
+        self.easy_item_vars: dict[str, tk.BooleanVar] = {}
+        ttk.Label(frame, text=t("settings.easy.intro"), wraplength=420, justify="left").grid(
+            row=0, column=0, sticky="w", pady=(0, 8)
+        )
+        row = 1
+        for kind, title_key in (("button", "settings.easy.buttons"), ("check", "settings.easy.checks")):
+            ttk.Label(frame, text=t(title_key), font=("TkDefaultFont", 9, "bold")).grid(
+                row=row, column=0, sticky="w", pady=(6, 2)
+            )
+            row += 1
+            for key, item_kind, _default in EASY_ITEMS:
+                if item_kind != kind:
+                    continue
+                var = tk.BooleanVar(value=key in enabled)
+                self.easy_item_vars[key] = var
+                ttk.Checkbutton(frame, text=t(f"easy.item.{key}"), variable=var).grid(
+                    row=row, column=0, sticky="w", padx=(12, 0)
+                )
+                row += 1
 
     def _build_general_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
@@ -213,21 +246,24 @@ class SettingsDialogWithTabs:
                 variable=self.window_position,
             ).grid(row=0, column=index, sticky="w", padx=(0, 16))
 
+    def _build_run_tab(self) -> None:
+        self.run_tab: RunSettingsTab | None = None
+        if not is_gui_schema(self.connection):
+            return
+        try:
+            env_settings = load_settings()
+        except SettingsError:
+            frame = ttk.Frame(self.notebook, padding=12)
+            ttk.Label(frame, text=t("run.unavailable"), wraplength=500).pack(anchor="w")
+            self.notebook.add(frame, text=t("settings.tabs.run"))
+            return
+        self.run_tab = RunSettingsTab(self.notebook, self.connection, env_settings)
+        self.notebook.add(self.run_tab, text=t("settings.tabs.run"))
+
     def _build_processing_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(frame, text=t("settings.tabs.processing"))
 
-        self.stories_first = tk.BooleanVar(
-            value=read_stories_first_enabled(self.connection)
-        )
-        ttk.Checkbutton(
-            frame,
-            text=t("settings.stories_first"),
-            variable=self.stories_first,
-        ).grid(row=0, column=0, sticky="w")
-        ttk.Label(frame, text=t("settings.stories_first_help"), wraplength=500).grid(
-            row=1, column=0, sticky="w", pady=(2, 12)
-        )
         self.rename_engine_var = tk.StringVar(value=read_engine(self.connection))
         ttk.Label(frame, text=t("settings.rename_engine")).grid(row=3, column=0, sticky="w", pady=(14, 0))
         engines = ttk.Frame(frame)
@@ -294,6 +330,9 @@ class SettingsDialogWithTabs:
         ttk.Label(frame, text=t("settings.trash_retention")).grid(row=11, column=0, sticky="w", pady=(14, 0))
         self.trash_retention_var = tk.StringVar(value=str(configured_retention_days(self.connection) or 0))
         ttk.Entry(frame, textvariable=self.trash_retention_var, width=8).grid(row=12, column=0, sticky="w")
+        ttk.Label(frame, text=t("settings.accountcheck_reuse")).grid(row=13, column=0, sticky="w", pady=(14, 0))
+        self.accountcheck_reuse_var = tk.StringVar(value=str(reuse_hours(self.connection)))
+        ttk.Entry(frame, textvariable=self.accountcheck_reuse_var, width=8).grid(row=14, column=0, sticky="w")
         ttk.Label(frame, text=t("settings.staging_root")).grid(row=7, column=0, sticky="w", pady=(14, 0))
         self.staging_root_var = tk.StringVar(value=staging_root_setting(self.connection))
         ttk.Entry(frame, textvariable=self.staging_root_var, width=48).grid(row=8, column=0, sticky="w")
@@ -311,6 +350,10 @@ class SettingsDialogWithTabs:
             InstancesTab(self.notebook, self.connection),
             text=t("settings.tabs.instances"),
         )
+
+    def _build_chrome_tab(self) -> None:
+        self.chrome_tab = ChromeSettingsTab(self.notebook, self.connection)
+        self.notebook.add(self.chrome_tab, text=t("settings.tabs.chrome"))
 
     def _build_notify_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
@@ -332,6 +375,26 @@ class SettingsDialogWithTabs:
         )
         ttk.Entry(frame, textvariable=self.target_var, width=32).grid(
             row=2, column=0, sticky="w", pady=(0, 8)
+        )
+
+        ttk.Label(frame, text=t("settings.notify_bot_hint"), foreground="#555").grid(
+            row=7, column=0, sticky="w", pady=(0, 2)
+        )
+        bot_frame = ttk.Frame(frame)
+        bot_frame.grid(row=8, column=0, sticky="w", pady=(0, 8))
+        ttk.Label(bot_frame, text=t("settings.notify_bot_token")).grid(row=0, column=0, sticky="w")
+        self.bot_token_var = tk.StringVar(
+            value=_gui_setting(self.connection, "notify.bot_token", "")
+        )
+        ttk.Entry(bot_frame, textvariable=self.bot_token_var, width=48, show="•").grid(
+            row=0, column=1, sticky="w", padx=(6, 0)
+        )
+        ttk.Label(bot_frame, text=t("settings.notify_bot_chat_id")).grid(row=1, column=0, sticky="w")
+        self.bot_chat_id_var = tk.StringVar(
+            value=_gui_setting(self.connection, "notify.bot_chat_id", "")
+        )
+        ttk.Entry(bot_frame, textvariable=self.bot_chat_id_var, width=24).grid(
+            row=1, column=1, sticky="w", padx=(6, 0)
         )
 
         ttk.Label(frame, text=t("settings.notify_template")).grid(
@@ -376,11 +439,19 @@ class SettingsDialogWithTabs:
             frame,
             text=t("settings.notify_test"),
             command=self._send_test_notification,
-        ).grid(row=7, column=0, sticky="w", pady=(12, 0))
+        ).grid(row=9, column=0, sticky="w", pady=(12, 0))
 
     def _on_save(self) -> None:
         """Apply changes and close dialog."""
+        if self.run_tab is not None:
+            problem = self.run_tab.validate()
+            if problem is not None:
+                self.run_tab.save()  # shows the error; nothing is stored
+                return
         if is_gui_schema(self.connection):
+            if not self.chrome_tab.save():  # validates the ranges; shows the error and keeps the dialog open
+                self.notebook.select(self.chrome_tab)
+                return
             # Language
             if self.language.get() != current_language():
                 self.connection.execute(
@@ -406,14 +477,33 @@ class SettingsDialogWithTabs:
                 (self.window_position.get(),),
             )
 
-            # Stories first
-            write_stories_first_enabled(self.connection, self.stories_first.get())
+            # Easy mode items (hover)
+            self.connection.execute(
+                """
+                INSERT INTO app_settings (key, value, value_type, updated_at)
+                VALUES (?, ?, 'TEXT', datetime('now'))
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    EASY_SETTING_KEY,
+                    serialize_easy_keys(
+                        {k for k, v in self.easy_item_vars.items() if v.get()}
+                    ),
+                ),
+            )
+
+            # Run settings (includes processing.stories_first)
+            self.run_tab.save() if self.run_tab is not None else None
 
             # Renamer and accounts_lite mirror
             write_setting(self.connection, "renaming.engine", self.rename_engine_var.get())
             write_setting(self.connection, "renaming.preview", "1" if self.rename_preview_var.get() else "0", "BOOLEAN")
             retention = self.trash_retention_var.get().strip()
             write_setting(self.connection, "trash.retention_days", retention if retention.isdigit() else "0")
+            reuse = self.accountcheck_reuse_var.get().strip()
+            write_setting(self.connection, REUSE_SETTING, reuse if reuse.isdigit() else str(DEFAULT_REUSE_HOURS))
             write_setting(self.connection, "staging.root", self.staging_root_var.get().strip().rstrip("\\/"), "PATH")
             write_setting(self.connection, "staging.after_rename", self.staging_after_var.get())
             write_setting(self.connection, "compat.lite.enabled", "1" if self.lite_mirror_var.get() else "0", "BOOLEAN")
@@ -456,6 +546,8 @@ class SettingsDialogWithTabs:
                 """,
                 (self.target_var.get().strip() or "me",),
             )
+            write_setting(self.connection, "notify.bot_token", self.bot_token_var.get().strip())
+            write_setting(self.connection, "notify.bot_chat_id", self.bot_chat_id_var.get().strip())
             self.connection.execute(
                 """
                 INSERT INTO app_settings (key, value, value_type, updated_at)
@@ -506,7 +598,14 @@ class SettingsDialogWithTabs:
             from ig_orchestrator.settings import load_settings
 
             settings = load_settings()
-            asyncio.run(_send_test_telegram(settings, self.target_var.get().strip() or "me"))
+            asyncio.run(
+                _send_test_telegram(
+                    settings,
+                    self.target_var.get().strip() or "me",
+                    bot_token=self.bot_token_var.get(),
+                    bot_chat_id=self.bot_chat_id_var.get(),
+                )
+            )
         except Exception as exc:
             messagebox.showerror(
                 t("settings.notify_test"), str(exc), parent=self.dialog
@@ -542,8 +641,10 @@ class SettingsDialogMixin:
         if dialog.saved and dialog.language.get() != current_language():
             return
         if dialog.saved:
+            self.easy_keys = parse_easy_keys(_gui_setting(self.connection, EASY_SETTING_KEY, ""))
             self.catalog_colors = load_catalog_colors(self.connection)
             self._refresh_catalog()
+            self._update_batch_eta()  # the pauses may have changed
 
 
     def _pick_catalog_color(self, parent: tk.Toplevel, key: str) -> None:

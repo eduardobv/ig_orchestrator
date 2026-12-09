@@ -33,6 +33,13 @@ def path_is_hidden(path: str, *, hide_deleted: bool, hide_inactive: bool) -> boo
     return False
 
 
+def path_has_suffix(path: str, kind: str | tuple[str, ...]) -> bool:
+    """True when any folder of *path* ends in a *kind* suffix (``'deleted'`` / ``'inactive'``, or both)."""
+
+    kinds = (kind,) if isinstance(kind, str) else kind
+    return any(folder_suffix_kind(name) in kinds for name in split_destination_path(path))
+
+
 @dataclass
 class CatalogTreeNode:
     name: str
@@ -53,15 +60,19 @@ def build_catalog_tree(
     extra_folder_paths: list[str] | None = None,
     hide_deleted: bool = False,
     hide_inactive: bool = False,
+    only_suffix: str | tuple[str, ...] | None = None,
 ) -> list[CatalogTreeNode]:
     """Group catalog entries into a folder tree; usernames are leaves.
 
     ``extra_folder_paths`` adds folders that hold no account yet (e.g. just created).
     ``hide_deleted`` / ``hide_inactive`` drop folders suffixed ``-Deleted`` / ``-Inactive`` (and what they
     hold) from the tree only; the data and the folder pickers are untouched.
+    ``only_suffix`` (``'deleted'`` / ``'inactive'`` / a tuple of both) keeps *only* the folders under those suffixes.
     """
 
     def hidden(path: str) -> bool:
+        if only_suffix:
+            return not path_has_suffix(path, only_suffix)
         return (hide_deleted or hide_inactive) and path_is_hidden(
             path, hide_deleted=hide_deleted, hide_inactive=hide_inactive
         )
@@ -144,5 +155,6 @@ __all__ = [
     "UNROUTED_PATH",
     "build_catalog_tree",
     "folder_suffix_kind",
+    "path_has_suffix",
     "path_is_hidden",
 ]

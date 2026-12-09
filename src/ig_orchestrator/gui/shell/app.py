@@ -137,25 +137,36 @@ from ig_orchestrator.gui.shared.helpers import (
 )
 
 
+from ig_orchestrator.gui.batch_accounts.account_actions import AccountActionsMixin
+from ig_orchestrator.gui.batch_accounts.bot_complete_actions import BotCompleteMixin
 from ig_orchestrator.gui.batch_accounts.panel import BatchAccountsPanelMixin
 from ig_orchestrator.gui.batch_accounts.problem_urls import ProblemUrlsMixin
 from ig_orchestrator.gui.batch_accounts.progress import BatchProgressMixin
 from ig_orchestrator.gui.batches.dialog import BatchesDialogMixin
 from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
+from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.chrome.menubar import MenubarMixin
 from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
 from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
 from ig_orchestrator.gui.editor.panel import EditorPanelMixin
 from ig_orchestrator.gui.run.controller import RunControllerMixin
 from ig_orchestrator.gui.library.catalog_advanced import CatalogAdvancedMixin
+from ig_orchestrator.gui.library.media_preview import MediaPreviewMixin
 from ig_orchestrator.gui.library.index_actions import IndexActionsMixin
 from ig_orchestrator.gui.shared.window_position import install_auto_centering
+from ig_orchestrator.gui.shared.easy_mode import (
+    EASY_SETTING_KEY,
+    install_easy_mode_hover,
+    parse_easy_keys,
+)
 from ig_orchestrator.gui.library.staging_panel import StagingPanelMixin
 from ig_orchestrator.gui.run.integrated_rename import IntegratedRenameMixin
+from ig_orchestrator.gui.quarantine.mixin import QuarantineMixin
 from ig_orchestrator.gui.run.rename import RenameMixin
 from ig_orchestrator.gui.settings.dialog import SettingsDialogMixin
 from ig_orchestrator.gui.exchange.publish_dialog import PublishDialogMixin
 from ig_orchestrator.gui.exchange.pull_dialog import PullDialogMixin
+from ig_orchestrator.gui.library.account_status_dialog import AccountStatusMixin
 from ig_orchestrator.gui.library.audit_dialog import LibraryAuditMixin
 from ig_orchestrator.gui.library.fsops_actions import FsOpsActionsMixin
 from ig_orchestrator.gui.library.lifecycle_actions import AccountLifecycleActionsMixin
@@ -191,9 +202,12 @@ def launch_gui(
 
 class InstagramOrchestratorApp(
     CatalogPanelMixin,
+    ChromeScanMixin,
     EditorPanelMixin,
     BatchAccountsPanelMixin,
     BatchProgressMixin,
+    AccountActionsMixin,
+    BotCompleteMixin,
     ProblemUrlsMixin,
     MenubarMixin,
     ToolbarMixin,
@@ -205,9 +219,11 @@ class InstagramOrchestratorApp(
     IntegratedRenameMixin,
     IndexActionsMixin,
     CatalogAdvancedMixin,
+    MediaPreviewMixin,
     StagingPanelMixin,
     StoriesInboxMixin,
     LibraryAuditMixin,
+    AccountStatusMixin,
     LibraryImportMixin,
     FsOpsActionsMixin,
     AccountLifecycleActionsMixin,
@@ -215,6 +231,7 @@ class InstagramOrchestratorApp(
     LibraryScanActionsMixin,
     PullDialogMixin,
     PublishDialogMixin,
+    QuarantineMixin,
 ):
     def __init__(
         self,
@@ -232,6 +249,9 @@ class InstagramOrchestratorApp(
             connection,
             batch_json_path=batch_json_path,
         )
+        self.catalog_service.include_archived = (
+            _gui_setting(connection, "ui.catalog_show_archived", "1") == "1"
+        )
         self.catalog_entries = self.catalog_service.list_entries()
         self.today_catalog_usernames = list_usernames_active_on_date(
             connection, date.today()
@@ -246,6 +266,9 @@ class InstagramOrchestratorApp(
         self.rename_new_accounts: tuple[NewAccountRenameParameters, ...] = ()
         self.last_run_was_dry_run = False
         self.dry_run_var = tk.BooleanVar(value=False)
+        # Easy mode: session-only (never persisted), always off at startup.
+        self.easy_mode_var = tk.BooleanVar(value=False)
+        self.easy_keys = parse_easy_keys(_gui_setting(connection, EASY_SETTING_KEY, ""))
         self.active_batch_id: int | None = None
         self.paused_batch_id: int | None = None
         self.cancel_requested = False
@@ -275,20 +298,30 @@ class InstagramOrchestratorApp(
         )
         self.default_date_var = tk.StringVar(value=today)
         self.catalog_filter_var = tk.StringVar()
-        self.catalog_show_deleted_var = tk.BooleanVar(
-            value=_gui_setting(connection, "ui.catalog_show_deleted", "0") == "1"
+        # One mode instead of two checkboxes: normal | deleted | inactive | both | only_deleted | only_inactive
+        # (older installs keep their choice through the legacy show_deleted / show_inactive settings).
+        legacy_deleted = _gui_setting(connection, "ui.catalog_show_deleted", "0") == "1"
+        legacy_inactive = _gui_setting(connection, "ui.catalog_show_inactive", "0") == "1"
+        legacy_mode = (
+            "both" if legacy_deleted and legacy_inactive
+            else "deleted" if legacy_deleted
+            else "inactive" if legacy_inactive
+            else "normal"
         )
-        self.catalog_show_inactive_var = tk.BooleanVar(
-            value=_gui_setting(connection, "ui.catalog_show_inactive", "0") == "1"
+        self.catalog_suffix_mode_var = tk.StringVar(
+            value=_gui_setting(connection, "ui.catalog_suffix_mode", legacy_mode)
         )
         self.batch_filter_var = tk.StringVar()
         self.batch_count_var = tk.StringVar(value=t("label.batch_count", count=0))
+        self.batch_urls_var = tk.StringVar(value=t("label.batch_urls", count=0))
+        self.batch_eta_var = tk.StringVar(value=t("label.batch_eta", time="--"))
         self.username_var = tk.StringVar()
         self._editor_bound_username = ""
         self.account_date_var = tk.StringVar(value=today)
         self.stories_var = tk.BooleanVar(value=False)
         self.new_account_var = tk.BooleanVar(value=False)
         self.catalog_update_var = tk.BooleanVar(value=False)
+        self.renew_var = tk.BooleanVar(value=False)
         self.priority_var = tk.BooleanVar(value=False)
         self.owner_id_var = tk.StringVar()
         self.start_init_date_var = tk.StringVar()
@@ -313,12 +346,20 @@ class InstagramOrchestratorApp(
         )
         self.root.minsize(860, 680)
         self._build_widgets()
+        install_easy_mode_hover(self.root, self._easy_mode_on, lambda: self.easy_keys)
         self.batch_name_var.trace_add("write", lambda *_: self._update_batch_context())
         self._refresh_catalog()
         self._refresh_table()
         self._update_pending_button_label()
         self._update_batch_context()
         self.root.after(600, self._fsops_startup)
+
+
+    def _easy_mode_on(self) -> bool:
+        try:
+            return bool(self.easy_mode_var.get())
+        except tk.TclError:
+            return False
 
 
     def _build_widgets(self) -> None:
@@ -359,13 +400,16 @@ class InstagramOrchestratorApp(
             tooltip=t("tooltip.execute"),
         )
         self.execute_button.grid(row=0, column=3, padx=(0, 2))
+        # Pause/resume shares the Run cell: only one of the two is visible
+        # (see RunControllerMixin._sync_run_pause_buttons).
         self.pause_button = icon_button(
             top,
             image=self.icons.get("pause"),
             command=self._toggle_pause_resume,
             tooltip=t("tooltip.pause"),
         )
-        self.pause_button.grid(row=0, column=4, padx=(0, 2))
+        self.pause_button.grid(row=0, column=3, padx=(0, 2))
+        self.pause_button.grid_remove()
         self.pause_button.state(["disabled"])
         self.cancel_button = icon_button(
             top,
@@ -373,7 +417,7 @@ class InstagramOrchestratorApp(
             command=self._cancel_process,
             tooltip=t("tooltip.stop"),
         )
-        self.cancel_button.grid(row=0, column=5, padx=(0, 8))
+        self.cancel_button.grid(row=0, column=4, padx=(0, 8))
         self.cancel_button.state(["disabled"])
         self.rename_button = icon_button(
             top,
@@ -381,25 +425,35 @@ class InstagramOrchestratorApp(
             command=self._rename_manual_files,
             tooltip=t("tooltip.rename"),
         )
-        self.rename_button.grid(row=0, column=6, padx=(0, 2))
+        self.rename_button.grid(row=0, column=5, padx=(0, 2))
         self.rename_button.state(["disabled"])
+        # Kept (state logic still configures it) but hidden: the manual
+        # rename command lives in the Lote menu only.
         self.rename_manual_button = icon_button(
             top,
             image=self.icons.get("terminal"),
             command=self._show_manual_rename_command,
             tooltip=t("tooltip.rename_manual"),
         )
-        self.rename_manual_button.grid(row=0, column=7, padx=(0, 2))
+        self.rename_manual_button.grid(row=0, column=8, padx=(0, 2))
+        self.rename_manual_button.grid_remove()
         self.stories_button = icon_button(
             top,
             image=self.icons.get("stories"),
             command=self._open_stories_inbox,
             tooltip=t("tooltip.stories"),
         )
-        self.stories_button.grid(row=0, column=8, padx=(0, 12))
+        self.stories_button.grid(row=0, column=6, padx=(0, 2))
+        self.pull_button = icon_button(
+            top,
+            image=self.icons.get("pull"),
+            command=self._open_pull_dialog,
+            tooltip=t("tooltip.pull"),
+        )
+        self.pull_button.grid(row=0, column=7, padx=(0, 12))
         ttk.Label(top, text=t("label.batch_name")).grid(row=0, column=9, sticky="w")
         self.batch_name_entry = ttk.Entry(
-            top, textvariable=self.batch_name_var, width=48
+            top, textvariable=self.batch_name_var, width=38
         )
         self.batch_name_entry.grid(row=0, column=10, sticky="ew", padx=(6, 12))
         bind_edit_context_menu(self.batch_name_entry)
@@ -407,6 +461,12 @@ class InstagramOrchestratorApp(
         ttk.Label(top, textvariable=self.default_date_var).grid(
             row=0, column=12, sticky="w", padx=(6, 0)
         )
+
+        self.easy_mode_check = ttk.Checkbutton(
+            top, text=t("label.easy_mode"), variable=self.easy_mode_var
+        )
+        self.easy_mode_check.grid(row=0, column=13, sticky="e", padx=(12, 0))
+        Tooltip(self.easy_mode_check, t("tooltip.easy_mode"))
 
         body = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
         self.body_region = body
@@ -439,10 +499,15 @@ class InstagramOrchestratorApp(
             anchor="w",
             padx=8,
             pady=4,
+            width=1,
             relief="groove",
             bd=1,
         )
-        self.status_button.grid(row=0, column=0, sticky="ew")
+        self.progress_canvas = tk.Canvas(bottom, height=5, highlightthickness=0, bd=0)
+        self.progress_canvas.grid(row=0, column=0, sticky="ew", pady=(0, 2))
+        self.progress_canvas.bind("<Configure>", lambda _e: self._paint_progress())
+        self.run_monitor = None
+        self.status_button.grid(row=1, column=0, sticky="ew")
         self._status_idle_bg = str(self.status_button.cget("bg"))
         self._status_idle_fg = str(self.status_button.cget("fg"))
         self.status_tone = "idle"

@@ -49,8 +49,12 @@ class LogWindow:
     def _open(self) -> None:
         window = tk.Toplevel(self._master)
         window.title(t("log.title"))
-        window.geometry("720x420")
-        window.minsize(420, 240)
+        window.geometry("900x560")
+        window.minsize(520, 320)
+        # Button bar first (side=BOTTOM) so a small window never clips it.
+        button_frame = ttk.Frame(window)
+        button_frame.pack(side=tk.BOTTOM, fill=tk.X, padx=6, pady=6)
+
         frame = ttk.Frame(window, padding=6)
         frame.pack(fill=tk.BOTH, expand=True)
         frame.rowconfigure(0, weight=1)
@@ -81,9 +85,6 @@ class LogWindow:
         text.bind("<Button-3>", lambda event: menu.tk_popup(event.x_root, event.y_root))
 
         # Bottom button bar
-        button_frame = ttk.Frame(window)
-        button_frame.pack(fill=tk.X, padx=6, pady=(6, 0))
-
         clear_btn = ttk.Button(
             button_frame,
             text=t("log.clear"),

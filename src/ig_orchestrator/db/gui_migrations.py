@@ -6,6 +6,9 @@ from pathlib import Path
 from sqlite3 import Connection
 
 from ig_orchestrator.db.connection import connect
+from ig_orchestrator.account_status.schema import ensure_account_status_schema
+from ig_orchestrator.quarantine.schema import ensure_quarantine_schema
+from ig_orchestrator.telemetry.schema import ensure_telemetry_schema
 
 
 SCHEMA_V2_PATH = Path(__file__).resolve().parent / "v2" / "schema.sql"
@@ -87,6 +90,8 @@ def _patch_gui_schema(connection: Connection) -> None:
     """Idempotent lookup/column patches for databases already at v100."""
 
     backup_before_library_migration(connection)
+    ensure_telemetry_schema(connection)
+    ensure_account_status_schema(connection)
 
     connection.execute(
         """
@@ -108,6 +113,57 @@ def _patch_gui_schema(connection: Connection) -> None:
     )
     connection.execute(
         """
+        INSERT OR IGNORE INTO bot_errors
+            (id, code, match_pattern, match_kind, is_retryable, max_retries_override,
+             notify_on_match, notify_template, description, is_active, sort_order)
+        VALUES
+            (7, 'MEDIA_REMOVED', 'Instagram page of the post is unavailable', 'CONTAINS',
+             0, NULL, 0, NULL,
+             'Bot said media not found and the anonymous Instagram page confirms the post is gone; not retried.',
+             1, 7)
+        """
+    )
+    connection.execute(
+        """
+        INSERT OR IGNORE INTO bot_errors
+            (id, code, match_pattern, match_kind, is_retryable, max_retries_override,
+             notify_on_match, notify_template, description, is_active, sort_order)
+        VALUES
+            (8, 'FILE_TOO_LARGE_LINK', 'error_file_too_large_link', 'CONTAINS',
+             1, NULL, 0, NULL,
+             'File over the bot limit; the bot sends a download link that the app downloads directly.',
+             1, 8),
+            (9, 'FILE_TOO_LARGE_DOWNLOAD_FAILED', 'Large file download failed',
+             'CONTAINS', 1, NULL, 0, NULL,
+             'Direct download of the bot link failed (expired link, cut, size mismatch); retried asking the bot for a new link.',
+             1, 9)
+        """
+    )
+    # v4.30.1: internal error codes used by the code (silence, no files...). Without
+    # a row the FK stayed NULL and the bot-down guard never saw the silence.
+    connection.execute(
+        """
+        INSERT OR IGNORE INTO bot_errors
+            (id, code, match_pattern, match_kind, is_retryable, max_retries_override,
+             notify_on_match, notify_template, description, is_active, sort_order)
+        VALUES
+            (10, 'NO_BOT_RESPONSE', 'NO_BOT_RESPONSE', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: the bot did not answer before the timeout.', 0, 10),
+            (11, 'RETRY_PENDING', 'RETRY_PENDING', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: the job is waiting for a retry.', 0, 11),
+            (12, 'NO_FILES_DETECTED', 'NO_FILES_DETECTED', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: the bot answered but no file reached the download folder.', 0, 12),
+            (13, 'MOVE_FILES_FAILED', 'MOVE_FILES_FAILED', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: downloaded files could not be moved.', 0, 13),
+            (14, 'SEND_MESSAGE_FAILED', 'SEND_MESSAGE_FAILED', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: the URL could not be sent to the bot.', 0, 14),
+            (15, 'MANUAL_ACCOUNT_REMOVAL', 'MANUAL_ACCOUNT_REMOVAL', 'CONTAINS', 1, NULL, 0, NULL,
+             'Internal: the account was removed manually from the GUI.', 0, 15)
+        """
+    )
+    _backfill_no_bot_response(connection)
+    connection.execute(
+        """
         INSERT OR IGNORE INTO app_settings (key, value, value_type, updated_at)
         VALUES ('processing.stories_first', '1', 'BOOLEAN', datetime('now'))
         """
@@ -121,6 +177,11 @@ def _patch_gui_schema(connection: Connection) -> None:
     _add_column_if_missing(connection, "downloaded_files", "sha256", "TEXT")
     _add_column_if_missing(connection, "downloaded_files", "updated_at", "TEXT")
     _patch_library_schema(connection)
+    # feat-run-40: account renamed on its own (right click) inside a batch.
+    if connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'batch_accounts'"
+    ).fetchone():
+        _add_column_if_missing(connection, "batch_accounts", "renamed_at", "TEXT")
     _add_column_if_missing(connection, "fs_operations", "payload", "TEXT")
     for column, kind in (("manual_path", "TEXT"), ("destination", "TEXT"), ("account_id", "INTEGER"),
                          ("spec", "TEXT"), ("resolved", "INTEGER DEFAULT 0")):
@@ -143,6 +204,19 @@ def _patch_gui_schema(connection: Connection) -> None:
             last_seen_at TEXT,
             notes TEXT
         )
+        """
+    )
+
+
+def _backfill_no_bot_response(connection: Connection) -> None:
+    """Silent jobs saved before v4.30.1 lost their error type (NULL): restore it."""
+
+    connection.execute(
+        """
+        UPDATE batch_urls
+        SET last_error_id = (SELECT id FROM bot_errors WHERE code = 'NO_BOT_RESPONSE')
+        WHERE last_error_id IS NULL
+          AND last_error_text = 'Telegram bot returned no response before timeout.'
         """
     )
 
@@ -381,6 +455,12 @@ def _patch_library_schema(connection: Connection) -> None:
         ), datetime('now')
         """
     )
+    # feat-gui-38: a published package can be updated in place (revision N+1) and the MAIN side
+    # imports only what is newer than the revision it already has.
+    _add_column_if_missing(connection, "exchange_publications", "revision", "INTEGER NOT NULL DEFAULT 1")
+    _add_column_if_missing(connection, "exchange_imports", "revision", "INTEGER NOT NULL DEFAULT 1")
+    _add_column_if_missing(connection, "exchange_imports", "batch_ids", "TEXT")
+    ensure_quarantine_schema(connection)
 
 
 def backup_before_library_migration(connection: Connection) -> Path | None:

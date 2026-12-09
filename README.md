@@ -28,7 +28,9 @@ El proceso manual original tiene muchas piezas dificiles de auditar: listas de U
 6. Si una cuenta tiene `download_stories = true`, se genera automaticamente la URL de stories.
 7. Las stories (generadas o de entrada) se procesan antes que reels/posts/highlights.
    Con `processing.stories_first` (default, Configuración) el lote hace dos
-   barridas: todas las stories de todas las cuentas, y después el resto.
+   barridas: todas las stories de todas las cuentas (primero las de prioridad,
+   luego por orden de alta en el lote) y después el resto, de la cuenta con menos
+   URLs a la que más (empate: más reels, menos posts, cuenta no nueva, orden del lote).
 8. Los errores temporales se reintentan por rondas, al final de cada barrida.
 9. Los errores definitivos quedan guardados sin reintento.
 10. Los archivos descargados se asocian a la URL que los produjo.
@@ -60,7 +62,7 @@ src/ig_orchestrator/
   input/                 Parser/importador/clasificador de URLs.
   db/                    SQLite, schema y repositorios.
   orchestration/         Orquestadores y politica de reintentos.
-  telegram/              Telethon y parser de respuestas del bot.
+  telegram/              Telethon (eventos + cryptg) y parser de respuestas del bot.
   filesystem/            Carpetas, watcher, clasificacion y movimiento.
   reports/               Reporte Markdown desde SQLite.
 ```
@@ -120,6 +122,22 @@ RETRY_MAX_SECONDS=900
 DOWNLOAD_WAIT_TIMEOUT_SECONDS=300
 DOWNLOAD_STABLE_SECONDS=10
 ```
+
+Variables opcionales de descarga de Telegram (v4.4.1): `TELEGRAM_DOWNLOAD_TEMP_FOLDER` (carpeta propia de descarga; vacío = la de Telegram Desktop), `TELEGRAM_PARALLEL_DOWNLOADS` (4) y `TELEGRAM_WATCHER_FALLBACK` (`false`: no busca ficheros en la carpeta de Telegram Desktop si la descarga directa falla).
+
+Reiniciar lote (v4.11.0): *Lote > Reiniciar desde cero…* vuelve a ejecutar el lote entero desde pendiente. Stories de 1-2 items: se esperan sus adjuntos tras las miniaturas.
+
+Informe de ejecución (v4.10.0): *Lote > Informe de ejecución…* muestra dónde se fue el tiempo de un lote y qué ajustes conviene cambiar.
+
+Cola global de reintentos (v4.9.0): las URLs con error temporal se reintentan todas juntas al final del lote, sin bloquear a las demás cuentas.
+
+Fin de la espera por conteo de items (v4.8.0): cada URL se da por terminada al llegar todos sus ficheros, en vez de esperar 10 s de silencio.
+
+Ajustes de ejecución (v4.7.0): *Configuración > Ejecución* reúne reintentos, descargas, enlace grande, Instagram, Telethon y telemetría; prioridad GUI > `.env` > defecto.
+
+Telemetría (v4.6.0): cada intento queda medido en la base de la GUI (`TELEMETRY_LEVEL`, `TELEMETRY_RETENTION_DAYS`).
+
+Los reels de más de ~50 MB (para los que el bot solo da un enlace) se descargan directamente desde ese enlace (v4.5.0).
 
 Variables opcionales de post-proceso:
 
@@ -974,7 +992,7 @@ Errores reintentables del bot:
 ```text
 The service is overloaded, please try again later.
 geoblock_required
-Media not found or unavailable   # solo 1 reintento (tope propio)
+Media not found or unavailable   # máx. 3 reintentos (tope propio)
 ```
 
 Errores definitivos, sin reintento:
@@ -1003,12 +1021,21 @@ Politica:
 - Despues se procesan URLs manuales.
 - Al final se procesa la cola FIFO de reintentos.
 - Tras `MAX_RETRIES`, se marca `FAILED_FINAL`.
-- `Media not found or unavailable` solo se reintenta **1 vez**, aunque
-  `MAX_RETRIES` sea mayor; luego `FAILED_FINAL`.
+- `Media not found or unavailable` se reintenta como máximo **3 veces**, aunque
+  `MAX_RETRIES` sea mayor; luego `FAILED_FINAL`. Antes de reintentar se consulta la página pública del post en Instagram (sin login): si es la página de error (`PolarisErrorRoot` + `httpErrorPage`) el post ya no existe → `FAILED_FINAL` con tipo `MEDIA_REMOVED`, sin reintentos; si la página es normal (`og:title`) o no se puede saber (muro de login, 429, red caída), se reintenta.
 - Si el bot no devuelve ningún mensaje ni archivo antes del timeout, se registra
   `NO_BOT_RESPONSE`. Se reintenta con la misma política y, al agotar
   `MAX_RETRIES`, termina en `FAILED_FINAL` sin bloquear las URLs siguientes.
+- inst_sync (v4.18.0): `inst_sync\empujar.bat` (PC principal) copia por red el código a otra instancia y avisa si hay que ejecutar allí `inst_sync\sincronizar.bat` (dependencias, SQL, migraciones); ver `inst_sync/README.md`.
+- Renew (v4.17.0): casilla del editor para volver a empezar el renombrado de una cuenta existente (ficheros solo-id de `G:` + descargados, desde la fecha del primer post); ver `docs/manual-usuario.md`.
+- Pausa entre URLs (v4.16.0): `run.bot.between_urls_seconds` (2 s por defecto)
+  espacia los envíos al bot. Tras una URL sin respuesta, la siguiente espera
+  `run.bot.stall_probe_delay_seconds` (10 s); si tampoco responde, la app entra en
+  **modo espera** (aviso en la barra de estado de la GUI) sin enviar más URLs hasta
+  que el bot conteste, y recoge las respuestas de las dos aunque lleguen desordenadas
+  (`run.bot.stall_enabled` lo desactiva). Ajustes en *Configuración > Ejecución*.
 - Backoff por defecto: 90, 180, 360, 720, 900 segundos.
+- Las stories tienen como máximo **2 reintentos** (v4.2.0), porque caducan.
 
 `Stories for {username} not found` se reconoce como patron dinamico. Por
 ejemplo, `Stories for superlisha not found` termina directamente como
@@ -1074,3 +1101,11 @@ El `.gitignore` ya cubre estos archivos.
 - El orquestador solo invoca un comando externo de post-proceso. La logica de
   renombrado, limpieza de duplicados y movimiento final a `G:\4K Stogram` sigue
   fuera de este proyecto y pertenece a Manual Rename Files.
+
+## Cuentas repetidas y username (v4.47.0)
+
+Al agregar una cuenta que ya está en el lote, la GUI ofrece unir sus URLs y stories. Los campos de username no admiten enlaces. Ver `docs/manual-usuario.md` §4.
+
+## Cuarentena de cuentas (v4.46.0)
+
+Las cuentas bloqueadas o canceladas se apartan en `07.QUARANTINE` sin perder URLs ni descargas y se pueden verificar y continuar más tarde. Ver `docs/manual-usuario.md` §5.7.

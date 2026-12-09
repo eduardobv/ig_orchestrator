@@ -1,5 +1,1289 @@
 # Changelog
 
+## v4.53.0 - feat-gui-47: modos de velocidad del escaneo desde Chrome (pestaña «Chrome» en Configuración)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* `chrome_scan/speed.py`: modos **Intenso** (10–25 s entre cuentas · 1,5–3,5 s entre pasos y likes), **Medio** (20–60 s · 2,5–6 s, los valores de siempre) y **Moderado** (45–120 s · 5–12 s). Cada espera es aleatoria dentro del rango del modo.
+* **Configuración > Chrome** (pestaña nueva): edita mín y máx de cada modo (validados: entre cuentas 10–3600 s, entre pasos 1000–600000 ms, mín ≤ máx; nada se guarda si algo es inválido), elige el modo por defecto y «Restaurar valores por defecto». El ajuste «pedir confirmación antes de guardar el lote» se movió aquí desde General.
+* **Preparar escaneo en Chrome…**: selector **Velocidad** (preseleccionado el modo por defecto) que muestra los tiempos; aviso si se combina Intenso con likes. El job lleva `options.speed_mode` y los dos rangos: **Chrome no se configura**.
+
+### Cambiado (userscript v3.4.0)
+* En un job ya no se aplica el enfriamiento entre cuentas de stories de «⚙ Story» (es del uso manual): entre cuentas manda solo la espera del modo. Los demás tiempos de stories se siguen heredando de «⚙ Story».
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/speed.py`, `src/ig_orchestrator/gui/settings/chrome_tab.py`, `tests/chrome_scan/test_speed.py`, `tasks/done/v4/feat-gui-47.md`.
+* Modificados: `chrome_scan/job.py`, `gui/chrome_scan/mixin.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md}`, `chrome_scan/{CLAUDE,MODULE}.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, versión.
+
+### Pruebas
+* pytest: valores por defecto, ida y vuelta, rangos inválidos rechazados sin escribir nada, valor guardado corrupto → por defecto, el job lleva modo y rangos; la pestaña se construye y guarda con Tk real. **No probado en Chrome real**: que los tiempos del modo se noten en un job (las esperas se ven en el texto de estado bajo los botones).
+* Los valores de Intenso son una propuesta, **no un mínimo probado sin límite de Instagram**; el job se aborta ante el primer 429/403.
+
+## v4.52.0 - feat-gui-46: userscript con interruptor «Automatic» y panel reorganizado
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido / cambiado (userscript v3.3.0)
+* Interruptor **Automatic** arriba de la botonera A. **Activado**: solo los botones del escáner de jobs (**▶ Escanear**, **🔌 Conectar**, **↻ Reanudar**, **🛑 Parar**) y se oculta la botonera de iconos de abajo (B). **Desactivado**: los botones de descarga manual (Cerrar, Username, URL, Story, Download story, Forzar, ⚙ Story, Atrás) y la botonera B. El grupo visible se coloca siempre justo bajo el interruptor (se ocultan los del otro modo, no solo se atenúan). El modo se recuerda (localStorage) y un job en curso en la pestaña fuerza el modo automático al recargar.
+* Etiquetas cortas: «Conectar con el GUI» → **🔌 Conectar**, «Escanear job» → **▶ Escanear**, «Reanudar job» → **↻ Reanudar**.
+* Nuevo **🛑 Parar** en el grupo automático (la botonera B, donde estaba el único 🛑, queda oculta en ese modo). Escape 1,5 s sigue valiendo.
+* Colores: fondos oscuros para el texto blanco (se sustituyeron azul claro `#3897f0`, amarillo `#f39c12`, naranja, rosa, verde y violeta claros). El botón de conectar no tenía regla de fondo y quedaba blanco sobre claro (ilegible).
+
+### Archivos
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `docs/{manual-usuario,tutorial-v3,plan-v3-features,arquitectura-v3}.md`, `tasks/done/v4/feat-gui-46.md` (nuevo), versión. Sin cambios en el GUI de la app.
+
+### Pruebas
+* Node: 23 pruebas (`uiModoAutomatico`); `node --check`; pytest completo. **No probado en Chrome real** (disposición visual y contraste a revisar a ojo).
+
+## v4.51.1 - fix: el importador de Chrome reconoce los carruseles ya descargados (feat-gui-42)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Problema
+En el batch 373 (`adriannaeves`) entraron 6 posts fijados que ya estaban en disco. Son carruseles: el id del post (shortcode) no coincide con los ids de sus diapositivas, que son los que llevan los ficheros y `media_index` (las diapositivas se crean 1,5–54 s antes que el post). Al no coincidir, el importador los daba por nuevos y el bot los volvió a bajar: duplicados al renombrar.
+
+### Corregido
+* `chrome_scan/result.py`: un post cuenta como **ya en disco** si su id coincide con un fichero de la cuenta (como antes) **o** si hay un post/reel de la cuenta (kind 0/1; no stories ni destacadas) con id hasta **180 s por debajo** (`CAROUSEL_WINDOW_SECONDS`; ids = milisegundos << 23). Un fichero posterior no oculta un post anterior. Cubre también el carrusel más nuevo en disco, cuyo id queda por encima del corte (máximo de ids de diapositivas) y reaparecería como nuevo en cada escaneo.
+* Riesgo conocido: dos posts de la misma cuenta publicados con menos de 3 min de diferencia (el segundo se tomaría por descargado).
+
+### Archivos
+* Modificados: `src/ig_orchestrator/chrome_scan/{result.py,CLAUDE.md}`, `tests/chrome_scan/test_chrome_scan.py`, `docs/tutorial-v3.md`, `tasks/done/v4/feat-gui-42.md`, versión. Sin cambios en el userscript (los fijados se siguen devolviendo todos; el filtrado es del importador).
+
+### Pruebas
+* pytest: carruseles con diapositivas en disco no entran; story justo debajo no oculta un post; post lejano entra; la ventana solo mira hacia abajo. Comprobado contra la base real (solo lectura): las 6 URLs del batch 373 salen como ya en disco. Los duplicados ya creados en disco no se tocan.
+
+## v4.51.0 - feat-gui-45: escaneo desde Chrome, fase 4 (verificar recientes)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* Userscript v3.2.0: con `recent_check` 24/48 el escaneo no se detiene hasta haber visto N posts **no fijados** en cada grid (posts y Reels; con `max_pages` como tope) y devuelve en `gaps` los que no están en `known_recent_ids` y son `<=` corte (los `>` ya van en `urls`). Cubre posts archivados y desarchivados después. Si el tope de páginas impide ver N, nota en el resultado (y no se marca `CUTOFF_NOT_REACHED` si el corte sí se alcanzó). Núcleo puro: `jobCalcularGaps`, `jobRecientesNoFijados`, `jobListaConFijados`.
+* Menú contextual de cuenta del catálogo: **Verificar últimos 48 en Chrome…** (abre «Preparar escaneo» con `recent_check` = 48 preseleccionado; usa el corte real de la cuenta).
+* El GUI ya generaba `known_recent_ids` e importaba `gaps` como URLs «recuperadas (antes ocultas)» (fases 1–2); el importador sigue descartando lo que esté en `media_index`.
+
+### Archivos
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `gui/chrome_scan/mixin.py`, `gui/catalog/panel.py`, `gui/shared/locales/{es,en}.json`, `tests/chrome_scan/test_chrome_scan.py`, `chrome_scan/CLAUDE.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `tasks/done/v4/feat-gui-45.md` (nuevo), versión.
+
+### Pruebas
+* Node: 22 pruebas (grid simulado: id intermedio ausente de disco aparece en `gaps`, presente no; fijados y `>` corte fuera; fijado antiguo sin icono). pytest: gap ya en disco descartado al importar. Sin probar en Chrome real.
+
+## v4.50.0 - feat-gui-44: escaneo desde Chrome, fase 3 (puente HTTP local)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* `chrome_scan/bridge.py`: `ScanBridge`, servidor HTTP **solo en 127.0.0.1**, puerto efímero, token aleatorio por job (`X-Token`, comparación en tiempo constante). Endpoints `GET /health`, `GET /job`, `POST /progress`, `POST /result`; token incorrecto = 401, cuerpo > 5 MB = 413 (sin leerlo), JSON inválido = 400, `job_id`/esquema desconocidos = 400. Solo datos: nada recibido se ejecuta. Se apaga con el resultado final, con Cancelar o a las 12 h. El hilo no toca Tk: encola `BridgeEvent` y la ventana los lee con `after()`.
+* Diálogo «Preparar escaneo en Chrome»: botón **Iniciar y esperar a Chrome** (junto a «Generar y copiar job»). Abre la ventana «Esperando a Chrome» con el **código de enlace** `puerto:token`, progreso en vivo (cuenta N/M, URLs, stories, última URL) y **Detener el puente / Cancelar**.
+* Al llegar el resultado final (también parcial/abortado) se ejecuta la importación de la fase 1 («crear y guardar»). Ajuste **Configuración > General > Chrome: pedir confirmación antes de guardar** (`chrome.confirm_before_save`, por defecto sí; muestra la vista previa y pregunta).
+* Userscript v3.1.0: botón **🔌 Conectar con el GUI** (botonera A, tras «▶ Escanear job»): pide el código, hace `GET /job` y arranca el runner con el puente; `POST /progress` tras cada cuenta y `POST /result` al terminar/abortar. Si el puente no responde, el resultado queda en el modal Copiar (modo fase 2). `@grant GM_xmlhttpRequest`, `@connect 127.0.0.1`; peticiones con `timeout`, `anonymous: true` (sin cookies) y token en cabecera. 🛑 (`user_stop`) no envía resultado final: el puente sigue vivo para «Reanudar job».
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/bridge.py`, `tests/chrome_scan/test_bridge.py`, `tasks/done/v4/feat-gui-44.md`.
+* Modificados: `gui/chrome_scan/mixin.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `chrome_scan/{CLAUDE,MODULE}.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, versión.
+
+### Pruebas
+* pytest: 13 pruebas del puente con `http.client` en puerto libre (token, 413, 400, 404, progreso, resultado, TTL, parada). Node: 19 pruebas del núcleo puro (código de enlace y cuerpo de progreso nuevos).
+* **No probado**: `GM_xmlhttpRequest` real a 127.0.0.1 desde Tampermonkey ni el ciclo completo con Chrome (requiere la prueba pendiente del POC `tasks/spikes/poc_bridge/`). Si el POC falla, la variante «archivo» (`GM_download` + vigilancia de carpeta) sigue pendiente.
+
+## v4.49.1 - fix: fijados y documentación del escaneo desde Chrome (feat-gui-43)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Cambiado
+* Userscript v3.0.1: **todos los fijados** (nuevos o antiguos) entran en las URLs del resultado; el GUI los filtra al importar contra `media_index` (SQLite). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden y ya no corta el escaneo. El corte sigue siendo «primer no fijado con id <= corte» (no necesita que exista el post del corte).
+* Documentación: `userscript/CLAUDE.md` reescrito (mapa del código, estado, fases, claves `GM_setValue`), `userscript/MODULE.md` eliminado (unificado), nuevo `src/ig_orchestrator/chrome_scan/CLAUDE.md` (reparto GUI/script y contrato), mapa del `CLAUDE.md` raíz.
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/CLAUDE.md`, `tests/userscript/{__init__,test_userscript_node}.py`.
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `CLAUDE.md`, `docs/{tutorial-v3,arquitectura-v3}.md`, `tasks/done/v4/feat-gui-43.md`, versión. Eliminado: `userscript/MODULE.md`.
+
+### Pruebas
+* Node: 17 pruebas del núcleo puro (incluye cuenta de 800 posts con borrado y fijado sin detectar); pytest lanza `node --check` y el test Node. Sin probar en Chrome real.
+
+## v4.49.0 - feat-gui-43: escaneo desde Chrome, fase 2 (userscript en el repo con runner de job)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* El userscript `tampermonkey-save-url.js` (antes en `ManualRenameFiles/script`) y su `CLAUDE.md` pasan a `userscript/`, mantenidos desde este repo (v3.0 del script, desde 2.6).
+* **▶ Escanear job** / **Reanudar job** (botonera A): runner de `ig-scan-job/1` → `ig-scan-result/1`, entrada y salida por pegado (modal Copiar con «Descargar .json»). Máquina de estados persistente en `GM_setValue` (sobrevive a navegación/F5), una sola pestaña, cero llamadas a la API salvo las de stories, aborta todo el job ante 429/401/403/checkpoint/login, 🛑/Escape largo = parada limpia con resultado parcial, wake lock de pantalla, like opcional.
+* `descargarStories` devuelve un resumen (usado por el runner); los errores de sesión/límite llevan código de aborto.
+
+### Archivos
+* Nuevos: `userscript/{tampermonkey-save-url.js,CLAUDE.md}`, `userscript/tests/test_pure_core.js`, `tasks/done/v4/feat-gui-43.md`.
+* Modificados: `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `tasks/spikes/prompts_chrome_batch_automation.md` (la fase 3 pasa a feat-gui-44), versión.
+
+### Pruebas
+* `node --check` del script y `node userscript/tests/test_pure_core.js` (15 pruebas del núcleo puro: shortcode→id, validación del job, corte/fijados/duplicados, clasificación de página, contrato del resultado). **No se pudo probar en Chrome/Tampermonkey real**: DOM de Instagram, navegación y stories quedan para la prueba manual guiada.
+
+## v4.48.0 - feat-gui-42: escaneo de cuentas desde Chrome (fase 1: job por portapapeles, resultado pegado)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* **Preparar escaneo en Chrome…** (clic derecho en cuenta/carpeta, menú Catálogo, y «(favoritos)» en el menú Catálogo): genera un job `ig-scan-job/1` para el script de Tampermonkey y lo copia al portapapeles (copia en `data/chrome_jobs/<job_id>.json`, ignorada por git). Solo cuentas ENABLED, fuera de `07.QUARANTINE` y de carpetas `-Deleted`/`-Inactive`. Corte por cuenta = máximo `max_media_id` de kind 0/1 (todos los ids como string). Las cuentas sin ficheros en disco no entran y se listan en un aviso. Diálogo: tope 1–50 (50), like (no), stories (sí), «verificar últimos N» 0/24/48 (solo se serializa; lo implementa la fase 4) y aviso de índice desfasado (>7 días) con «Sincronizar con disco».
+* **Archivo > Importar resultado de Chrome…**: pega un `ig-scan-result/1`, valida esquema y `job_id` conocido, vista previa por cuenta y crea un lote **guardado** (`Chrome_<fecha>_<carpeta>`) con `download_stories=False`, sin URLs ya en disco (id desde shortcode), carruseles plegados, cuentas repetidas unidas y estados no OK listados aparte. Resultado parcial (`aborted`) se importa y avisa de las cuentas pendientes; owner ids nuevos se guardan en el catálogo con confirmación.
+
+### Archivos
+* Nuevos: `chrome_scan/{__init__,job,result}.py`, `chrome_scan/MODULE.md`, `gui/chrome_scan/{__init__,mixin}.py`, `tests/chrome_scan/test_chrome_scan.py`, `tasks/done/v4/feat-gui-42.md`.
+* Modificados: `gui/shell/app.py`, `gui/catalog/panel.py`, `gui/library/fsops_actions.py`, `gui/chrome/menubar.py`, `gui/shared/locales/{es,en}.json`, `.gitignore`, versión y documentación.
+
+### Pruebas
+* Suite completa: 1031 pasan, 2 omitidas. `tests/chrome_scan` (11) cubre corte, exclusiones, tope, ids string, shortcode (`DJryedPJmGk`), descarte de disco, carruseles, parciales y creación del lote. Los diálogos se abrieron con Tk real y se creó un lote sobre base temporal. No se probó con Chrome/Tampermonkey real (fase 2) ni con `G:` real.
+
+## v4.47.0 - feat-gui-41: cuentas repetidas en el lote y campos de username sin enlaces
+
+Fecha: 2026-12-04 · Rama: `v4/main`
+
+### Añadido
+* Al **Agregar** una cuenta que ya está en *Cuentas del lote actual* (o al renombrar una fila a otra existente) se pregunta si unir sus URLs / stories. Ya no pueden quedar dos filas de la misma cuenta ni fallar por ello al guardar.
+
+### Cambiado
+* Los campos **Username** del Editor y de búsqueda del **Catálogo** no dejan escribir ni pegar enlaces ni caracteres que no sean de un username de Instagram.
+
+### Archivos
+* Nuevos: `gui/draft/merge.py`, `gui/shared/username_entry.py`, `tests/gui/test_feat_gui_41.py`, `tasks/done/v4/feat-gui-41.md`.
+* Modificados: `gui/editor/panel.py`, `gui/catalog/panel.py`, `gui/shared/locales/{es,en}.json`, versión y documentación.
+
+### Pruebas
+* Suite completa: 1022 pasan; en la repetición final, 1021 y 1 omitida (`test_theme.py`, «Tk display is not available»). `test_feat_gui_41.py` (21, con widgets Tk reales) pasa. No se probó a mano en la ventana.
+
+## v4.46.1 - fix: 07.QUARANTINE dentro de la raíz del catálogo y en mayúsculas
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Corregido
+* En el árbol del catálogo el nodo de cuarentena salía fuera de `4K Stogram`, al nivel de la raíz. Ahora está dentro, en su orden entre las demás carpetas (en disco ya se creaba dentro).
+* La carpeta se llama **`07.QUARANTINE`**, como el resto de carpetas de la biblioteca. En un disco Windows una carpeta ya creada como `07.Quarantine` sigue funcionando; para verla en mayúsculas hay que renombrarla.
+
+### Archivos
+* `library/rules.py`, `gui/quarantine/{mixin,text}.py`, `tests/quarantine/test_quarantine.py` y documentación.
+
+### Pruebas
+* Suite completa: 1001 pasan (nuevo test de regresión: el nodo cuelga de la raíz del árbol). Prueba de la interfaz sobre una copia de la base: el nodo queda dentro de la biblioteca, entre 06.EXCLUDED_PRIVATE y 08.ABANDONED, también al buscar. No se probó a mano en la ventana.
+
+## v4.46.0 - feat-uc2-33: cuarentena de cuentas que dejan de estar disponibles
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Añadido
+* **Cuarentena** (carpeta especial `07.Quarantine`). Una cuenta bloqueada o cancelada se aparta sin perder nada: se conservan sus URLs (completadas y pendientes), sus datos de renombrado, la fecha, la instancia, el motivo y la respuesta de cada comprobación.
+* **Detección en la ejecución:** antes de empezar una cuenta con más de 30 URLs pendientes y tras 3 errores seguidos «Media not found or unavailable» se abre `instagram.com/<usuario>`. Solo se pone en cuarentena si la cuenta no existe y la cuenta de control sí responde; con red caída, límite de peticiones o duda, la descarga sigue. Se dejan de enviar sus URLs y las demás cuentas continúan. Aviso por Telegram si las notificaciones están activas. Ajustes en *Configuración > Ejecución > Cuarentena de cuentas*.
+* **Catálogo:** nodo `07.Quarantine` en la vista árbol con menú propio (información, verificar, cambiar username, continuar descarga, renombrado selectivo, unificar, mover a la carpeta, sacar, eliminar, abrir carpeta y Chrome) y *Verificar todas* en la carpeta. Una cuenta existente sigue además en su carpeta, con etiqueta y color propios.
+* **Manual:** *Poner en cuarentena…* en la tabla de cuentas del lote y en el catálogo; *Mover a cuarentena* en *Estado de las cuentas*.
+* **Renombrar** un lote mueve las cuentas en cuarentena a `07.Quarantine` sin renombrarlas (tras confirmar; sin descargas se crea la carpeta vacía). En un lote de continuación devuelve antes sus ficheros a la carpeta de Telegram y, al renombrar, la cuenta sale de cuarentena.
+* **Entre instancias:** el package lleva la cuarentena; MAIN la importa como tal y lo indica en el resultado del pull. Un package con cuarentena exige 4.46.0.
+
+### Cambiado
+* Un lote importado: una cuenta sin URLs pendientes y con algo descargado llega *completada* y muestra «N fallida(s)»; si todo falló y no se confirmó que no exista, sigue *fallida*.
+* Una cuenta en cuarentena presente en otro lote pendiente se omite con aviso; el editor no la añade como cuenta normal y ofrece *Continuar descarga*.
+* La sincronización con el disco no mira dentro de `07.Quarantine`.
+
+### Archivos
+* Nuevos: `quarantine/` (`schema`, `verify`, `service`, `disk`, `guard`, `exchange`, `actions`, `MODULE.md`, `CLAUDE.md`), `gui/quarantine/` (`mixin`, `dialogs`, `text`, `MODULE.md`), `tests/quarantine/test_quarantine.py`, `tasks/done/v4/feat-uc2-33.md`.
+* Modificados: orquestadores y `cli/main.py`, ajustes de ejecución, `account_status/checker.py`, `db/gui_migrations.py`, `models/account.py`, `library/` (`rules`, `scanner`, `trash`, `account_rename`), `exchange/` (`manifest`, `publish`, `publish_update`, `result_import`), `gui/` (catálogo, tabla del lote, editor, renombrado, estado de cuentas, locales, shell).
+
+### Pruebas
+* Suite completa: 1000 pasan (26 de cuarentena). Instagram simulado en todos los casos.
+* Prueba de la interfaz sobre una **copia** de la base con el lote 320 y carpetas temporales (comprobación simulada, diálogos de confirmación automáticos): cuarentena manual de `diafromnyc`, nodo y menús, información, paso previo a *Renombrar*, continuar descarga, sacar, alta desde el catálogo, renombrado selectivo, bloqueo del editor, cambio de username y eliminar.
+* **No probado:** Instagram real dentro de este flujo, Telegram real, `G:` real, publicar e importar entre PC1 e INST1 reales y el manejo con ratón en la ventana. *Unificar* solo con tests del servicio.
+
+## v4.45.1 - fix: Completar y Ejecutar en un lote POR RENOMBRAR
+
+Fecha: 2026-11-30 · Rama: `v4/main`
+
+### Corregido
+* Un lote importado de otra instancia entra como *POR RENOMBRAR* aunque tenga cuentas incompletas o fallidas. *Completar* las rechazaba con «Manual completion is only available for an interrupted execution». Ahora completa la cuenta, conserva el error de cada URL fallida y el lote sigue *POR RENOMBRAR*. La confirmación dice cuántas URLs se cierran o que no queda ninguna sin terminar.
+* *Ejecutar* sobre un lote *POR RENOMBRAR* abierto con *Cargar* intentaba registrarlo como nuevo («Batch name … already exists»). Ahora explica el estado y qué opciones hay. Si cambias el nombre en pantalla se sigue registrando como lote nuevo.
+
+### Archivos
+* `gui/batches/resume.py`, `gui/batch_resume_service.py`, `gui/run/controller.py`, `gui/batch_accounts/progress.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_resume.py`.
+
+### Pruebas
+* Suite completa: 974 pasan. Comprobado sobre una copia de la base con el lote 320 (mensaje de Ejecutar y *Completar* de una cuenta). No se probó a mano en la ventana.
+
+## v4.45.0 - feat-gui-40: tiempo estimado del lote en la tabla de cuentas
+
+Fecha: 2026-11-29 · Rama: `v4/main`
+
+### Añadido
+* Cabecera de *Accounts in current batch*: **Time estimated / Tiempo estimado** a la izquierda de *URLs*, con tooltip. Se recalcula al agregar, cambiar o quitar cuentas, con el progreso de una ejecución y al guardar la Configuración.
+* Cuenta las URLs del lote más la URL de stories automática; usa la media reciente por tipo de URL, la pausa entre URLs y la espera entre cuentas. En un lote cargado cuenta solo lo pendiente o en reintento y las URLs añadidas después.
+
+### Archivos
+* Nuevos: `gui/batch_accounts/estimate.py`, `tests/gui/test_batch_estimate.py`, `tasks/done/v4/feat-gui-40.md`.
+* Modificados: `gui/run/run_monitor.py` (el cálculo se comparte con el «Tiempo estimado» del log), `gui/batch_accounts/panel.py`, `gui/shell/app.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_feat_gui_34.py`.
+
+### Pruebas
+* Suite completa verde. Método del panel ejecutado sobre un lote real (53 cuentas, base en solo lectura): 22 s con 1 cuenta, 23m con 26, 50m con 53. No se probó a mano en la ventana.
+
+## v4.44.2 - fix: fusión de cuentas repetidas en el mismo lote y eliminar del catálogo la ya fusionada
+
+Fecha: 2026-11-29 · Rama: `v4/main`
+
+### Corregido
+* *Revisar ids repetidos…* / *Cambió de username…* fallaba con `UNIQUE constraint failed: batch_urls.batch_account_id, batch_urls.url` si las dos cuentas estaban en el mismo lote con URLs iguales. El disco ya se había fusionado, así que la cuenta vieja quedaba en el catálogo sin carpeta y sin forma de quitarla; el error no se mostraba. Ahora, por cada URL repetida, queda la copia más avanzada (gana la completada), su historial se reapunta y la cuenta del lote toma el mejor estado.
+* Si la parte de base de datos de un renombrado o fusión falla, se deshace el cambio en disco, se repone la ruta y se muestra el error.
+* Importar un paquete de otra instancia elegía, entre varias cuentas con el mismo id de Instagram, la de menor id (podía ser la antigua eliminada). Ahora prefiere la del mismo username y, si no hay, una no eliminada ni archivada.
+* La fusión reapunta `staged_accounts` y `trash_items` de la cuenta eliminada (bloqueaban el borrado de su fila).
+
+### Añadido
+* *Eliminar del catálogo (ya fusionada)…* (menú Catálogo y clic derecho de la cuenta): solo si su carpeta ya no está en disco **y** el diario tiene una fusión suya confirmada. Pasa lotes, URLs y nombre anterior a la cuenta destino sin tocar archivos ni sumar contadores. Si no se puede, explica el motivo.
+
+### Archivos
+* `library/account_rename.py`, `exchange/result_import.py`, `gui/library/rename_actions.py`, `gui/catalog/panel.py`, `gui/chrome/menubar.py`, `gui/shared/locales/{es,en}.json`, `tests/library/test_account_merge_same_batch.py` (nuevo).
+
+### Pruebas
+* Fallo reproducido y opción nueva ejecutada sobre una copia de la base GUI real (cuentas 497 → 1273, lote 322; `foreign_key_check` e `integrity_check` correctos). `G:` real solo en lectura. No se probó a mano en la ventana.
+
+## v4.44.1 - fix: el username del Editor solo admite usernames (no enlaces)
+
+Fecha: 2026-11-24 · Rama: `v4/main`
+
+### Corregido
+* El desplegable *username* del Editor aceptaba enlaces (`https://www.instagram.com/natynaturista`) y creaba una cuenta de catálogo duplicada con el mismo owner id. Ahora `validate_username` (`gui/draft/service.py`) exige `^[A-Za-z0-9._]{1,30}$` (se quita `@` inicial y espacios laterales); rechaza `www`, `/`, `\`, espacios y cualquier otro carácter. Se aplica al agregar/actualizar en el Editor (antes de resolver alias), a `validate_batch_draft` y al guardado de metadatos de catálogo (New account / Update / Renew).
+
+### Datos (batch 291, BD GUI local)
+* El lote se importó desde INST1 con la cuenta nombrada como URL, y el import la duplicó junto a `natynaturista` (catálogo 1250 y 1251, mismo owner `22717534968`). Se fusionó: la cuenta completada (395 URLs COMPLETED) apunta a catálogo 1251, se borraron la cuenta pendiente duplicada, el catálogo 1250 y su historial de username. Copia previa: `data/orchestrator_gui.sqlite.bak_pre_dup291`. Quedan 0 usernames con `/` o `www` y un solo catálogo por ese owner.
+* Pendiente en INST1: corregir allí el username con enlace (la misma validación evita que se repita).
+
+### Pruebas
+* Suite completa verde; tests nuevos en `tests/gui/test_username_validation.py`.
+
+## v4.44.0 - feat-run-44: Stories mixtas ya no pierden las fotos
+
+Fecha: 2026-11-23 · Rama: `v4/main`
+
+### Corregido (tratado como feat a petición)
+* En stories con videos y fotos mezclados, las fotos (1 o 2) no llegaban a disco: el bot envía el álbum con los videos como documento con nombre y las fotos como `PHOTO` sin nombre, y desde v4.11.0 `_finish_downloads_inner` las descartaba como «miniaturas» si había adjuntos con nombre y `len(previews) <= 2`. Casos: `joellperry`, `mellifelice`. Impacto histórico: 177 intentos, ≈241 fotos.
+* Ahora una foto sin nombre se considera contenido real (se descarga) si comparte `grouped_id` con un documento con nombre; las miniaturas de stories de 1-2 items (sin ese grupo) se siguen omitiendo.
+
+### Archivos
+* `telegram/bot_conversation_service.py` (`_named_group_ids`), `telegram/CLAUDE.md`, `tests/telegram/test_bot_conversation_service.py`, `tasks/spikes/spike_stories_fotos_no_descargadas.md`, `tasks/done/v4/feat-run-44.md`.
+
+### Pruebas
+* Suite completa verde (946 passed). Tests nuevos: álbum 1 video + 2 fotos (falla sin el fix) y miniatura de story de 1 item. Replay de la regla sobre 776 intentos reales de stories (BD): 331 recuperan todas sus fotos, 0 anomalías. No probado con Telegram real. Las fotos ya perdidas hay que re-descargarlas reiniciando esas URLs.
+
+## v4.43.0 - feat-gui-39: Modo fácil restringido y configurable
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Cambiado
+* El hover ya no actúa sobre toda la GUI: solo sobre elementos del editor marcados (`tag_easy`) y activados. Por defecto: botones *Pegar/Agregar* y *Agregar/Actualizar* y casilla *Stories*. El catálogo no cambia.
+* Nueva pestaña *Configuración → Modo fácil* (ajuste `ui.easy_mode_items`, claves separadas por coma; `-` = ninguno) para activar/desactivar: botones *Pegar URLs*, *Normalizar URLs*, *Limpiar editor* y casillas *Cuenta nueva*, *Actualizar*, *Renew*, *Prioridad* además de los por defecto. Se aplica al guardar, sin reiniciar. Los demás botones (incluidos los pequeños de pegar/copiar/borrar junto a los campos) no son configurables ni reaccionan.
+
+### Corregido
+* Los textos de v4.42.0 estaban en `gui/locales` (no se leía); ahora en `gui/shared/locales` (es/en), y un test comprueba que existen.
+
+### Archivos
+* `gui/shared/easy_mode.py`, `gui/editor/panel.py`, `gui/settings/dialog.py`, `gui/shell/app.py`, `gui/shared/locales/{es,en}.json`, `tests/gui/test_feat_gui_39.py`.
+
+### Pruebas
+* Suite completa verde (943 passed, 1 skipped por Tk intermitente); arranque real de la app y guardado de la pestaña probados con SQLite temporal. No probado a mano con el ratón.
+
+## v4.42.0 - feat-gui-39: Modo fácil (hover y un solo clic)
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Añadido
+* Casilla **Modo fácil** (barra superior, a la derecha), global y solo de sesión: siempre apagada al arrancar y se mantiene mientras la app esté abierta.
+* Con ella activa: (1) clic simple en una carpeta del catálogo en árbol la pliega/despliega (volver a pulsarla la pliega); (2) clic simple en una cuenta (árbol o lista) la carga y abre su perfil; (4) clic derecho igual que siempre; (5) pasar el cursor sobre un botón (ttk/tk, también en modales) ejecuta su acción; (6) pasar el cursor sobre una casilla la marca/desmarca; (7) los campos de texto siguen sin foco hasta el clic.
+* Salvaguardas: el hover solo cuenta si hubo movimiento de ratón reciente (un modal que se abre bajo un cursor quieto no dispara nada), enfriamiento de 0,6 s entre botones disparados, se ignoran botones deshabilitados y la propia casilla Modo fácil (se cambia con clic). Ctrl/Shift+clic y arrastrar en el catálogo conservan la multiselección y el drag-and-drop; el doble clic no repite la acción.
+
+### Archivos
+* Nuevo `gui/shared/easy_mode.py`; modificados `gui/shell/app.py`, `gui/catalog/panel.py`, `gui/locales/{es,en}.json`, `tests/gui/test_feat_gui_39.py` (nuevo).
+
+### Pruebas
+* `tests/gui/test_feat_gui_39.py` (hover, exentos, árbol); suite completa verde. No probado a mano en la ventana real; los diálogos nativos del sistema (messagebox) no reciben hover.
+
+## v4.41.1 - fix: el lote pasa a «Por renombrar» al completar sus cuentas fallidas y nunca desaparece
+
+Fecha: 2026-11-21 · Rama: `v4/main`
+
+### Corregido
+* Tras *Completar por http…* o *Completar por bot…* de la última cuenta fallida, el lote se quedaba `PARTIAL` aunque todas las cuentas estuvieran Completadas: Renombrar seguía deshabilitado. Ahora (`gui/batches/resume.py: promote_batch_if_ready`, llamada desde `bot_complete_actions.py` y `problem_urls.py`) un lote PARTIAL/FAILED con todas sus cuentas COMPLETED pasa a `AWAITING_RENAME` y se habilita Renombrar (igual que *Completar cuenta* manual).
+* Un lote `PARTIAL`/`FAILED`/`IMPORTED` sin URLs pendientes no aparecía en *Lotes y ejecuciones* ni en el histórico (solo se listaban DRAFT, AWAITING_RENAME, pendientes y COMPLETED). `list_managed_batches` ahora incluye cualquier lote no COMPLETED, así que ningún lote desaparece.
+
+### Pruebas
+* `tests/gui/test_resume.py::test_partial_batch_with_all_accounts_completed_is_visible_and_promoted`; suite completa 936 passed. Sin probar con Telegram/HTTP reales.
+
+## v4.41.0 - feat-gui-38: Agregar lo completado a un package ya publicado
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* En INST1 (WORKER), al terminar **Completar por bot…** o **Completar por http…** con descargas nuevas en un lote ya publicado, pregunta si agregarlas al package existente. **Sí**: copia solo los ficheros nuevos de la cuenta al mismo package, reescribe `manifest.json` al final con `revision` + 1 y muestra «La cuenta @X ha sido agregada al package Y». No se crea otro package.
+* En MAIN, **Traer descargas…** muestra el package como **Actualizado (rev N)**, cuenta como «nuevo» (también con *Solo nuevos*), no lo borra *Limpiar importados…* e *Importar paquetes* trae solo la diferencia: actualiza las URLs de la cuenta, la deja en *Por renombrar* y muestra «Actualizado el package Y: cuenta(s) @X agregada(s)».
+
+### Datos / formato
+* `manifest.json`: `revision` (1 por defecto), `files[].rev`, `accounts[].updated_revision`. Sin `revision` = 1 (compatible hacia atrás).
+* Columnas aditivas `exchange_publications.revision`, `exchange_imports.revision` y `exchange_imports.batch_ids`. `imported.json` guarda también `revision`.
+* **MAIN e INST1 deben tener v4.41.0** (ver `inst_sync/CAMBIOS.md`).
+
+### Archivos
+* Creados: `exchange/publish_update.py`, `tests/exchange/test_publish_update.py`, `tests/gui/test_publish_update_offer.py`, `tasks/done/v4/feat-gui-38.md`.
+* Modificados: `exchange/manifest.py`, `exchange/result_import.py`, `exchange/package_filters.py`, `db/gui_migrations.py`, `gui/exchange/publish_dialog.py`, `gui/exchange/pull_dialog.py`, `gui/batch_accounts/bot_complete_actions.py`, `gui/batch_accounts/problem_urls.py`, locales es/en, `tests/gui/test_bot_complete_actions.py`, `exchange/MODULE.md`, `gui/CLAUDE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (936 passed). Ida y vuelta publicar → importar → completar → actualizar → importar la diferencia con SQLite y carpetas temporales; corte durante la actualización (sin huérfanos ni manifiesto tocado); oferta de la GUI con cuadros simulados. **No probado** con la carpeta compartida real, dos instancias reales ni Telegram.
+
+## v4.40.0 - feat-gui-37: Completar por bot, Parar ejecución cuenta y estado por URL en la barra
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* **Completar por bot…** (clic derecho en una cuenta con URLs fallidas, en MAIN y en WORKER): modal con *todas / primeras N* y **Parar tras N fallos seguidos** (3 por defecto, 0 = nunca). Reabre esas URLs (`FAILED_FINAL` → `PENDING`) y lanza el bot solo para esa cuenta (`run_continue --accounts`).
+* **Barra de estado por URL:** `Bot @cuenta: URL 7/35 · ok 4 · media not found 3 · otros 0 · último: …` y una línea por URL en la consola (cuenta intentos, reintentos incluidos).
+* **Parar ejecución cuenta** (antes *Parar*, ahora en cualquier instancia): detiene la ejecución de cuenta por bot **o** un *Completar por http…* en curso. Antes el HTTP manual no se podía parar (el evento de cancelación existía pero nada lo activaba).
+* CLI: `run_continue --stop-after-failures N`; con `IG_ORCHESTRATOR_GUI_PROGRESS=1` imprime `[GUI_URL_RESULT]` por intento y `[GUI_RUN_STOP] N` al cortar.
+
+### Cambiado
+* Al terminar o parar, las URLs reabiertas que la ejecución no alcanzó vuelven a `FAILED_FINAL` (nada queda a medias) y se pueden completar por http.
+* Una cuenta renombrada que descarga archivos nuevos (por bot o por http) vuelve a *Por renombrar* (la consola lo avisa).
+
+### Archivos
+* Creados: `gui/batches/bot_complete.py`, `gui/batch_accounts/bot_complete_actions.py`, `tests/orchestration/test_stop_after_failures.py`, `tests/gui/test_bot_complete.py`, `tests/gui/test_bot_complete_actions.py`, `tasks/done/v4/feat-gui-37.md`.
+* Modificados: `orchestration/account_orchestrator.py`, `orchestration/batch_orchestrator.py`, `cli/main.py`, `gui/run/process_runner.py`, `gui/run/controller.py`, `gui/batch_accounts/account_actions.py`, `panel.py`, `progress.py`, `problem_urls.py`, `gui/shell/app.py`, `gui/shared/helpers.py`, locales es/en, `CLAUDE.md` de `orchestration`, `cli`, `http_fallback` y `gui`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `docs/arquitectura-v3.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (926 passed). Menú contextual real construido en Tk de prueba (entrada presente, habilitada en WORKER con URLs fallidas). Sin probar contra Telegram ni Instagram reales ni con un lote real.
+
+## v4.39.0 - feat-gui-36: Traer descargas con botón Renombrar, «Solo nuevos» y Limpiar importados
+
+Fecha: 2026-11-19 · Rama: `v4/main`
+
+### Añadido
+* **Renombrar** en la modal *Traer descargas*: tras *Importar paquetes*, carga el lote importado en la ventana principal y lanza el renombrado de siempre. Solo se habilita mientras el lote importado en esa sesión siga *Por renombrar* y sin cuentas renombradas; un paquete ya importado o un lote ya procesado no lo habilita. Con varios lotes importados, pregunta cuál.
+* Casilla **Solo nuevos** (activa por defecto): oculta los paquetes ya importados (`imported.json` o `exchange_imports`). Los incompletos o dañados siguen visibles.
+* **Limpiar importados…**: borra de la carpeta compartida (con confirmación; planificación y borrado en hilos de trabajo) los paquetes ya importados y sin archivos. Los importados con «Conservar copia en origen» no se tocan. Nunca borra carpetas sin `manifest.json` ni `.partial`.
+
+### Archivos
+* Creados: `exchange/package_filters.py`, `gui/exchange/pull_rename.py`, `tests/exchange/test_package_filters.py`, `tests/gui/test_pull_rename.py`, `tasks/done/v4/feat-gui-36.md`. Modificados: `gui/exchange/pull_dialog.py`, `gui/shared/locales/es.json` y `en.json`, `exchange/MODULE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `docs/arquitectura-v3.md`, `CLAUDE.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (910 passed). Probado en Tk de prueba que la modal se construye con los botones. Sin probar a mano contra una compartida real ni con un lote real.
+
+## v4.38.1 - fix: Comprobar estado de las cuentas respeta «Folders: Only Deleted / Only Inactive»
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Corregido
+* Con el catálogo en *Folders: Only Deleted* (o *Only Inactive* / *Only both*), **Comprobar estado de las cuentas…** sobre una carpeta contenedora (p. ej. `00.FAVORITES`) analizaba todas sus cuentas. Ahora solo analiza las que están dentro de carpetas con ese sufijo (`-Deleted`, `-Inactive`). Los botones *Nuevo análisis* de la modal aplican el mismo filtro. En modo normal no cambia nada.
+
+### Archivos
+* Modificados: `account_status/service.py` (`create_run(path_filter=…)`), `gui/library/account_status_dialog.py`, `tests/account_status/test_reuse.py`, `docs/manual-usuario.md`, `tasks/done/v3/feat-uc2-31.md`, versión.
+
+### Pruebas
+* `python -m pytest -q tests/account_status tests/test_package_smoke.py` (21 passed). Sin probar a mano en la GUI real.
+
+## v4.38.0 - feat-gui-35: ventana Run status más grande, total de URLs del lote y botón Normalizar
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Cambiado
+* **Run status**: tamaño inicial 900×560 (mín. 520×320) y barra de botones anclada abajo, así *Limpiar / Advertencia / Error / Cerrar* se ven desde la primera apertura.
+* Cabecera de *Accounts in current batch*: nueva etiqueta **URLs: N** junto a **Cuentas: N** con el total de URLs (no vacías) de todas las cuentas; no depende del filtro.
+* Botón **Normalizar** (varita) de nuevo visible en la columna de acciones del editor, encima de *Limpiar editor*.
+
+### Archivos
+* Creado: `tests/gui/test_feat_gui_34.py`, `tasks/done/v4/feat-gui-35.md`. Modificados: `gui/shared/log_window.py`, `gui/batch_accounts/panel.py`, `gui/editor/panel.py`, `gui/shell/app.py`, `gui/locales/*.json`, `gui/shared/locales/*.json`, `docs/manual-usuario.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` (903 passed). Sin probar a mano en la GUI real (sí en Tk de prueba: botones visibles).
+
+## v4.37.0 - feat-gui-34: sin doble clic para ejecutar en la modal de lotes
+
+Fecha: 2026-11-18 · Rama: `v4/main`
+
+### Cambiado
+* Modal **Lotes guardados y ejecuciones**, pestaña Activos: el doble clic sobre un lote ya no lanza el Run (se lanzaba sin querer cuando la modal tardaba en responder). Solo el botón **Ejecutar** ejecuta. El doble clic de Históricos (abrir solo lectura) no cambia.
+
+### Datos
+* Lote 276 (`descargas_2026_11_18_soffiibaby`) restaurado con `restart_batch`: PARTIAL → IMPORTED (1 cuenta, 534 URLs en PENDING, 0 registros de descarga). Copia previa: `data/orchestrator_gui.sqlite.bak_pre_restart276` (no versionada).
+
+### Archivos
+* Creado: `tests/gui/test_batches_no_double_click_run.py`. Modificados: `gui/batches/dialog.py`, `docs/manual-usuario.md`, `docs/plan-v3-features.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` 900 passed. Sin probar a mano el clic en la GUI real.
+
+## v4.36.0 - feat-gui-33: tabla de la modal de lotes ordenable, con tiempo estimado
+
+Fecha: 2026-11-15 · Rama: `v4/main`
+
+### Añadido
+* Modal **Lotes guardados y ejecuciones** (pestañas Activos e Históricos): todas las columnas se ordenan al pulsar su título (A→Z; segundo clic Z→A; ▲/▼). El orden se conserva al recargar la lista.
+* Columna nueva **Tiempo Estimado** (entre URLs y Fecha): URLs pendientes × (media de `t_total_ms` de los últimos 300 intentos COMPLETED de la telemetría + `run.bot.between_urls_seconds`). Muestra `—` si no hay URLs pendientes (p. ej. POR RENOMBRAR / históricos) o aún no hay telemetría. Ordena por su valor numérico.
+
+### Cambiado
+* Orden de columnas: Batch ID, Nombre, Estado, URLs, Tiempo Estimado, Fecha, Cuentas.
+* Fecha con formato `YYYY-MM-DD HH:MM.SS`.
+* Cada columna se ajusta a su contenido (la última, Cuentas, ocupa el resto).
+* `bind_treeview_sort` acepta `key_for` y devuelve una función para reaplicar el orden.
+
+### Archivos
+* Creados: `gui/batches/eta.py`, `tests/gui/test_batches_eta.py`.
+* Modificados: `gui/batches/dialog.py`, `gui/shared/treeview_sort.py`, `gui/batches/MODULE.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `inst_sync/CAMBIOS.md`, versión.
+
+### Pruebas
+* Tests nuevos de formato de fecha/duración, estimación, media y pendientes. Modal abierta con una base temporal (orden de columnas, ajuste de ancho, orden por Nombre). Suite `python -m pytest -q`: 898 passed, 1 skipped.
+## v4.35.0 - feat-uc2-32: alternar post/reel en Preview y modal «Move to…» más alta
+
+Fecha: 2026-11-13 · Rama: `v4/main`
+
+### Añadido
+* Modal **Preview**: botón **Cambiar a último reel / Cambiar a último post** (junto a «Abrir carpeta contenedora»). Cambia de tipo dentro de la misma ventana, abre en el último archivo del otro tipo y actualiza el título. Una carga lenta del tipo anterior se descarta.
+
+### Cambiado
+* Modal **Move to…** (selector de carpetas): alto inicial 860 px (antes 640), limitado a la altura de la pantalla, para ver el árbol completo sin ampliar a mano.
+
+### Archivos
+* Modificados: `gui/library/media_preview.py`, `gui/library/folder_picker.py`, `gui/shared/locales/{en,es}.json` (`preview.switch_to_reel`, `preview.switch_to_post`), `docs/manual-usuario.md`, versión.
+
+### Pruebas
+* Suite `python -m pytest -q`: 895 passed. Interfaz Tk no probada manualmente en esta sesión.
+
+## v4.34.0 - feat-uc2-31: modos de carpetas -Deleted / -Inactive en el catálogo
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* Botón de menú **Carpetas: …** en el catálogo (vista árbol) en lugar de las casillas Deleted / Inactive. Modos: Normal, + Deleted, + Inactive, + Ambas y, nuevos, **Solo Deleted**, **Solo Inactive**, **Solo Deleted + Inactive** para repasar esas carpetas. Fuera de Normal el botón se resalta (rojo, negrita).
+* El mismo menú como submenú «Carpetas» en el clic derecho de una carpeta.
+* `build_catalog_tree(only_suffix=...)` (str o tupla) y `path_has_suffix`.
+
+### Cambiado
+* Ajuste nuevo `ui.catalog_suffix_mode`; si no existe se deriva de los antiguos `ui.catalog_show_deleted` / `ui.catalog_show_inactive` (se conserva la elección previa). Locales: se eliminan `catalog.show_deleted`/`show_inactive`; nuevos `catalog.suffix_*` y `catalog.mode.*` (es/en).
+* La búsqueda sigue ignorando el modo.
+
+### Archivos
+* Nuevos: `tests/test_catalog_tree_suffix.py`, `tasks/done/v3/feat-uc2-31.md`.
+* Modificados: `gui/catalog/{panel,tree}.py`, `gui/library/fsops_actions.py`, `gui/shell/app.py`, locales es/en, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `gui/catalog/MODULE.md`.
+
+### Pruebas
+* `python -m pytest -q`: suite completa en verde; 6 tests nuevos (solo deleted/inactive/ambas, carpetas vacías, compatibilidad con ocultar).
+* GUI abierta y revisada por el usuario (menú, resaltado y modos). No probado: con `G:` real ni el clic derecho tras reiniciar con ajustes antiguos.
+
+## v4.33.0 - feat-uc2-30: navegar entre archivos en el Preview y fecha sin hora
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* **Carrusel:** botones **<** / **>** a los lados de la imagen y teclas **←** / **→** para recorrer los archivos en orden de filename (solo los de nombre con fecha; si ninguno la tiene, todos por mtime). Abre en el último (**>** desactivado), con contador «n / total». Al cambiar de archivo se detiene la reproducción; una carga lenta de un archivo ya abandonado se descarta.
+* `library/last_media.py`: `list_media` (orden antiguo→nuevo, desempate por media id); `find_last_media` pasa a ser su último elemento.
+
+### Cambiado
+* La caja **Fecha** muestra solo `YYYY-MM-DD` (sin hora).
+
+### Archivos
+* Modificados: `library/last_media.py`, `gui/library/media_preview.py`, `tests/test_last_media.py`, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3}.md`, `library/MODULE.md`, `inst_sync/CAMBIOS.md` (nota de la entrada v4.32.0), `tasks/done/v3/feat-uc2-30.md`.
+
+### Pruebas
+* Tests nuevos de `list_media` (orden, desempate, sin fecha por mtime, carpeta inexistente).
+* Modal probada con Tk real sobre 3 fotos: abre en 3/3, ← y `<` retroceden, → avanza, botones se activan/desactivan en los extremos, fecha sin hora.
+* No probado: navegación con vídeos reales ni con `G:` real.
+
+
+## v4.32.1 - fix feat-uc2-30: el menú Preview daba AttributeError
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Qué pasó
+Al pulsar *Preview last post/reel*: `AttributeError: 'InstagramOrchestratorApp' object has no attribute '_catalog_preview'`. En v4.32.0 `MediaPreviewMixin` no se había añadido a `gui/shell/app.py` (el reemplazo no coincidió por los saltos de línea CRLF y no falló).
+
+### Corregido
+* `gui/shell/app.py`: importa y hereda `MediaPreviewMixin`.
+* Test de regresión `test_app_class_exposes_preview_action` (`tests/test_last_media.py`).
+
+### Pruebas
+* `python -m pytest -q tests/test_last_media.py tests/test_package_smoke.py` en verde; la clase de la app ya expone `_catalog_preview`.
+
+
+## v4.32.0 - feat-uc2-30: Preview del último post / reel de una cuenta
+
+Fecha: 2026-11-12 · Rama: `v4/main`
+
+### Añadido
+* Catálogo > clic derecho > **Preview** > *Preview last post* / *Preview last reel*: modal con la foto o el vídeo (primer fotograma + botón ▶ Play sin sonido), cajas copiables con **fecha**, archivo, tamaño y ruta, y **Abrir carpeta contenedora** (Explorador con el archivo seleccionado) y *Abrir con reproductor*.
+* Criterio: archivo con la fecha/hora más reciente en el nombre; si ninguno tiene el formato, el de mtime más reciente (se avisa en la modal). Post = raíz de la cuenta, reel = `reels`.
+* Dependencias nuevas: `pillow`, `opencv-python-headless` (`pyproject.toml`, `requirements.txt`).
+
+### Archivos
+* Creados: `library/last_media.py`, `gui/library/media_preview.py`, `tests/test_last_media.py`, `tasks/done/v3/feat-uc2-30.md`.
+* Modificados: `gui/catalog/panel.py`, `gui/shell/app.py`, `gui/shared/locales/{es,en}.json`, versión, `requirements.txt`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `library/MODULE.md`, `inst_sync/CAMBIOS.md`.
+
+### Pruebas
+* `python -m pytest -q`: 885 en verde + 5 nuevos de `last_media`; `test_file_watcher` falló una vez en la suite completa y pasa solo (intermitente, ajeno al cambio). Carga de fotograma con OpenCV+Pillow probada con un MP4 sintético.
+* Modal probada con Tk real sobre una foto temporal. No probado: vídeo en la modal, ni fotos/vídeos reales de `G:`.
+
+
+## v4.31.0 - feat-uc4-8: la auto-publicación ya no publica lotes con muchas URLs pendientes
+
+Fecha: 2026-11-11 · Rama: `v4/main`
+
+### Qué pasó
+El lote `descargas_2026_11_10_update212` (inst1) se cortó por el guard de bot caído tras 200 descargas HTTP, quedó `PARTIAL` con 652 URLs sin descargar y se publicó solo 8 s después (la auto-publicación solo miraba «proceso sin error + lote sin publicar»). Los lotes 183, 184 y 188 también eran `PARTIAL` al publicarse, pero sin pendientes (solo `FAILED_FINAL`), así que eran legítimos.
+
+### Añadido
+* **Regla de publicación** (`exchange/publish.py`: `read_max_pending`, `write_max_pending`, `pending_url_counts`, `split_by_pending`): la auto-publicación solo publica lotes con ≤ `exchange.auto_publish_max_pending` URLs pendientes (def. **10**; `0` = solo terminados). Pendiente = estado distinto de `COMPLETED` y `FAILED_FINAL`. Si no se puede contar, no se publica.
+* **Avisos:** consola y barra de estado («Lote N NO publicado: quedan X URL(s)…»); diálogo *Publicar descargas…* con columna **Pendientes** y confirmación (por defecto «No») si hay pendientes; el pull del PC principal muestra «Listo · N URL(s) pendientes» (`PackageInfo.pending_urls`).
+* **Ajuste** en *Configuración > Instancias* (se guarda al instante).
+* `inst_sync/sql/001_reopen_publication_update212.sql` (reabre esa publicación, acotada por `package_id`) y entrada en `inst_sync/CAMBIOS.md` con los pasos manuales.
+
+### Archivos
+* Modificados: `exchange/{publish,manifest}.py`, `exchange/MODULE.md`, `gui/exchange/{publish_dialog,pull_dialog}.py`, `gui/settings/instances_tab.py`, `gui/shared/locales/{es,en}.json`, versión (`pyproject.toml`, `__init__.py`, smoke), `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `inst_sync/CAMBIOS.md`.
+* Creados: `tests/exchange/test_publish_pending_gate.py`, `inst_sync/sql/001_reopen_publication_update212.sql`, `tasks/done/v3/feat-uc4-8.md`.
+
+### Pruebas
+* `python -m pytest -q`: suite completa en verde. Nuevos: recuento (ignora completadas y finales), límite por defecto/inválido, bloqueo selectivo, caso 652 pendientes, `pending_urls` del manifiesto, SQL de reapertura (efecto y no-op en otra instancia).
+* No probado: la GUI con Tk real (diálogo, ajuste, aviso del pull) ni una publicación contra la compartida real de inst1.
+
+### Limitaciones
+* No se añadió «despublicar»: se reabre con SQL puntual. El código de salida del guard de bot caído no cambia (la regla se basa en el recuento).
+* Una cuenta con URLs pendientes sigue apareciendo `FAILED` en vez de `PARTIAL` (presentación; fuera de alcance).
+
+## v4.30.1 - fix feat-run-31: el bot caído no se detectaba en la BD de la GUI
+
+Fecha: 2026-11-08 · Rama: `v4/main`
+
+### Corregido
+* **Causa raíz:** en la BD v2 `url_jobs.last_error_type` es FK a `bot_errors` y `NO_BOT_RESPONSE` (y `RETRY_PENDING`, `NO_FILES_DETECTED`, `MOVE_FILES_FAILED`, `SEND_MESSAGE_FAILED`, `MANUAL_ACCOUNT_REMOVAL`) no tenían fila: se guardaban como NULL y `is_silent` nunca era cierto. Batch 184 (inst1) envió 219 URLs a un bot mudo y luego las reenvió en la ronda de reintentos. Ahora los códigos se siembran (`is_active=0`) por migración automática, se recuperan los jobs antiguos (backfill por texto), `lookups.optional_id_for` avisa de códigos desconocidos y `is_silent` reconoce también el texto del error.
+* **Estado del bot** (`BotHealth` UP/SUSPECT/DOWN) y compuerta en `UrlJobProcessor.process`: caído = no se envía nada salvo la comprobación del coordinador.
+* **Detección** según la regla: 1.ª URL muda -> se prueba la siguiente (sin reenvío); 2.ª muda -> URL de test; sin respuesta -> DOWN. Cuentan también stories/highlights.
+* **En DOWN:** HTTP hasta el máximo por ejecución; cada `botdown_wait_minutes` (60) 1 URL pendiente + la de test; si responde se reanuda; sin HTTP posible y caído -> FAILED y parada.
+* La ronda de reintentos pasa por el coordinador y se corta con el bot caído.
+
+### Archivos creados
+* `http_fallback/bot_health.py`, `tests/db/test_internal_error_codes.py`.
+
+### Archivos modificados
+* `http_fallback/coordinator.py`, `orchestration/{url_job_processor,account_orchestrator,batch_orchestrator,retry_policy}.py`, `db/{lookups,gui_migrations}.py`, `db/schema_v2.sql`, `db/v2/schema.sql`, tests, docs, `inst_sync/CAMBIOS.md`.
+
+### Pruebas
+* `python -m pytest -q`: 874 en verde. Migración y backfill probados sobre una copia de la BD de inst1 (218 jobs sin tipo -> 0). **No probado:** bot real caído (solo simulados).
+
+
+## v4.30.0 - feat-run-43: carpetas sin referencia piden fecha, nada con media id pasa a G: sin permiso
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Añadido
+* **Caso 1 / 3** (la carpeta destino —cuenta, reels, story, highlights— no tiene ningún fichero con fecha en el nombre, tenga o no ficheros solo-id, o no existe): modal **Carpetas sin fecha de referencia** con una fecha de inicio sugerida por carpeta (la del fichero más antiguo, deducida del media id; si no, la fecha del fichero), editable, con «usar en todas» y «omitir cuenta». Esas carpetas se renombran como nuevas desde esa fecha con el Owner Id del catálogo. Se abre sola desde la vista previa y desde el botón **Resolver carpetas…**.
+* **Caso 2** (hay ficheros con fecha y también solo-id en el destino): los solo-id se renombran en sitio, intercalados por media id con los descargados; solo se avisa.
+* **Regla**: ningún fichero con media id llega a `G:`/almacén sin permiso: si quedan sin renombrar, la cuenta no se mueve (`NEEDS_DECISION`) salvo que aceptes «solo mover».
+* Mensajes con el nombre de la cuenta (`bob`, `bob
+eels`) en vez de `'.'`, más el motivo (nº de ficheros y ejemplos de nombres que no encajan en el patrón).
+* **Vista previa**: ⚠️ / ✅ junto a cada cuenta (las cuentas con aviso se abren solas), panel de detalle con el mensaje completo seleccionable, clic derecho/Ctrl+C para copiar el mensaje o todo; ventana más grande y botones siempre visibles.
+
+### Archivos creados
+* `renaming/suggest.py`, `gui/run/pending_folders_dialog.py`, `tests/renaming/test_feat_run_43.py`, `tasks/done/v3/feat-run-43.md`.
+
+### Archivos modificados
+* `renaming/planner.py`, `renaming/service.py`, `gui/run/rename_preview_dialog.py`, `gui/run/integrated_rename.py`, locales es/en, docs (CLAUDE.md, arquitectura §4, manual, tutorial, MODULE/CLAUDE de renaming) y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde (un test de temporización ajeno, `test_file_watcher`, es intermitente). Probada la vista previa y la resolución en Tk real con carpetas temporales. **No probado:** `G:` real ni el modal con una cuenta real.
+
+## v4.29.1 - fix feat-gui-32 / feat-run-41: un único color de resaltado (verde claro)
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Corregido
+* La cuenta en descarga ya no se pinta de rojo/amarillo: al fallar una cuenta, las siguientes heredaban el color (el fallo/pendiente aparece cuando la cuenta ya terminó). Ahora hay **un solo color de resaltado, verde claro** (`#9be3ae`), tanto para la fila de la cuenta en curso como para la línea de progreso.
+* *Configuración > Ejecución > Barra de progreso* solo tiene ya el color verde; amarillo y rojo se quitan (sus valores guardados se borran al guardar). Los verdes personalizados se conservan.
+
+### Archivos modificados
+* `gui/run/run_monitor.py`, `gui/chrome/statusbar.py`, `gui/settings/run_tab.py`, locales es/en, tests `test_run_monitor.py` y `test_run_highlight.py`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. **No probado:** el aspecto real del verde claro en Tk ni una ejecución real.
+
+## v4.29.0 - feat-run-42: Owner Id numérico, aviso de renombrado fallido, forzar nueva y renombrado selectivo
+
+Fecha: 2026-11-06 · Rama: `v4/main`
+
+### Añadido
+* **Owner Id solo numérico (0-9)**: el campo del editor rechaza lo que no sean dígitos al escribir o pegar (Ctrl+V, menú contextual, botón Pegar) y **avisa con un mensaje**; el borrador (Nueva / Update) también lo valida al guardar. El renombrado revalida el Owner Id.
+* **Renombrado que no puede renombrar → decide el usuario**: la vista previa marca con ⚠ las cuentas que no se renombrarían (Owner Id inválido/vacío, falta la fecha del primer post, ficheros que saldrían `_unknown_`, errores al planificar, nada renombrable). Al ejecutar se pide confirmación: si se acepta, esas carpetas **solo se mueven** sin renombrar (una cuenta nueva con Owner Id inválido tampoco se registra); si no, no se toca nada. Si falla un renombrado real, la carpeta ya no se mueve sola.
+* **Forzar como nuevas** (casilla en el modal Renombrar): renombra como cuenta nueva aunque ya esté registrada (evita «Declarada como nueva pero ya está registrada»); usa la carpeta que la app ya conoce.
+* **Lote → Renombrado selectivo…**: modal para renombrar lo que haya en la carpeta Telegram Desktop (todo o solo cuentas marcadas); por cuenta, *Existente* (con lo registrado) o *Nueva* (Owner Id, post initial date y carpeta, aunque ya exista). Luego pasa por la vista previa normal.
+
+### Archivos creados
+* `renaming/owner_id.py`, `gui/shared/owner_id_entry.py`, `gui/run/selective_rename_dialog.py`, `tests/renaming/test_feat_run_42.py`, `tests/gui/test_selective_rename.py`, `tasks/done/v3/feat-run-42.md`.
+
+### Archivos modificados
+* `renaming/service.py` (`force_new`, `move_only_usernames`, bloqueos), `gui/run/rename_preview_dialog.py`, `gui/run/integrated_rename.py`, `gui/editor/panel.py`, `gui/draft/service.py`, `gui/chrome/menubar.py`, locales es/en, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: todo en verde salvo dos tests de temporización ajenos (`test_file_watcher`, `test_completion`) que pasan al ejecutarlos solos. **No probado:** los modales en Tk real ni `G:` real.
+
+## v4.28.0 - feat-uc2-29: mover varias carpetas del catálogo a la vez
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* En el catálogo (vista árbol) se pueden seleccionar varias carpetas (Ctrl/Mayús) y, con clic derecho, **Mover las N carpetas a…** las mueve todas a un destino en una sola operación (una vista previa, un *Deshacer*). El clic derecho conserva la selección múltiple; con varias carpetas solo queda activa la opción de mover.
+* Las carpetas que no se pueden mover (ya están en el destino, destino dentro de sí mismas, nombre repetido en el destino o en el grupo) se omiten con aviso y no bloquean al resto; una carpeta seleccionada junto a una carpeta que la contiene viaja dentro de esta y no se mueve aparte.
+* Arrastrar varias carpetas a otra también funciona (antes: «una única carpeta»).
+
+### Archivos creados
+* `tasks/done/v3/feat-uc2-29.md`.
+
+### Archivos modificados
+* `library/fsops.py` (`plan_move_folders`), `gui/library/fsops_actions.py`, `gui/library/catalog_advanced.py`, locales es/en, tests `tests/library/test_catalog_advanced.py`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: 843 passed. **No probado:** el clic derecho real en Tk ni un movimiento sobre `G:` real.
+
+## v4.27.0 - feat-gui-32: la cuenta en descarga se resalta en la tabla
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* En *Accounts in current batch*, la cuenta que se está procesando se pinta con el **color de la barra de progreso** (verde / amarillo / rojo) y cambia en vivo con la barra. Es una marca visual aparte: no toca tu selección (el clic derecho sigue usando lo que hayas seleccionado; si seleccionas esa misma fila se ve la selección normal).
+* Al terminar la cuenta pasa a la siguiente; al acabar la ejecución se quita la marca. La tabla se desplaza sola para mantener visible la cuenta en curso.
+* Vale para ejecuciones de lote y por cuenta (clic derecho).
+
+### Archivos creados
+* `tests/gui/test_run_highlight.py`, `tasks/done/v4/feat-gui-32.md`.
+
+### Archivos modificados
+* `gui/chrome/statusbar.py` (`_update_run_highlight`, `RUN_HIGHLIGHT_TAG`), `gui/batch_accounts/panel.py` (la etiqueta sobrevive a `_refresh_table`), docs y versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. **No probado:** el aspecto real del color sobre el texto de estado en Tk (prioridad de etiquetas) ni una ejecución real.
+
+## v4.26.1 - fix feat-run-41: configuración del log una variable por línea
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Corregido
+* En *Estado de ejecución* la configuración de la pasada salía en una sola línea larga. Ahora es la cabecera `Configuración:` (con fecha y hora) y debajo una línea por variable con el formato `- Pausa entre URLs (s) = 10`, **sin fecha ni hora** (`_write_console(..., stamp=False)`).
+* `run_config_line` pasa a `run_config_lines` (lista de líneas).
+
+### Archivos modificados
+* `gui/run/run_monitor.py`, `gui/run/controller.py`, `gui/chrome/statusbar.py`, `tests/gui/test_run_monitor.py`, `tasks/done/v4/feat-run-41.md`, versión.
+
+### Pruebas
+* `python -m pytest -q` en verde. No probado a mano en Tk.
+
+## v4.26.0 - feat-run-41: barra de estado con progreso y log de ejecución depurado
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* **Barra de estado en ejecución**: `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: 1h 26m - Porcentaje descargado: 20%`. Bot/Http son acumulados del batch (Http = URLs en `http_downloads`; el resto, Bot); la vía de la última URL descargada va primero. Restantes = URLs sin cerrar de la cuenta en curso. Tiempo y porcentaje refieren a lo que abarca la pasada: el batch entero, o solo las cuentas elegidas si es una ejecución por clic derecho. Los avisos del bot parado / HTTP se añaden al final.
+* **Línea de progreso** de 5 px encima de la barra (la barra de texto mantiene sitio y tamaño): se pinta según el avance de la cuenta en curso (10 URLs, va por la 5 → mitad). Color: verde normal, amarillo si en esta pasada hay URLs con reintentos, rojo si en esta pasada alguna URL quedó FAILED_FINAL (los fallos anteriores no la ponen en rojo).
+* **Configuración > Ejecución > Barra de progreso**: tres selectores de color (claves `gui.progress_color.ok|warn|error` en `app_settings`; solo se guardan si difieren del defecto); *Restablecer valores* los devuelve.
+* **Log «Estado de ejecución»**: la primera línea indica `Ejecutando <cuentas> del batch N:` (ejecución por cuenta) o `Ejecutando batch N:`; sigue una línea de *Configuración* con lo que fija la duración (pausa entre URLs/cuentas, reintentos, esperas, primera respuesta, sondeo) y el *Tiempo estimado* (orientativo, asume que todo funciona). Se recalcula y se anota cada vez que el bot se para/reanuda o hay una pausa HTTP; con ≥3 URLs hechas usa el ritmo real observado. Sin ritmo, usa la media de la telemetría por tipo o, si no hay, los ajustes.
+* Resumen final leído de SQLite: por cuenta (URLs completadas/fallidas, archivos, solo en ejecución por cuenta) y del batch (cuentas completas incluidas las forzadas y renombradas, con reintento, pendientes). Desaparecen la línea duplicada «Processing account», «Items … reintento», la ruta de SQLite y «Run continue processed…».
+
+### Archivos creados
+* `gui/run/run_monitor.py`, `tests/gui/test_run_monitor.py`, `tasks/done/v4/feat-run-41.md`.
+
+### Archivos modificados
+* `gui/run/controller.py`, `gui/chrome/statusbar.py`, `gui/batch_accounts/progress.py`, `gui/shell/app.py`, `gui/settings/run_tab.py`, `gui/shared/locales/{es,en}.json`, docs y versión.
+
+### Pruebas
+* `python -m pytest -q`: 838 pasan (8 tests nuevos de formato, colores, tono, ámbito por cuenta, Bot/Http, estimación y resumen). **No probado:** uso manual de Tk ni una ejecución real con Telegram.
+
+## v4.25.0 - feat-run-40: Ejecutar, Parar y Renombrar cuentas desde el clic derecho
+
+Fecha: 2026-11-04 · Rama: `v4/main`
+
+### Añadido
+* Clic derecho en una cuenta (o varias seleccionadas) de un lote guardado: bloque **Ejecutar / Parar / Renombrar**.
+  * **Ejecutar**: descarga solo las cuentas seleccionadas que no estén completadas ni renombradas (`run_continue --accounts id1,id2`). Una sola ejecución a la vez.
+  * **Parar**: detiene la ejecución iniciada por clic derecho (solo activo en ese caso; una ejecución de lote entero se para con el botón de la barra). Las cuentas paradas se completan reanudando por clic derecho o desde el lote.
+  * **Renombrar**: solo cuentas COMPLETADAS y sin renombrar (con una selección mixta avisa y no hace nada). Usa el renombrado integrado (con su vista previa) limitado a esas cuentas y las marca **Renombrada** sin cerrar el lote.
+* Solo en la instancia local con rol **MAIN** («Master») y solo desde este menú, no desde la modal de lotes. En WORKER las tres entradas salen desactivadas.
+* Las cuentas renombradas siguen en el lote con estado *Renombrada x/y*; el renombrado del lote las salta y *Sacar completadas…* tampoco las cuenta.
+
+### Archivos creados
+* `gui/batch_accounts/account_actions.py`, `tests/gui/test_account_actions.py`, `tasks/done/v4/feat-run-40.md`.
+
+### Archivos modificados
+* `orchestration/batch_orchestrator.py` (`only_account_ids`), `cli/main.py` (`--accounts`), `renaming/service.py` (`only_usernames`/`skip_usernames`), `db/gui_migrations.py` + `db/v2/compat_views.sql` (columna `batch_accounts.renamed_at`, expuesta en la vista `accounts`), `gui/batches/resume.py`, `gui/batches/extract.py`, `gui/run/{controller,rename,integrated_rename,rename_preview_dialog,process_runner}.py`, `gui/batch_accounts/{panel,progress}.py`, `gui/shared/{helpers.py,locales}`, `gui/shell/app.py`.
+
+### Pruebas
+* `python -m pytest -q`: todo en verde (tests nuevos de orquestador filtrado, marca renombrada, gating Master, cierre del renombrado por cuenta). **No probado:** ejecución real con Telegram ni renombrado real sobre `G:`/Tk a mano. Cambio de esquema aditivo automático (sin paso manual en instancias).
+
+## v4.24.0 - feat-gui-31: avisos por bot de Telegram (suenan en el móvil)
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* Ajustes > Notificaciones: campos **Token del bot** y **Chat ID**. Si ambos están rellenos, los avisos (fin de lote y errores del bot) se envían por la Bot API de Telegram; al ser el bot el remitente, el móvil suena. Si están vacíos, todo funciona como antes (Telethon a `me`/@usuario, que **no** notifica porque lo envías tú mismo).
+* *Enviar prueba* usa el bot si está configurado. Con el bot configurado ya no hace falta cliente Telethon para avisar.
+* El bot lo crea el usuario con @BotFather (`/newbot`), pulsa Start en él y obtiene su chat id en `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+
+### Archivos creados
+* `tasks/done/v4/feat-gui-31.md`, `tasks/spikes/spike_4_6_push_notifications.md`.
+
+### Archivos modificados
+* `telegram/notify_service.py` (`bot_api_credentials`, `send_bot_api_message`, `deliver_notification`), `gui/settings/dialog.py`, `gui/shared/helpers.py`, `gui/shared/locales/{es,en}.json`, `tests/telegram/test_notify_service.py`, versión y documentación.
+
+### Pruebas
+* `python -m pytest -q`: 821 passed. Tests nuevos con la Bot API simulada (sin red). **No probado:** envío real con un bot ni la pestaña Tk a mano.
+
+## v4.23.0 - feat-run-34: tiempo estimado en «Completar por http»
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* La modal **Completar por http…** muestra en tiempo real `N URLs × X s de espera = duración · terminaría hacia las HH:MM` (con «(mañana)» o fecha si cruza de día). Se recalcula al marcar *todas*, cambiar *N* o la espera, y cada 15 s para que la hora de fin siga al reloj. Es una estimación: solo cuenta la espera entre URLs, no lo que tarda cada petición, ni la variación/franja nocturna (que se ignoran con espera elegida).
+
+### Archivos creados
+* `tasks/done/v4/feat-run-34.md`.
+
+### Archivos modificados
+* `http_fallback/manual.py` (`estimate_http_duration`, `format_http_duration`), `gui/batch_accounts/problem_urls.py`, `gui/shared/locales/{es,en}.json`, `tests/http_fallback/test_manual.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 818 passed. **No probado:** la modal Tk a mano.
+
+## v4.22.0 - feat-gui-29/30 y feat-run-33: Cargar, botonera de lotes y «Sacar completadas»
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* **Cargar** (modal *Lotes guardados y ejecuciones*, a la izquierda de *Editar*): abre el lote en la ventana principal en cualquier estado (PARTIAL incluido) sin ejecutarlo (feat-gui-29).
+* **Sacar completadas…**: de un lote PARTIAL, mueve las cuentas COMPLETADAS a un lote nuevo POR RENOMBRAR (nombre sugerido `<lote>_LISTAS`), con sus banderas (Nueva/Update/Renew), URLs e historial; las incompletas siguen en el original. El lote nuevo se renombra o se publica para otra instancia (feat-run-33).
+
+### Cambiado
+* **Importar, Exportar y Ejecutado en otra instancia** pasan a la fila superior junto a Nuevo lote / Cambiar nombre / Borrar lote (feat-gui-30).
+
+### Archivos creados
+* `gui/batches/extract.py`, `tests/gui/test_extract_completed.py`, `tasks/done/v4/feat-gui-29.md`, `feat-gui-30.md`, `feat-run-33.md`.
+
+### Archivos modificados
+* `gui/batches/dialog.py`, `gui/shared/locales/{es,en}.json`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 818 passed. **No probado:** la GUI Tk a mano (botones y modales) ni publicar/traer el lote extraído desde otra instancia real.
+
+## v4.21.0 - feat-run-32: «Completar por http» y «Ver URLs pendientes»
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* **Cuentas del lote actual → clic derecho → Completar por http…** (debajo de *Completar*): abre una modal con *Descargar todas las que faltan* (casilla) o *Solo las primeras N*, y *Espera entre URLs (segundos)* (por defecto el ajuste de Ejecución). Esos valores valen solo para esa ejecución: no se guardan. Descarga en un hilo los posts y reels no completados de la cuenta, **en cualquier estado** (incluidas `SENT_TO_BOT`/`WAITING_DOWNLOAD` que quedaron colgadas), y muestra el avance en la barra de estado inferior y en la consola. Con una ejecución en marcha no se permite.
+* **Ver URLs pendientes…**: nueva modal con todas las URLs de la cuenta que no están completadas, sea cual sea su estado (450 URLs, 200 completadas → 250). Mismas opciones que las otras (copiar, abrir en Chrome, selección múltiple y **Descargar por HTTP**).
+* En *Descargar por HTTP* de las modales, con el lote parado también se descargan las URLs colgadas en `SENT_TO_BOT`/`WAITING_DOWNLOAD` (antes se omitían).
+
+### Cambiado
+* Con una espera elegida por el usuario se ignoran la variación (±20 %) y la franja nocturna: se respeta exactamente ese intervalo.
+
+### Archivos creados
+* `tests/http_fallback/test_manual.py`; `tasks/done/v4/feat-run-32.md`.
+
+### Archivos modificados
+* `http_fallback/manual.py` (`interval_seconds`, `allow_busy`, `list_http_candidate_ids`), `gui/batches/resume.py` (tipo `pending`), `gui/batch_accounts/{panel,progress,problem_urls}.py`, `gui/shared/locales/{es,en}.json`, tests de `gui/test_resume.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 815 passed. **No probado:** la modal y la descarga con Instagram real ni con un lote grande (solo con simulados); no se impide lanzar una ejecución mientras corre un *Completar por http* (no lo hagas a la vez).
+
+## v4.20.0 - feat-run-31: descarga de respaldo por HTTP y detección de bot caído
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* **Descarga por HTTP de posts y reels** que el bot no responde (módulo nuevo `http_fallback/`): `GET https://i.instagram.com/api/v1/media/<id>/info/` con la cookie `sessionid` (el `media_id` sale del shortcode, sin cargar la página). Cada elemento del carrusel se guarda con su `pk` (= `carousel_media_ids`) y la mejor resolución; los archivos entran por el flujo de siempre (`UrlJobProcessor.process_http`: clasificación, mover, `downloaded_files`, `COMPLETED`). Stories y highlights no.
+* **Algoritmo por cuenta:** 2 intentos al bot por URL (el 2.º tras la espera de 10 s ya existente) → HTTP, una petición cada 30 s (±20 %). Tras **3 descargas HTTP consecutivas** la cuenta se *aparca* (no se pregunta más al bot) y el lote sigue con otras cuentas; una respuesta del bot reinicia el contador.
+* **Modo final** (`BatchOrchestrator._process_http_phase`): las cuentas aparcadas se terminan por HTTP, probando al bot cada 10 descargas; si responde, el resto sigue el flujo normal.
+* **Franja nocturna** (00:00–06:00 local, admite cruzar medianoche): la pausa HTTP pasa a 300 s y manda sobre cualquier otra.
+* **Bot caído:** 2 URLs mudas seguidas lanzan una **URL de prueba** (lista configurable; basta que responda una, también si es un error del bot). Sin respuesta → bloques de 60 min de HTTP (1 URL/2 min), nueva prueba tras cada bloque; si vuelve, flujo normal; tras 6 bloques las cuentas con URLs pendientes pasan a `FAILED` y la ejecución termina. Sin HTTP disponible: espera de 60 min y, si hay más de 100 URLs pendientes y sigue caído, `FAILED`.
+* **401/403** desactivan HTTP en esa ejecución con un mensaje claro («cookie caducada, vuelve a entrar en Instagram y copia la nueva en Configuración > Ejecución > Sesión HTTP…»); **429**: pausa de 15 min que se duplica, y a los 3 seguidos se desactiva HTTP. Tope de seguridad de 200 descargas HTTP por ejecución.
+* **Configuración > Ejecución:** 4 secciones nuevas (*Descarga de respaldo por HTTP*, *Franja nocturna*, *Bot caído*, *Sesión HTTP*, 34 ajustes), campos de texto/secreto (enmascarado)/lista/hora y botón **Probar sesión**.
+* **Cuentas del lote actual → Ver URLs en reintento… / completadas…:** selección múltiple y botón **Descargar por HTTP** (una URL cada 30 s, con las mismas reglas; se puede detener; la tabla se refresca y las completadas desaparecen). En *completadas* pide confirmación (se vuelve a descargar).
+* Tabla `http_downloads` (se crea sola en la base de la GUI) con las URLs bajadas por HTTP.
+* La barra de estado muestra el estado HTTP/bot caído (marcador `[GUI_HTTP_STATUS]`).
+
+### Cambiado
+* Con HTTP o la detección de bot caído activos, la espera sin límite del *modo espera* (v4.16.0) se sustituye por esta lógica; con ambos apagados queda como antes.
+
+### Archivos creados
+* `src/ig_orchestrator/http_fallback/{__init__,config,schedule,client,probe,store,coordinator,manual}.py`, `CLAUDE.md`, `MODULE.md`; `tests/http_fallback/`; `tasks/done/v4/feat-run-31.md`; `tasks/spikes/poc_ig_media_info/`.
+
+### Archivos modificados
+* `orchestration/{run_settings,url_job_processor,account_orchestrator,batch_orchestrator}.py`, `cli/main.py`, `gui/settings/run_tab.py`, `gui/batch_accounts/problem_urls.py`, `gui/run/controller.py`, `gui/shared/{helpers.py,locales/es.json,locales/en.json}`, tests de ajustes/orquestadores/procesador, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: todo en verde. Probado contra Instagram real solo en la POC (un carrusel de 5 fotos). **No probado:** bot caído real, franja nocturna real, 429/403 reales, reels/vídeos por HTTP, la GUI de la modal con una descarga larga.
+
+## v4.19.0 - feat-gui-28: pegado con salto de línea y «Abrir en Chrome» en el lote
+
+Fecha: 2026-11-02 · Rama: `v4/main`
+
+### Añadido
+* **Editor:** al pegar URLs (Ctrl+V, *Pegar* del clic derecho o botón Pegar) se añade un salto de línea tras lo pegado.
+* **Cuentas del lote actual:** clic derecho → **Abrir en Chrome** y **doble clic** abren `instagram.com/<usuario>/`. El doble clic ya no abre *Ver URLs…* (sigue en el clic derecho).
+
+### Modificados
+* `gui/editor/text_edit.py`, `gui/editor/panel.py`, `gui/batch_accounts/{panel,problem_urls}.py`, `tests/gui/test_text_edit.py`, `docs/manual-usuario.md`, versión 4.19.0.
+
+### Pruebas
+* `python -m pytest -q` : 774 passed. No probado con Chrome real.
+
+## v4.18.1 - fix inst_sync: dos partes (empujar desde el PC, sincronizar en la instancia)
+
+Fecha: 2026-10-31 · Rama: `v4/main`
+
+### Cambiado
+* **Parte 1 `inst_sync\empujar.bat`** (`sync.py --empujar`, ruta de la instancia en `destino.txt`): se ejecuta en el PC principal y copia/borra por red hacia la instancia (con copia de `src`), imprime las entradas nuevas de `CAMBIOS.md`, guarda la versión en el `estado.json` de la instancia y avisa si hace falta la parte 2. Sin cambios: «Instancia sincronizada con el PC». Rechaza destino = origen.
+* **Parte 2 `sincronizar.bat`** (en la instancia): solo `pip` (si cambió `requirements.txt` o falta `cryptg`), SQL pendientes y migración de la base; ya no usa `origen.txt`.
+* Los SQL no se aplican por red (la base usa WAL). `sincronizar.bat` pasa a copiarse con el espejo; `empujar.bat`, `destino.txt` y `origen.txt` quedan protegidos.
+* `plan_mirror` limpia la caché de `filecmp` (test intermitente por reescrituras del mismo tamaño).
+* Motivo: la carpeta del PC no está compartida y `origen.txt` apuntaba a la propia instancia (0 ficheros a copiar).
+
+### Archivos creados
+* `inst_sync/empujar.bat`, `inst_sync/destino.txt`.
+
+### Modificados
+* `inst_sync/{sync.py,sincronizar.bat,origen.txt,README.md,CAMBIOS.md}`, `tests/inst_sync/test_inst_sync_script.py`, versión 4.18.1 (`pyproject.toml`, `__init__.py`, smoke), `CLAUDE.md`, `README.md`, `docs/{manual-usuario,arquitectura-v3,tutorial-v3,plan-v3-features}.md`, `tasks/done/v3/feat-uc4-7.md`. `AGENTS.md` revisado: sin cambios.
+
+### Pruebas
+* `python -m pytest`: **772 passed** (suite completa; 12 en `tests/inst_sync`, 5 nuevos de empuje). Simulación real `--empujar --simular` contra la ruta de red de INST1 (v4.16.0 → 26 ficheros). **No probada** la copia real ni la parte 2 en INST1.
+
+## v4.18.0 - feat-uc4-7: inst_sync, replicar el código en otra instancia con doble clic
+
+Fecha: 2026-10-30 · Rama: `v4/main`
+
+### Añadido
+* **Carpeta `inst_sync/`** con `sincronizar.bat` (doble clic en la instancia) y `sync.py` (solo biblioteca estándar). Lee la ruta del PC principal de `inst_sync\origen.txt` (o `--origen`) y:
+  1. Copia lo nuevo/cambiado y **borra lo que ya no existe** en `src`, `tools`, `inst_sync`, `pyproject.toml` y `requirements.txt`.
+  2. Guarda antes una copia de `src` en `inst_sync\bkp` (las 3 últimas).
+  3. Instala `requirements.txt` si cambió o si falta `cryptg` (motivo: una instancia sin `cryptg` descargaba mucho más lento).
+  4. Aplica una sola vez cada `inst_sync\sql\*.sql` pendiente (con copia previa de la base) y abre la base para que corran las migraciones aditivas.
+  5. Muestra las entradas de `inst_sync\CAMBIOS.md` posteriores a la versión que tenía la instancia (pasos manuales por versión).
+* `--simular` (solo informa), `--si` (sin confirmación). Pide confirmar que el batch está detenido.
+* **Nunca toca** `.env`, `data`, `logs`, `reports`, `config`, `.venv`, `*.session*`, `origen.txt`, `estado.json`, `bkp` ni `sincronizar.bat` (si cambia el lanzador, se copia a mano).
+* Estado local en `inst_sync\estado.json` (hash de requirements, SQL aplicados, versión).
+
+### Archivos creados
+* `inst_sync/{sync.py,sincronizar.bat,origen.txt,CAMBIOS.md,README.md,sql/README.txt}`, `tests/inst_sync/test_inst_sync_script.py`, `tasks/done/v3/feat-uc4-7.md`.
+
+### Modificado
+* Versión 4.18.0 (`pyproject.toml`, `__init__.py`, smoke tests); documentación.
+
+### Pruebas
+* `python -m pytest`: **768 passed** (suite completa). Nuevos (8) en `tests/inst_sync`: plan de copia/borrado, datos de la instancia intactos, `__pycache__` y carpetas vacías, copias de seguridad, entradas de `CAMBIOS.md`, SQL una vez, origen, simulación. Simulación real contra el propio proyecto.
+* **No probado** en `inst1` real ni la instalación con `pip` por red; pruébalo primero con `--simular`.
+
+## v4.17.0 - feat-uc1-10: Renew, volver a empezar el renombrado de una cuenta existente
+
+Fecha: 2026-10-30 · Rama: `v4/main`
+
+### Añadido
+* **Casilla «Renew»** en el editor del lote, entre *Update* y *Priority*. Es excluyente con *New account* y *Update*. Al marcarla solo pide la **Fecha del primer post** (*First Post Date*); el Owner Id y la ruta se mantienen como están en el catálogo.
+* **Renombrado «Renew»** (`renaming/planner.py: process_renew_tree`): por cada carpeta (raíz, `reels`, `story`, `highlights`…) se juntan los ficheros de la carpeta de la cuenta en `G:` **cuyo nombre es solo el media id** (`<id>.jpg|jpeg|mp4`) con los recién descargados, y se renombran **como si la cuenta fuera nueva**: bloques repartidos entre la fecha del primer post y la fecha del lote. Los de `G:` se renombran **en su sitio**; los descargados se renombran en la carpeta de descargas y la carpeta se **mueve** a `G:` como siempre.
+* Cualquier otro nombre (`foto.jpg`, ficheros que ya tienen el formato final…) **se ignora**: no se renombra ni se usa como referencia de fechas (aviso en la vista previa si la carpeta ya tiene ficheros renombrados). Un descargado cuyo id ya está en `G:` (con formato o solo id) pasa a `<id>_duplicated.ext` como siempre.
+* Al terminar, la cuenta recibe la fecha del primer post en el catálogo (`catalog_accounts.start_init_date`, se sobrescribe) y se refrescan contadores/índice con el escáner. Ruta y Owner Id **no cambian**.
+* Estado **Renew** en la vista previa y en el resultado del renombrado; estado **Renew** en la tabla del lote.
+* *Omitida* con motivo si la cuenta no está registrada con carpeta en la biblioteca, si la carpeta de `G:` no está accesible o si el catálogo no tiene su Owner Id (Renew **necesita `G:` conectado**, no usa el índice).
+
+### Modificado
+* `gui/draft/models.py` (`AccountDraft.is_renew`), `gui/draft/service.py` (`validate_renew_details`, exclusividad New/Update/Renew), `db/account_history_repository.py` y `db/v2/catalog/repository.py` (`update_start_init_date`), `gui/batches/resume.py` y `gui/batches/transfer.py` (recarga e import/export; clave `is_renew`), `gui/queue/service.py`, `gui/shared/helpers.py`, `gui/run/process_runner.py` (`NewAccountRenameParameters.renew`; el renombrador externo `sc2` no recibe cuentas Renew), `gui/run/integrated_rename.py`, `gui/run/rename_preview_dialog.py`, `gui/editor/panel.py`, `gui/batch_accounts/panel.py`, `gui/shell/app.py`, `renaming/service.py` (`NewAccountSpec.renew`, estado `RENEW`), locales `es.json`/`en.json`. Versión 4.17.0.
+* **Sin cambios de esquema:** Renew se guarda como `is_new_account = 0` + `rename_start_init_date` con Owner Id y ruta vacíos, y se infiere al recargar (igual que *Update*).
+
+### Archivos creados
+* `tests/renaming/test_renew_rename.py`, `tests/gui/test_renew_batch.py`, `tasks/done/v3/feat-uc1-10.md`.
+
+### Pruebas
+* `python -m pytest`: **759 passed, 1 skipped** (suite completa). Nuevos (17): unión de `G:` + descargas con nombres ajenos ignorados, subcarpeta `reels`, fechas desde el primer post y orden por id, registro de la fecha sin tocar ruta ni owner, owner del catálogo en los nombres, omisiones (sin carpeta / sin owner), ficheros ya renombrados intactos, validación y exclusión, persistencia v1 y GUI, export/import, paso al renombrador y al comando externo, editor.
+* **No se probó** en la GUI abierta ni sobre `G:` real (solo bibliotecas temporales). Renombrar en sitio ficheros de `G:` es irreversible: **pruébalo antes con una copia de una cuenta**.
+
+## v4.16.0 - feat-run-39: pausa entre URLs y modo espera cuando el bot deja de responder
+
+Fecha: 2026-10-29 · Rama: `v4/main`
+
+### Añadido
+* **Pausa entre URLs** (`run.bot.between_urls_seconds`, **2 s** por defecto, 0-600; *Configuración > Ejecución > Bot y descargas > Pausa entre URLs (s)*): entre el final de una URL y el envío de la siguiente al bot. Antes se enviaba la siguiente al instante. No se aplica antes de la primera URL del proceso y vale para el pase principal, los reintentos y todas las cuentas.
+* **Detección de bot sin respuesta** (`run.bot.stall_enabled`, activa por defecto; `run.bot.stall_probe_delay_seconds`, **10 s**, 1-600):
+  1. Una URL sin ninguna respuesta del bot (plazo de primera respuesta) sigue yendo a la cola de reintentos como `NO_BOT_RESPONSE`, pero el servicio recuerda que el bot está «en sospecha».
+  2. La siguiente URL (la siguiente del lote o, si no queda ninguna, la misma en la ronda de reintentos) **espera 10 s** antes de enviarse. En la ronda de reintentos se omite el *backoff* mientras el bot está en sospecha (solo manda el sondeo de 10 s).
+  3. Si esa URL sí recibe respuesta, el bot está vivo: la anterior sigue en la cola de reintentos.
+  4. Si **tampoco** responde, el bot entra en **modo espera**: no se envía nada más, la barra de estado de la GUI muestra *«Bot sin respuesta: en espera…»* (tono ocupado) y la app espera, sin límite, al primer mensaje del bot a cualquiera de las dos URLs.
+  5. Al despertar el bot se recoge el contenido de **las dos** URLs aunque lleguen desordenadas: cada mensaje se asigna por `reply_to` a la URL a la que contesta. La URL anterior se completa (archivos movidos, `COMPLETED`, estado de su cuenta recalculado) y se sigue con el flujo normal.
+* **Marcador `[GUI_BOT_STATUS] STALLED|RESUMED`** impreso por el CLI y leído por la GUI para la barra de estado.
+* Si la misma URL se envía dos veces sin respuesta, se acepta la respuesta a cualquiera de los dos envíos y se descarta el duplicado por `(nombre, tamaño)`.
+
+### Modificado
+* `telegram/bot_conversation_service.py`: `BotConversationConfig` (`between_urls_seconds`, `stall_guard_enabled`, `stall_probe_delay_seconds`), `BotConversationResult.late_results`, `has_unanswered`, parámetro `status_callback`; la parte posterior a la espera se extrajo a `_finish_after_wait`; el filtro de mensajes acepta varios ids propios.
+* `orchestration/url_job_processor.py`: cierra los `late_results` (mueve archivos y marca `COMPLETED`), recalcula la cuenta (`PARTIAL`/`INCOMPLETE` → estado real si ya no queda nada abierto) y expone `stall_pending`.
+* `orchestration/account_orchestrator.py` y `batch_orchestrator.py`: sin *backoff* de reintento mientras `stall_pending`.
+* `orchestration/run_settings.py`, `cli/main.py`, `gui/run/controller.py`, `gui/shared/helpers.py`, locales `es.json`/`en.json`. Versión 4.16.0.
+
+### Archivos creados
+* `tests/telegram/test_stall_guard.py`, `tests/orchestration/test_stall_guard_flow.py`, `tasks/done/v3/feat-run-39.md`.
+
+### Pruebas
+* `python -m pytest`: **743 passed** (suite completa). Nuevos: pausa entre URLs (con y sin primera URL), URL muda + URL respondida (sin modo espera), dos URLs mudas con respuesta desordenada (se recogen las dos y solo hay dos envíos), misma URL dos veces, solo responde la segunda, guarda desactivada por defecto, ronda de reintentos sin *backoff* con bot en sospecha, cierre de la respuesta tardía en el procesador, marcador de la GUI y ajustes.
+* **No se probó con el bot real ni con la GUI abierta.** La atribución de respuestas desordenadas depende de que el bot conteste con `reply_to` (respuesta) al mensaje enviado; si no lo hace, los mensajes sin `reply_to` se asignan a la URL más antigua y la otra queda para reintento.
+
+## v4.15.0 - feat-uc2-28: biblioteca completa recordada y carpetas existentes en «Nueva carpeta»
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+### Añadido
+* **Ver > Mostrar biblioteca completa (archivadas)** ahora se **recuerda** (`ui.catalog_show_archived` en `app_settings`) y viene **marcada por defecto**: el catálogo ya arranca con todas las cuentas. Se puede desmarcar y se conserva.
+* **Nueva carpeta con un nombre que ya existe en el disco** (p. ej. `G:\4K Stogram\01.ACTIVE` vacía, que no aparecía porque el catálogo solo registra carpetas con cuentas): en vez del error «Ya existe en disco», la app avisa de que la carpeta ya existe, de que no se crea ni se reemplaza nada y pregunta si se **agrega la carpeta existente al catálogo** (solo se añade la fila; no se toca el disco). Funciona en *Nueva carpeta aquí…* (clic derecho) y en *Nueva carpeta aquí* del selector de destino.
+* `library/fsops.py`: `existing_unregistered_folder(parent_id, name)` y `adopt_folder(rel)`. Locales `fsops.folder_exists`/`fsops.folder_added`.
+* Test `test_existing_unregistered_folder_can_be_adopted_without_touching_disk`.
+
+### Decisión
+* **No se ofrece «reemplazar»**: reemplazar una carpeta existente implicaría borrarla (y si no está vacía perdería datos); para una carpeta vacía el resultado sería idéntico a agregarla. Solo se ofrece agregar o cancelar.
+* Las carpetas vacías de `G:` siguen sin aparecer solas tras sincronizar; se agregan con *Nueva carpeta…* usando su nombre.
+
+### Modificado
+* `gui/shell/app.py`, `gui/chrome/menubar.py`, `gui/catalog/panel.py`, `gui/library/fsops_actions.py`, `gui/library/folder_picker.py`, locales `es.json`/`en.json`. Documentación: manual, tutorial (Feat 40), `tasks/done/v3/feat-uc2-28.md`, `docs/plan-v3-features.md`, `CLAUDE.md`, `library/MODULE.md`. Versión 4.15.0.
+
+### Pruebas
+* `python -m pytest`: ver cifra final. **No se probó** en la GUI real ni sobre `G:` (solo el test unitario con biblioteca temporal): ni el arranque con la biblioteca completa, ni el aviso de carpeta existente.
+
+## v4.14.1 - feat-uc2-26 (patch): doble clic abre la cuenta en el navegador
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+### Añadido
+* En la tabla del análisis de estado de cuentas, **doble clic sobre una fila** abre `https://www.instagram.com/<cuenta>/` en el navegador predeterminado (igual que *Abrir en el navegador* del clic derecho). Funciona también con filas movidas; el doble clic sobre las cabeceras (ordenar) no hace nada.
+
+### Modificado
+* `gui/library/account_status_dialog.py` (`on_double_click`). Documentación: manual (5.2b), tutorial (Feat 38), `tasks/done/v3/feat-uc2-26.md`. `README.md`, `AGENTS.md`, `CLAUDE.md` (estado v4.14.1) y `MODULE.md` revisados. Versión 4.14.1.
+
+### Pruebas
+* `python -m pytest`: 728 passed, 1 skipped. **No se probó** el doble clic en la GUI (ni con Tk simulado ni abriendo el navegador real): el handler reutiliza `open_browser` del clic derecho y solo añade el enlace `<Double-1>`.
+
+## v4.14.0 - feat-uc2-27: no volver a analizar cuentas analizadas recientemente
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+Al crear un análisis nuevo de estado de cuentas, las cuentas que otro análisis ya respondió (existe / no existe) dentro de una ventana de tiempo conservan ese resultado y no se vuelven a consultar a Instagram. Pensado para analizar `Deleted` sin repetir las cuentas que se acaban de mover allí tras analizarlas en otra carpeta.
+
+### Añadido
+* Ajuste **Configuración > Catálogo > «Estado de cuentas: reutilizar análisis de las últimas N horas»** (`accountcheck.reuse_hours` en `app_settings`; por defecto **48 h = 2 días**; 0 = no reutilizar).
+* `account_status/service.py`: `create_run(folder_id, reuse_hours)` copia la respuesta más reciente (`AVAILABLE`/`UNAVAILABLE`, nunca `UNKNOWN`) de otros análisis dentro de la ventana y la marca con `source_run_id`; si no queda nada pendiente, el análisis nace *completado*. `force_reanalysis` olvida lo copiado. `reuse_hours(conn)` lee el ajuste. La fecha/hora conserva la del análisis original.
+* `account_status/schema.py`: columna `account_check_results.source_run_id` (se añade sola a bases de v4.13.x) e índice `(username, checked_at)`.
+* Modal: columna **Analizada** (fecha y hora de la respuesta, con `(#análisis)` de origen si fue reutilizada), «reutilizadas N» en el resumen, aviso al crear el análisis y casilla **Re-analizar las ya analizadas en otros análisis**: marcada antes de *Iniciar/Reanudar* vuelve a consultar solo las reutilizadas (también activa *Iniciar* en un análisis ya completado).
+* `tests/account_status/test_reuse.py` (6 tests).
+
+### Modificado
+* `gui/settings/dialog.py` (campo en la pestaña Catálogo), `gui/library/account_status_dialog.py`, locales `es.json`/`en.json`.
+* Documentación: manual (5.2b y pestaña Catálogo), tutorial (Feat 39), `docs/arquitectura-v3.md`, `account_status/MODULE.md`, `docs/plan-v3-features.md`, `tasks/done/v3/feat-uc2-27.md`, `CLAUDE.md`. `README.md` y `AGENTS.md` revisados sin cambios. Versión 4.14.0.
+
+### Pruebas
+* `python -m pytest`: 728 passed, 1 skipped. Probado con Tk real y una base temporal: con 2 de 3 cuentas analizadas hace 1 h, *Iniciar* consultó solo la tercera y, con la casilla marcada, volvió a consultar las 2 reutilizadas (fetcher simulado). **No se probó** sobre las 54 cuentas reales ni con la pestaña Catálogo de Configuración abierta en la GUI (solo se compila y el valor se lee/escribe vía `app_settings`).
+
+## v4.13.2 - feat-uc2-26 (patch): mover no existentes, contador, cuentas movidas, revisar análisis y fin del cuelgue
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+### Corregido
+* **Cuelgue al mover muchas cuentas (54):** el plan de movimiento comprueba el disco de la biblioteca (`G:`) por cada cuenta y se ejecutaba en el hilo de la ventana, sin aviso; además la vista previa se abría como hija de la ventana principal (no de la modal) y podía quedar **detrás** con el foco capturado, dejando toda la app sin respuesta y sin error en consola. Ahora el plan, la ejecución, la sincronización de estado y el espejo `accounts_lite` corren en un hilo con su propia conexión, la modal muestra «Preparando el movimiento de N cuenta(s)…» (barra animada y cursor de espera), la vista previa es hija de la modal y no se puede cerrar la modal mientras se mueve.
+
+### Añadido
+* Botón **Mover no existentes** (*Move disabled*): selecciona todas las ✘ aún sin mover y abre el mismo flujo que *Mover seleccionadas…*.
+* Contador **Seleccionadas: N** junto al filtro, y **movidas N** en el resumen.
+* Columnas **Movida** (`MOVED`, en rojo) y **Ruta destino**; la columna de ruta pasa a ser **Ruta origen** (donde estaba al analizar). Una cuenta movida no se puede seleccionar (se deselecciona sola), *Seleccionar todas*, *Mover seleccionadas* y *Mover no existentes* la ignoran, y hay filtro **Movidas**. «Movida» se calcula comparando con la ruta actual del catálogo, así que también detecta movimientos hechos fuera del análisis; «Abrir en el explorador» abre la carpeta nueva.
+* **Catálogo > Revisar análisis de estado…**: abre la modal con todos los análisis guardados (de cualquier carpeta); sin carpeta no se puede crear un análisis nuevo desde ahí.
+
+### Modificado
+* `account_status/service.py`: `CheckResult.current_path/moved/destination`; `results()` une con el catálogo; se elimina `refresh_paths` (la ruta del análisis ya no se reescribe).
+* `gui/library/account_status_dialog.py` reescrita; `gui/chrome/menubar.py`; locales `es.json`/`en.json`.
+* Documentación: manual (5.2b y menú Catálogo), tutorial (Feat 38), `account_status/MODULE.md`, `docs/arquitectura-v3.md`, `tasks/done/v3/feat-uc2-26.md`, `CLAUDE.md`. `README.md` y `AGENTS.md` revisados sin cambios. Versión 4.13.2.
+
+### Pruebas
+* `python -m pytest`: 723 passed. Probado con Tk real y una biblioteca temporal en disco: *Mover no existentes* movió 2 carpetas, la tabla mostró `MOVED` en rojo con la ruta destino y la selección de filas movidas se bloqueó. **No se probó** con 54 cuentas sobre `G:` real (la causa del cuelgue se deduce del código; si vuelve a ocurrir, ahora la ventana sigue viva y avisa de lo que hace) ni con la vista previa real (se simuló su confirmación).
+
+## v4.13.1 - feat-uc2-26 (patch): abrir la cuenta en el navegador o en el explorador
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+### Modificado
+* `gui/library/account_status_dialog.py`: clic derecho sobre una fila de la tabla del análisis > **Abrir en el navegador** (`https://www.instagram.com/<cuenta>/` en el navegador predeterminado) y **Abrir en el explorador** (carpeta de la cuenta en el Explorador de Windows; avisa si la biblioteca no está disponible o la carpeta ya no existe).
+* Locales `es.json`/`en.json`. Documentación: manual (5.2b), tutorial (Feat 38), `tasks/done/v3/feat-uc2-26.md`, `CLAUDE.md` (los feats pequeños se versionan también como patch). `README.md`, `AGENTS.md` y `docs/arquitectura-v3.md` revisados sin cambios. Versión 4.13.1.
+
+### Pruebas
+* `python -m pytest`: 722 passed. El menú se probó construyendo la modal con Tk real; **no se probó** abrir el navegador/Explorador reales desde el menú.
+
+## v4.13.0 - feat-uc2-26: comprobar el estado de las cuentas de una carpeta y moverlas
+
+Fecha: 2026-10-28 · Rama: `v4/main`
+
+Clic derecho en una carpeta del catálogo > **Comprobar estado de las cuentas…**: consulta `https://www.instagram.com/<cuenta>/` (sin login) para cada cuenta de la carpeta (y subcarpetas) y busca `profile_id` en el HTML: si está, la cuenta existe (✔); si no, ya no existe (✘). Después se pueden mover las cuentas elegidas a otra carpeta (p. ej. `01.ACTIVE`).
+
+### Creado
+* `account_status/` (`schema.py`, `checker.py`, `service.py`, `MODULE.md`): tablas aditivas `account_check_runs` y `account_check_results` (el análisis se guarda aunque esté sin empezar, parcial, detenido por 429 o completo); `check_account` / `classify_profile`; `AccountStatusService` y `run_checks` (espera entre cuentas, parada manual, parada en el primer 429, reanudar sin repetir lo ya respondido).
+* `gui/library/account_status_dialog.py`: modal con tabla ordenable (usuario, estado ✔/✘/?/…, ruta), filtro, historial de análisis de la carpeta, *Iniciar/Reanudar*, *Detener*, *Seleccionar todas*, *Mover seleccionadas…* (reutiliza el selector de carpetas con sugerencias, búsqueda y nueva carpeta, y la vista previa de la operación de disco) y *Eliminar análisis*.
+* `tests/account_status/test_account_status.py` (8 tests).
+
+### Modificado
+* `orchestration/run_settings.py`: ajustes `run.accountcheck.interval_seconds` (30 s, 5-3600) y `run.accountcheck.timeout_seconds` (15 s) en *Configuración > Ejecución > Estado de cuentas de Instagram*.
+* `db/gui_migrations.py` (crea las tablas), `library/fsops.py` (`accounts_under` público), `gui/library/fsops_actions.py` (entrada de menú), `gui/shell/app.py` (mixin), locales `es.json`/`en.json`.
+* Documentación: manual, tutorial (Feat 38), `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `tasks/done/v3/feat-uc2-26.md`, `CLAUDE.md`. `README.md` y `AGENTS.md` revisados sin cambios. Versión 4.13.0.
+
+### Pruebas
+* `python -m pytest`: 722 passed, 1 skipped. Comprobado a mano **una** petición real por cuenta existente (`instagram`: 200 con `profile_id`) y una inexistente (200 sin `profile_id`); el modal se probó con Tk real y respuestas simuladas. **No se probó** un 429 real ni un movimiento real de carpetas desde el modal.
+
+## v4.12.1 - fix feat-run-38: reinicio de lote en la base de la GUI
+
+Fecha: 2026-10-27 · Rama: `v4/main`
+
+### Corregido
+* `gui/batches/restart.py`: *Reiniciar* fallaba con `sqlite3.OperationalError: no such table: download_files`. La base de la GUI (v2) guarda las descargas en `downloaded_files` y no tiene estado `DELETED`; ahora se detecta el esquema y se eliminan los registros de descarga del lote (nunca los archivos del disco). El recuento de URLs se hace con `COUNT(*)` porque las vistas compatibles devuelven rowcount 0.
+* `tests/gui/test_restart_batch.py`: nuevo test sobre `init_gui_database` (el anterior solo usaba la base v1, por eso no lo detectó).
+
+### Pruebas
+* `python -m pytest`: 714 passed. La modal con Tk real sigue sin probarse.
+
+## v4.12.0 - feat-run-38: Reiniciar lote desde el modal de lotes
+
+Fecha: 2026-10-27 · Rama: `v4/main`
+
+### Modificado
+* `gui/batches/dialog.py`: botón **Reiniciar…** (pestañas *Activos* e *Históricos*) y entrada en el clic derecho. Funciona con lotes en cualquier estado salvo GUARDADO (nunca ejecutado) y con la app recién abierta: advierte de que se pierde el estado actual, de que lo descargado no se borra pero se volverá a bajar (sufijo `_1`, `_2`…, o se perderá si se limpian esas carpetas) y, tras confirmar, reinicia (`restart_batch`) y ejecuta. Rechaza si ya hay un proceso en marcha.
+* Locales `es.json`/`en.json`. Documentación: manual, tutorial (Feat 37), `gui/batches/MODULE.md`, `CLAUDE.md`, `tasks/done/v3/feat-run-37.md`, `plan-v3-features.md`. `AGENTS.md` revisado sin cambios. Versión 4.12.0.
+
+### Pruebas
+* `python -m pytest`: 713 passed. El modal con Tk real y el arranque tras reiniciar **no se probaron** (solo compilación y la lógica `restart_batch`, ya cubierta por tests).
+
+## v4.11.0 - feat-run-37: stories de 1-2 items bien atribuidas y reinicio de lote
+
+Fecha: 2026-10-27 · Rama: `v4/main`
+
+Corrige una mala definición de los feats 30-36 sobre las stories y añade *Reiniciar lote*.
+
+### Problema corregido
+* El bot responde a una story con un mensaje de **miniaturas** y, si tiene **1 o 2 items**, con un segundo mensaje con los **adjuntos** (el vídeo/foto real). A partir de 3 items solo envía miniaturas. El fin de espera `GRACE` (2,5 s) cortaba la URL tras las miniaturas; el adjunto llegaba después, con un id mayor que el mensaje de la **URL siguiente**, y el filtro por id (`id < enviado`) no lo descartaba: se descargaba y se guardaba en la cuenta equivocada.
+
+### Modificado
+* `telegram/bot_conversation_service.py`: en stories (no highlights) solo las **miniaturas sin nombre** cuentan como items; si son 1-2 se **esperan los adjuntos** hasta `story_attachment_wait_seconds` (20 s de silencio) en lugar de los 2,5 s; con adjuntos descargados las miniaturas (≤ 2) se descartan (antes las miniaturas de un vídeo se guardaban como contenido). Con 3+ miniaturas el comportamiento no cambia. Si el adjunto no llega, se cae a las miniaturas.
+* Defensa adicional: un mensaje del bot que responde (`reply_to`) a un mensaje nuestro distinto del enviado para esta URL se ignora.
+* `orchestration/run_settings.py`, `cli/main.py`, locales: ajuste `run.bot.story_attachment_wait_seconds` (*Configuración > Ejecución > Bot y descargas*, 20 s).
+* `gui/run/controller.py`, `gui/chrome/menubar.py`: **Lote > Reiniciar desde cero…**.
+
+### Creado
+* `gui/batches/restart.py` (`restart_batch`): deja todas las URLs en `PENDING` (reintentos, errores, mensaje enviado y fechas a cero), las cuentas en `PENDING` y el lote en `IMPORTED`. Los archivos del disco **no se tocan**; se eliminan los registros de descarga previos de la base (no los archivos). Tras confirmar, el lote se ejecuta de nuevo.
+* `tests/gui/test_restart_batch.py` y 4 tests de stories en `tests/telegram/test_completion.py`.
+* `tasks/done/v3/feat-run-37.md`.
+
+### Documentación
+`CLAUDE.md`, `README.md`, manual, tutorial (Feat 37), arquitectura, `plan-v3-features.md`, `gui/batches/MODULE.md`. `AGENTS.md` revisado sin cambios. Versión 4.11.0.
+
+### Pruebas
+* `python -m pytest`: 713 passed.
+* **No probado** con el bot real ni con la GUI abierta (el diálogo de confirmación y el arranque tras reiniciar solo se compilaron; la lógica de datos y de espera tiene tests).
+
+## v4.10.0 - feat-run-36: informe de ejecución, recomendaciones y purga de telemetría
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `telemetry/report.py`: `build_batch_report` (resumen y % por fase, 20 más lentos con «por qué», p50/p90/máx por tipo y tamaño, errores, éxito por nº de intento, recomendaciones deterministas), `report_to_markdown`, `attempts_to_csv`.
+* `gui/batches/execution_report.py`: modal *Informe de ejecución* con pestañas y exportación a Markdown/CSV.
+* `tests/telemetry/test_report.py`.
+
+### Modificado
+* `gui/batches/dialog.py`: clic derecho en un lote de *Lotes guardados y ejecuciones* → **Informe de ejecución…**; nuevo método `_open_current_execution_report`.
+* `gui/chrome/menubar.py`: **Lote > Informe de ejecución…** (lote actual; si no tiene telemetría, el último medido).
+* `gui/settings/run_tab.py`: botón **Purgar telemetría…** (borra intentos, mensajes y esperas; no toca lotes ni descargas).
+* Locales `es.json`/`en.json`. Documentación: `CLAUDE.md`, `README.md`, manual, tutorial (Feat 36), arquitectura, `plan-v3-features.md`, `telemetry/MODULE.md`, `gui/batches/MODULE.md`, `tasks/feat-run-30.md`. `AGENTS.md` revisado sin cambios. Versión 4.10.0.
+
+### Pruebas
+* `python -m pytest`: 707 passed. Informe comprobado con la base real de la GUI (22 URLs: el 64 % del tiempo era fin de espera del modo antiguo) y el modal abierto con Tk real.
+* No hecho: sección del informe en `run_*.md` (el informe se exporta desde el modal).
+
+## v4.9.0 - feat-run-35: cola global de reintentos y tope propio para NO_BOT_RESPONSE
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `tests/orchestration/test_global_retry_queue.py`: tope de `NO_BOT_RESPONSE`, cuenta en modo diferido, reintentos al final del lote sin bloquear a las demás cuentas, orden por `next_retry_at` hasta fallo final y modo antiguo intacto.
+
+### Modificado
+* `orchestration/batch_orchestrator.py`: con `global_retry_queue`, cuando todas las cuentas terminan su pasada principal se ejecuta una **ronda de reintentos** de todo el lote, ordenada por `next_retry_at` (después id). Solo espera lo que falta hasta el primer reintento pendiente (nada si ya venció) y respeta el retroceso 90/180/360… Cada intento completa la URL, la da por fallida o la reprograma, así que el bucle termina.
+* `orchestration/account_orchestrator.py`: `defer_retries` deja las URLs fallidas en `RETRY_PENDING` con `next_retry_at` en lugar de esperar y reintentar dentro de la cuenta; `process_account(..., only_job_id=)` reintenta una sola URL. Las URLs `SENT_TO_BOT`/`WAITING_DOWNLOAD` de una ejecución interrumpida vencen de inmediato.
+* `orchestration/retry_policy.py`: `NO_BOT_RESPONSE` tiene tope propio (`no_response_max_retries`, 3 por defecto, nunca por encima de `MAX_RETRIES`).
+* Ajustes `run.retry.global_queue` (activo por defecto) y `run.retry.no_response_max` en la pestaña *Ejecución > Reintentos*. Con la cola desactivada se conserva el comportamiento anterior (reintento dentro de la cuenta).
+* Documentación: `CLAUDE.md`, `README.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `tasks/feat-run-30.md`. `AGENTS.md` revisado sin cambios. Versión 4.9.0.
+
+### Pruebas
+* `python -m pytest`: 703 passed (el test del vigilante, inestable en Windows por mtime, puede fallar de forma intermitente y pasa solo).
+* **No probado** con Telegram real. Efecto visible: una cuenta con un fallo ya no retiene el lote; sus reintentos salen al final. Las cuentas con URLs pendientes de reintento quedan `PARTIAL` hasta la ronda.
+
+## v4.8.0 - feat-run-34: fin de la espera por conteo/descripción y plazos de primera respuesta por tipo
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `tests/telegram/test_completion.py`: las secuencias reales de mensajes del bot medidas en el spike (reel con adjunto duplicado, foto suelta, carrusel de 12 con dos álbumes, carrusel de 20 con vídeos repetidos, highlights de 16, story de fotos sin nombre, descripción sin todos los adjuntos, plazos por tipo, renovación del plazo, mensajes rezagados).
+
+### Modificado
+* `telegram/bot_conversation_service.py`: nuevo modo de fin `EXPECTED_COUNT` (por defecto desde `cli/main.py`; `STABLE` conserva la regla antigua). Se da por terminada una URL cuando: (1) los **nombres únicos descargados ≥ items anunciados** (miembros de álbum + el primer mensaje suelto; con álbumes, 1,5 s de calma tras el último para los álbumes extra de > 10 items) → `COUNT_REACHED`; (2) llega la **descripción** tras ≥ 1 adjunto → `DESCRIPTION`; (3) no llega nada más durante `grace` (2,5 s) → `GRACE`. Ya no se esperan 10 s de silencio.
+* **Plazos de primera respuesta por tipo** (`FirstResponseTimeouts`): reel/post suelto/error 30 s, story 30 s, carrusel y `/p/` 75 s, highlights 75 s. Cualquier mensaje del bot pasa el plazo al total (`run.bot.total_timeout_seconds`, ahora 120 s) y lo **renueva** con cada mensaje nuevo. Sin respuesta → `NO_BOT_RESPONSE` (`DEADLINE_FIRST`).
+* **Mensajes rezagados:** al terminar antes, el adjunto repetido o la descripción de una URL pueden llegar durante la siguiente; se ignora todo mensaje del bot con id menor que el mensaje enviado (los ids de Telegram solo crecen).
+* **Miniaturas:** en posts/reels solo se descargan si no hay ningún original con nombre (antes también si había algún vídeo, lo que duplicaba las fotos de carruseles con vídeos); en stories/highlights las fotos sin nombre del álbum siguen siendo contenido.
+* Telemetría: `url_job_attempts.expected_items` se rellena y aparecen los motivos `COUNT_REACHED`, `DESCRIPTION` y `GRACE`.
+* Ajustes `run.*` nuevos (pestaña *Ejecución*): `first_response_timeout_seconds` (+`_story`, `_carousel`, `_highlights`), `completion_mode`, `grace_ms`; el plazo total pasa a 120 s por defecto (ya no sale de `DOWNLOAD_WAIT_TIMEOUT_SECONDS`, que queda para la base v1 y el vigilante).
+* Documentación: `CLAUDE.md`, `README.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `telemetry/MODULE.md`, `tasks/feat-run-30.md`. `AGENTS.md` revisado sin cambios. Versión 4.8.0.
+
+### Pruebas
+* `python -m pytest`: 698 passed. Durante las pruebas se detectaron y corrigieron dos fallos: el primer adjunto suelto de un carrusel se contaba como un item más (el conteo no se alcanzaba) y las miniaturas de un carrusel con vídeos se bajaban y duplicaban las fotos.
+* **No probado** con el bot real. Riesgo a vigilar en el primer lote: un `GRACE` demasiado corto cortaría un álbum que el bot entregue con pausas > 2,5 s (se puede subir en *Ejecución > Silencio breve* o volver a `STABLE`); la telemetría (`exit_reason`, `expected_items`) permite comprobarlo.
+
+## v4.7.0 - feat-run-33: ajustes de ejecución (`run.*`) y pestaña «Ejecución»
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `orchestration/run_settings.py`: `RUN_SETTING_SPECS` (23 claves con tipo, rango y valor por defecto), `RunSettings`, `load_run_settings`, `save_run_settings`, `reset_run_settings`, `validate_run_setting`.
+* `gui/settings/run_tab.py` (`RunSettingsTab`): pestaña con las claves agrupadas, ayuda por tooltip, validación, *Restablecer valores*. Textos en `locales/es.json` y `en.json` (60 claves `run.*`).
+* `tests/orchestration/test_run_settings.py`, `tests/gui/test_run_tab.py`.
+
+### Modificado
+* Precedencia **GUI (`app_settings`) > `.env` > defecto**; al guardar solo se persisten los valores distintos del defecto/`.env` (los demás siguen el `.env`). `cli/main.py` carga los ajustes tras abrir la base (`run_continue` y `--run`) y los aplica con `RunSettings.apply_to(settings)`; la base v1 sigue usando solo `.env`.
+* Ahora configurables: reintentos (máximo, tope de stories, tope de «Media not found», espera base/máxima — `retry_policy` y `AccountOrchestratorConfig` aceptan los topes), plazo total y silencio, eventos sí/no y sondeo de respaldo, descargas simultáneas, carpeta de descarga propia, vigilante, descarga por enlace (activar, plazos, MB), comprobación de Instagram (activar, intervalo, plazo), `flood_sleep_threshold` de Telethon (nuevo campo `Settings.telegram_flood_sleep_threshold`, `TelegramClientConfig.flood_sleep_threshold`) y telemetría (nivel, retención). `InstagramPostAvailabilityChecker` acepta `timeout_seconds`.
+* `processing.stories_first` se mueve de la pestaña *Procesamiento* a *Ejecución*.
+* Documentación: `CLAUDE.md`, `README.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `docs/plan-v3-features.md`, `gui/settings/MODULE.md`, `tasks/feat-run-30.md`. `AGENTS.md` revisado sin cambios. Versión 4.7.0.
+
+### Pruebas
+* `python -m pytest`: 688 passed (precedencia, validación, guardado solo de diferencias, restablecer, base v1, topes de reintento, plazo de Instagram, umbral de Telethon, eventos on/off, pestaña con Tk). Comprobado a mano abriendo *Configuración* con una base nueva: aparece la pestaña y guardar sin cambios no escribe claves.
+* **Por decisión:** los plazos por tipo de URL, el fin por conteo (`grace`, `completion_mode`), la cola global de reintentos y `no_response_max` **no** se añaden aún (no hay código que los use); entran con los feats 5 y 6. Los defectos de plazo total (300 s) y silencio (10 s) se mantienen hasta el feat 5 para no cambiar el comportamiento antes de tiempo. **No probado** con una ejecución real.
+
+## v4.6.0 - feat-run-32: telemetría de ejecución
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* Paquete `telemetry/` (`trace.py`, `observer.py`, `schema.py`, `housekeeping.py`, `MODULE.md`) y `tests/telemetry/test_telemetry.py`.
+* Tablas aditivas en la base de la GUI (`db/gui_migrations.py` → `ensure_telemetry_schema`): `url_job_attempts` (una fila por intento: fases en ms, motivo de salida, resultado, bytes, duplicados evitados, `FloodWait`, motor de cifrado `cryptg`/`pyaes`), `bot_message_events` (un registro por mensaje del bot: tipo, offset, tamaño, descarga) y `run_wait_events` (`FLOOD_WAIT`).
+
+### Modificado
+* `BotConversationService` mide el intento y devuelve `BotConversationResult.trace`; `UrlJobProcessor` añade movimiento y resultado y lo vuelca a través de `RunObserver`; `cli/main.py` lo conecta (base v1 → `NullObserver`).
+* `.env`: `TELEMETRY_LEVEL` (`OFF`/`ATTEMPTS`/`FULL`, defecto `FULL`) y `TELEMETRY_RETENTION_DAYS` (90; se purga al arrancar la ejecución).
+* Los `FloodWait` de Telethon se capturan desde su log (`telethon.client.users`, nivel INFO) y se suman al intento en curso.
+* Corrección: `ProjectLogger` aceptaba `exc_info` solo de nombre; `logger.warning(..., exc_info=True)` lanzaba `TypeError` (afectaba a 4 sitios, entre ellos la comprobación de posts eliminados y las notificaciones). Ahora se admite.
+* Privacidad: no se guarda el texto de las descripciones, solo clase y longitud.
+* Documentación: `CLAUDE.md`, `README.md`, `.env.example`, `docs/arquitectura-v3.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `tasks/feat-run-30.md`. `AGENTS.md` y `docs/manual-usuario.md` revisados sin cambios (el informe en la GUI llega en el feat 7). Versión 4.6.0.
+
+### Pruebas
+* `python -m pytest`: 669 passed (traza con reloj falso, volcado FULL/ATTEMPTS, fallo del observador sin romper, purga, captura de `FloodWait`, servicio y procesador). **No probado** con Telegram real. El informe y las recomendaciones no existen aún: por ahora se consulta la base con SQL (ver tutorial). La prueba `tests/filesystem/test_file_watcher.py::test_watch_downloaded_files_returns_new_stable_files` es intermitente (resolución de `mtime` en Windows), anterior a este cambio.
+
+## v4.5.0 - feat-run-31: reels grandes por enlace directo
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `telegram/large_file.py`: `shortcode_to_media_id` / `media_id_from_url` (shortcode → `media_id`, verificado con 3 ids reales), `extract_download_url` (URL completa, sin truncar), `download_large_file` (streaming a `.part`, comprobación de `Content-Length`, tope de tamaño, renombrado atómico, `User-Agent: curl/8.4.0`) y `LargeFileConfig`.
+* `tests/telegram/test_large_file.py` (decodificación, URL de 1 000+ caracteres, servidor local con 200 / 403 / corte / tamaño excedido).
+
+### Modificado
+* `telegram/bot_response_parser.py`: nuevo estado `LARGE_FILE_LINK` (texto `error_file_too_large_link`) con `download_url`.
+* `telegram/bot_conversation_service.py`: ante ese estado descarga el enlace como `<media_id>.mp4` en la carpeta de descarga y sigue el flujo normal (`REEL` → `reels\`). Si falla (403/410 por enlace caducado, corte, tamaño distinto, URL no de post/reel, función desactivada) → `RETRY_PENDING` con tipo `FILE_TOO_LARGE_DOWNLOAD_FAILED`; el reintento pide un enlace nuevo al bot. Ya no se esperan 300 s + 300 s.
+* BD: filas `FILE_TOO_LARGE_LINK` y `FILE_TOO_LARGE_DOWNLOAD_FAILED` en `bot_errors` (esquemas y parche de `gui_migrations`).
+* Documentación: `CLAUDE.md`, `README.md`, `docs/arquitectura-v3.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `tasks/feat-run-30.md`. `AGENTS.md` y `docs/manual-usuario.md` revisados sin cambios. Versión 4.5.0.
+
+### Pruebas
+* `python -m pytest`: todo en verde. **No probado** con el bot real en la app (la descarga por enlace sí se midió en el spike: 54,6 MB en 2,7 s). Límites fijos por ahora (timeouts 10/120 s, máx. 500 MB) hasta el feat de ajustes `run.*`.
+
+## v4.4.1 - feat-run-30 (parte 2): descargas únicas, en paralelo y en carpeta propia
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Modificado
+* `telegram/bot_conversation_service.py`: (1) cada adjunto con nombre se descarga **una sola vez** por `(nombre, tamaño)` (el reel que llegaba duplicado, M1 = M2, ya no se baja dos veces); (2) las **miniaturas sin nombre no se descargan** si los originales con nombre son todas imágenes (se mantienen como respaldo cuando no hay originales o hay vídeos, igual que antes); (3) las descargas con nombre corren **en paralelo** (`parallel_downloads`, 4) en tareas aparte mientras se siguen recibiendo mensajes; (4) el **vigilante** de la carpeta de Telegram Desktop pasa a ser opcional (`watcher_fallback_enabled`, desactivado desde `.env`). Los nombres de fichero (`media_id`) no cambian.
+* `settings.py` / `.env`: `TELEGRAM_DOWNLOAD_TEMP_FOLDER` (carpeta propia de descarga, opcional; vacío = la de Telegram Desktop como hasta ahora), `TELEGRAM_PARALLEL_DOWNLOADS` (4) y `TELEGRAM_WATCHER_FALLBACK` (false). `Settings.telegram_download_target_folder` es la carpeta efectiva (también la usa la limpieza `telegram_media*` de fin de lote). `cli/main.py` los conecta.
+* `.gitignore`: se ignoran `docs/response-*.html` (respuestas de ejemplo locales).
+* Documentación: `CLAUDE.md`, `README.md`, `.env.example`, `docs/arquitectura-v3.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `tasks/feat-run-30.md`. `AGENTS.md` y `docs/manual-usuario.md` revisados sin cambios (sin menús ni ajustes de GUI). Versión 4.4.1.
+
+### Pruebas
+* `python -m pytest`: todo en verde (nuevas: adjunto duplicado una vez, miniaturas sin descargar y nombres `media_id` intactos, paralelismo con tope, vigilante desactivado, ajustes nuevos). **No probado** con Telegram real.
+* Si `TELEGRAM_WATCHER_FALLBACK=false` y una descarga directa falla, la URL pasa a `RETRY_PENDING` (`NO_FILES_DETECTED`) en lugar de buscar en la carpeta de Telegram Desktop.
+
+## v4.4.0 - feat-run-30 (parte 1): `cryptg` y eventos en vez de sondeo
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Modificado
+* Dependencia `cryptg>=0.4.0` (`pyproject.toml`, `requirements.txt`): Telethon cifra/descifra con AES nativo en vez de `pyaes` (medido: 4,5× más rápido en serie, hasta 35× en paralelo). Al arrancar el cliente se registra en el log «Telegram download acceleration (cryptg): yes/no» (`cryptg_available()`).
+* `telegram/telegram_client.py`: nuevo `subscribe_bot_messages()` (handler `events.NewMessage(incoming=True)` del bot → cola) y `BotMessageSubscription`.
+* `telegram/bot_conversation_service.py`: la conversación se suscribe **antes de enviar** la URL y recibe las respuestas por eventos, sin `iter_messages` cada 0,5 s (que provocaba `FloodWait` ocultos de 11 s cada ~30 s). Respaldo: un sondeo de `get_bot_messages_after` cada `response_fallback_poll_seconds` (1,5 s) por si una reconexión pierde mensajes. Si el cliente no tiene suscripción (fakes, errores), se usa el sondeo de antes. Sin cambios en nombres de ficheros ni en `media_id`.
+* Documentación: `CLAUDE.md`, `README.md`, `docs/arquitectura-v3.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`, `tasks/feat-run-30.md`. `AGENTS.md` y `docs/manual-usuario.md` revisados: sin cambios (no hay menús ni ajustes nuevos). Versión 4.4.0.
+
+### Pruebas
+* `python -m pytest`: 633 passed, 1 skipped (nuevas: conversación por eventos sin sondeo, suscripción antes del envío y cierre, sondeo de respaldo). **No probado** contra Telegram real: probar con un lote pequeño y mirar el log.
+* Pendiente (v4.4.1): una sola descarga por nombre, sin miniaturas, descargas en paralelo, carpeta temporal propia y vigilante desactivado.
+
+## v4.3.0 - feat-run-29: no reintentar posts eliminados
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `orchestration/post_availability.py` (`classify_post_html`, `InstagramPostAvailabilityChecker`, `MEDIA_REMOVED_ERROR_TYPE`); `tests/orchestration/test_post_availability.py`; `tasks/done/v4/feat-run-29.md`.
+
+### Modificado
+* `UrlJobProcessor`: tras `Media not found or unavailable` en posts/reels consulta la página pública de Instagram (sin login, User-Agent `curl/8.4.0`: con un User-Agent de navegador Instagram devuelve la página de error también para posts vivos). Página de error (`PolarisErrorRoot` + `httpErrorPage`) → `FAILED_FINAL`, `non_retryable`, tipo `MEDIA_REMOVED`; con `og:title` o resultado no concluyente se reintenta. Conectado en `cli/main.py`.
+* `MEDIA_NOT_FOUND_MAX_RETRIES` 1 → 3 (`retry_policy.py`).
+* BD: nuevo error `MEDIA_REMOVED` en `bot_errors` (esquemas y parche `gui_migrations`).
+* Documentación: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/arquitectura-v3.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`. Versión 4.3.0.
+
+### Pruebas
+* `python -m pytest`: todo en verde. Comprobado en vivo con los 4 posts de ejemplo: 2 vivos → existe; «no disponible» y +18 → eliminado. **Limitación:** un post +18 se detecta como eliminado (la página anónima es idéntica), así que si el bot responde «Media not found» para uno, no se reintenta. No probado con Telegram real ni con muchas peticiones seguidas (posible limitación de tasa de Instagram → se trata como no concluyente solo si la respuesta no es la página de error).
+
+## v4.2.0 - feat-run-28: nuevo orden de ejecución del lote y 2 reintentos para stories
+
+Fecha: 2026-10-24 · Rama: `v4/main`
+
+### Creado
+* `tasks/done/v4/feat-run-28.md`.
+
+### Modificado
+* `orchestration/processing_policy.py`: `stories_sweep_accounts` ordena por prioridad (rango 1, 2…) y después por orden del lote (se acaba la separación «solo-stories primero, mixtas después»); `non_story_sweep_accounts` ordena de menos a más URLs pendientes (posts+reels+highlights), luego más reels, menos posts, cuenta no nueva antes que nueva y orden del lote (se acaba «las que tuvieron stories primero»). Nuevos `AccountOrderInfo` y `load_account_order_info` (leen `priority` e `is_new_account` de `batch_accounts`; vacío en esquema v1).
+* `orchestration/batch_orchestrator.py`: pasa esa información al plan de barridas.
+* `orchestration/retry_policy.py` y `account_orchestrator.py`: las stories (`STORY`) tienen como máximo 2 reintentos (`STORY_MAX_RETRIES`); si el máximo configurado es menor, se respeta el menor. Antes usaban el máximo global (5 por defecto).
+* Documentación: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/arquitectura-v3.md`, `docs/manual-usuario.md`, `docs/tutorial-v3.md`, `docs/plan-v3-features.md`. Versión 4.2.0. No hay `MODULE.md` en `orchestration/`.
+
+### Pruebas
+* `python -m pytest`: 622 passed, 1 skipped (nuevas: prioridad y orden de barridas, desempates, 2 reintentos para stories). **No probado** con Telegram ni con un lote real.
+
+## v4.1.0 - feat-gui-27: ajustes de tamaño y textos de la GUI
+
+Fecha: 2026-10-22 · Rama: `v4/main`
+
+### Creado
+* `tasks/done/v4/feat-gui-27.md`.
+
+### Modificado
+* **Casillas del catálogo:** «Ver -Deleted» / «Ver -Inactive» pasan a **Deleted** / **Inactive** (`catalog.show_deleted`, `catalog.show_inactive`, es/en).
+* **Editor:** se elimina la etiqueta «URLs» entre los botones verticales (Pegar/Agregar, Pegar, Limpiar editor) y el cuadro de URLs (`gui/editor/panel.py`); el cuadro de URLs se mantiene. Se retira la clave `label.urls` (sin uso).
+* **Nombre del lote:** ancho 48 → 38 caracteres (`gui/shell/app.py`).
+* **OwnerId (solo lectura, junto al username):** ancho 20 → 16 caracteres.
+* Versión 4.1.0.
+
+### Pruebas
+* `python -m pytest`: 615 passed. Sin cambios de lógica.
+
+## v4.0.0 - feat-gui-26: iconos nuevos, botón único Ejecutar/Pausar, botón Pull y botones Copiar
+
+Fecha: 2026-10-22 · Rama: `v4/main` (primer feat de la serie v4)
+
+### Creado
+* `tools/gen_icons.py` (genera los iconos con Pillow, sin librerías nativas); iconos `pull.png`, `copy.png`, `copy_black.png`, `play_pause.png`; carpeta `gui/shared/static/icons/_old/` con los iconos sustituidos (play, pause, rename, stories) para poder restaurarlos.
+* `tests/gui/test_feat_gui_26.py` (6 pruebas); `tasks/done/v4/feat-gui-26.md`.
+
+### Modificado
+* **Iconos nuevos:** `rename` (campo de texto con cursor), `stories` (anillo degradado con silueta, ahora con transparencia: el anterior era un PNG 24×24 con fondo negro), `play` y `pause` (esquinas suaves; pausa en ámbar).
+* **Ejecutar/Pausar en el mismo sitio:** `gui/shell/app.py` coloca ambos botones en la misma celda y `RunControllerMixin._sync_run_pause_buttons` muestra solo uno: *Ejecutar* en reposo, *Pausar* mientras corre un lote y *Reanudar* (icono play) con el lote en pausa. Se llama desde `_set_pause_button_mode` y `_set_process_running`. Los dos botones siguen existiendo, así que la lógica de estados no cambia.
+* **Renombrar manual** oculto de la botonera (`grid_remove`); sigue en el menú *Lote*.
+* **Botón Pull** (`pull_button`) en la botonera: abre el diálogo de traer carpetas de otra instancia (ya existía en el menú).
+* **Copiar** junto a *Pegar* en username, Owner Id, fecha del primer post y ruta (`EditorPanelMixin._copy_icon_button`); el borrar (❌) pasa a la columna siguiente.
+* Locales es/en: `tooltip.pull`, `tooltip.copy_*`. Versión 4.0.0.
+* `tests/gui/test_theme.py`: el borrar del username pasa a la columna 3.
+
+### Pruebas
+* `python -m pytest`: 615 passed. Captura de la GUI real (copia de la BD) revisada; **no probado** el cambio Ejecutar→Pausar con un lote real ni con Telegram.
+
 ## v3.26.0 - cierre de la serie v3
 
 Fecha: 2026-10-22 · Rama: `v3/integration` → `master`

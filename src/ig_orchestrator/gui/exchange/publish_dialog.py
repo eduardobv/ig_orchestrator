@@ -10,11 +10,18 @@ from tkinter import messagebox, ttk
 
 from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
+from ig_orchestrator.exchange.publish_update import (
+    UpdateResult,
+    find_published_package,
+    update_published_package,
+)
 from ig_orchestrator.exchange.publish import (
     PublishResult,
     local_exchange_root,
     publish_batches,
+    pending_url_counts,
     read_publish_settings,
+    split_by_pending,
     unpublished_batches,
 )
 from ig_orchestrator.gui.batch_queue_service import BatchQueueError, get_queue
@@ -73,6 +80,63 @@ class PublishDialogMixin:
         threading.Thread(target=work, name="exchange-publish", daemon=True).start()
         self.root.after(300, poll)
 
+    # ------------------------------------------- update a published package
+    def _offer_publish_update(self, batch_id: int | None, username: str) -> None:
+        """After completing an account on a WORKER: offer to add its new files to the package already
+        published for that batch (feat-gui-38). Silent when there is nothing to offer."""
+
+        if batch_id is None or not username:
+            return
+        try:
+            local = InstanceRepository(self.connection).get_local()
+            if local is None or local.role != "WORKER" or self._publish_context() is None:
+                return
+            package = find_published_package(self.connection, int(batch_id))
+            _auto, mode = read_publish_settings(self.connection)
+        except Exception:  # noqa: BLE001 - never break the completion flow
+            return
+        if package is None:
+            return
+        if not messagebox.askyesno(
+            t("publish.update.title"),
+            t("publish.update.ask", user=username, package=package.path.name),
+            parent=self.root,
+        ):
+            return
+        gui_db = Path(self.settings.sqlite_gui_db_path)
+        working = Path(self.settings.working_folder)
+        results: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            try:
+                connection = connect(gui_db)
+                try:
+                    results.put(update_published_package(connection, package, username, working, mode=mode))
+                finally:
+                    connection.close()
+            except Exception as exc:  # noqa: BLE001 - shown to the user
+                results.put(UpdateResult(username=username, package_name=package.path.name, error=str(exc)))
+
+        def poll() -> None:
+            try:
+                result = results.get_nowait()
+            except queue.Empty:
+                self.root.after(300, poll)
+                return
+            text = result.message()
+            self._write_console(f"[Publish] {text}\n")
+            self._set_status(text)
+            if result.ok:
+                messagebox.showinfo(t("publish.update.title"), text, parent=self.root)
+            elif result.nothing_new:
+                messagebox.showinfo(t("publish.update.title"), text, parent=self.root)
+            else:
+                messagebox.showwarning(t("publish.update.title"), text, parent=self.root)
+
+        self._write_console(t("publish.update.running", user=username, package=package.path.name) + "\n")
+        threading.Thread(target=work, name="exchange-publish-update", daemon=True).start()
+        self.root.after(300, poll)
+
     # ----------------------------------------------------------- automatic
     def _auto_publish_after_run(self, batch_ids: list[int]) -> None:
         """After a successful run on a WORKER instance with auto-publish on. Never blocks the next batch."""
@@ -85,6 +149,17 @@ class PublishDialogMixin:
             return
         publishable = {b for b, _n, _s in unpublished_batches(self.connection)}
         pending = [b for b in batch_ids if b in publishable]
+        if not pending:
+            return
+        try:
+            pending, blocked, limit = split_by_pending(self.connection, pending)
+        except Exception:  # noqa: BLE001 - without the count, do not publish a possibly unfinished batch
+            self._write_console(t("publish.auto.check_failed") + "\n")
+            return
+        for batch_id, count in blocked.items():
+            text = t("publish.auto.blocked", batch=batch_id, pending=count, limit=limit)
+            self._write_console(text + "\n")
+            self._set_status(text)
         if not pending:
             return
         self._write_console(f"Publicando {len(pending)} lote(s) en la carpeta compartida…\n")
@@ -114,13 +189,16 @@ class PublishDialogMixin:
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(1, weight=1)
         ttk.Label(frame, text=t("publish.hint"), wraplength=580, justify="left").grid(row=0, column=0, sticky="w")
-        columns = ("id", "name", "status")
+        columns = ("id", "name", "status", "pending")
         tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="extended")
-        for column, width in zip(columns, (60, 360, 140), strict=True):
+        for column, width in zip(columns, (60, 320, 120, 90), strict=True):
             tree.heading(column, text=t(f"publish.col.{column}"))
             tree.column(column, width=width, anchor="w")
+        pending_counts = pending_url_counts(self.connection, [b for b, _n, _s in batches])
         for batch_id, name, status in batches:
-            tree.insert("", tk.END, iid=str(batch_id), values=(batch_id, name, status))
+            tree.insert(
+                "", tk.END, iid=str(batch_id), values=(batch_id, name, status, pending_counts.get(batch_id, 0))
+            )
         tree.grid(row=1, column=0, sticky="nsew", pady=8)
         tree.selection_set(tree.get_children()[0])
         mode_var = tk.StringVar(value=default_mode)
@@ -139,6 +217,25 @@ class PublishDialogMixin:
             ids = [int(i) for i in tree.selection()]
             if not ids:
                 messagebox.showinfo(t("publish.title"), t("publish.nothing_selected"), parent=window)
+                return
+            unfinished = {
+                batch_id: count
+                for batch_id, count in pending_url_counts(self.connection, ids).items()
+                if count > 0
+            }
+            if unfinished and not messagebox.askyesno(
+                t("publish.title"),
+                t(
+                    "publish.confirm_pending",
+                    detail="\n".join(
+                        t("publish.confirm_pending_line", batch=batch_id, pending=count)
+                        for batch_id, count in unfinished.items()
+                    ),
+                ),
+                icon="warning",
+                default="no",
+                parent=window,
+            ):
                 return
             run.configure(state="disabled")
             status_var.set("…")

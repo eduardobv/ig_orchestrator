@@ -139,3 +139,9 @@ Detectar renombrados **automáticamente** al descargar (el bot no entrega el id)
 - **No implementado:** pegar un `ownerId` en el buscador para seleccionar la cuenta (el índice `idx_catalog_accounts_owner` ya existe); la reescritura de URLs de stories es automática (solo lotes borrador/importados) y se informa en la vista previa en lugar de ofrecerse.
 - Tus datos actuales solo tienen 2 grupos de id repetido (los 69 de antes se resolvieron con la limpieza manual).
 - Sin probar contra `G:` real: probar primero con una cuenta de `10.TEMP`.
+
+## Fix v4.44.2 (2026-11-29)
+
+- Fusionar dos cuentas presentes en el mismo lote con URLs iguales fallaba (`UNIQUE` en `batch_urls`) con el disco ya fusionado; quedaba la fila antigua. Corregido, con reversión del disco si la BD falla.
+- Nueva vía de recuperación: *Eliminar del catálogo (ya fusionada)…* (`plan_remove_leftover`).
+- La importación entre instancias ya no elige la cuenta antigua cuando varias comparten id.

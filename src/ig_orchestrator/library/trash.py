@@ -77,6 +77,9 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         )
         """
     )
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(trash_items)")}
+    if "quarantine_entry_id" not in columns:  # feat-uc2-33: files of a quarantine entry
+        conn.execute("ALTER TABLE trash_items ADD COLUMN quarantine_entry_id INTEGER")
     conn.commit()
 
 
@@ -155,12 +158,77 @@ class TrashService:
         self.conn.commit()
         return int(cursor.lastrowid)
 
+    def add_quarantine_folder(
+        self, account_id: int, entry_id: int, folder_rel: str, *, retention_days: int | None = None
+    ) -> int:
+        """feat-uc2-33: trash the quarantine files only; the catalog account is not touched."""
+
+        retention_days = retention_days if retention_days is not None else configured_retention_days(self.conn)
+        source = self.fs.abs(folder_rel)
+        stamp = _now().strftime("%Y%m%d_%H%M%S")
+        trash_rel = f"{TRASH_DIR}\\{stamp}__quarantine__{os.path.basename(source)}"
+        target = self.fs.abs(trash_rel)
+        if os.path.exists(target):
+            raise TrashError("Ya existe un elemento con ese nombre en la papelera")
+        files, size = _stats(source)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.rename(source, target)
+        expires = (_now() + timedelta(days=retention_days)).isoformat(timespec="seconds") if retention_days else None
+        cursor = self.conn.execute(
+            "INSERT INTO trash_items (catalog_account_id, original_rel, trash_rel, previous_status_id, files, bytes,"
+            " deleted_at, expires_at, status, quarantine_entry_id)"
+            " VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'QUARANTINED', ?)",
+            (account_id, folder_rel, trash_rel, files, size, _now().isoformat(timespec="seconds"), expires, entry_id),
+        )
+        self.conn.commit()
+        return int(cursor.lastrowid)
+
+    def _restore_quarantine_folder(self, item: sqlite3.Row) -> None:
+        source, target = self.fs.abs(item["trash_rel"]), self.fs.abs(item["original_rel"])
+        if not os.path.isdir(source):
+            raise TrashError("La carpeta ya no esta en la papelera")
+        if os.path.exists(target):
+            raise TrashError("El sitio original esta ocupado: libera esa carpeta primero")
+        entry = self.conn.execute(
+            "SELECT id, is_new_account FROM quarantine_entries WHERE id = ?", (item["quarantine_entry_id"],)
+        ).fetchone()
+        if entry is not None and self.conn.execute(
+            "SELECT 1 FROM quarantine_entries WHERE catalog_account_id = ? AND state = 'ACTIVE' AND id <> ?",
+            (item["catalog_account_id"], entry["id"]),
+        ).fetchone():
+            raise TrashError("La cuenta ya tiene otra entrada activa en cuarentena")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.rename(source, target)
+        now = _now().isoformat(timespec="seconds")
+        if entry is not None:
+            self.conn.execute(
+                "UPDATE quarantine_entries SET state = 'ACTIVE', disk_state = 'IN_QUARANTINE', closed_at = NULL,"
+                " closed_reason = NULL, updated_at = ? WHERE id = ?",
+                (now, entry["id"]),
+            )
+            self.conn.execute(
+                "INSERT INTO quarantine_events (entry_id, at, kind, instance, detail)"
+                " VALUES (?, ?, 'RESTORED', NULL, 'ficheros restaurados desde la papelera')",
+                (entry["id"], now),
+            )
+            if entry["is_new_account"]:
+                self.conn.execute(
+                    "UPDATE catalog_accounts SET status_id = (SELECT id FROM catalog_account_statuses"
+                    " WHERE code = 'ENABLED'), deleted_at = NULL, updated_at = ? WHERE id = ?",
+                    (now, item["catalog_account_id"]),
+                )
+        self.conn.execute("UPDATE trash_items SET status = 'RESTORED' WHERE id = ?", (item["id"],))
+        self.conn.commit()
+
     def restore(self, item_id: int) -> None:
         item = self._item(item_id)
         if item["status"] != QUARANTINED:
             raise TrashError("El elemento ya no esta en la papelera")
         if not self.fs.is_online():
             raise TrashError("La biblioteca (G:) no esta disponible")
+        if item["quarantine_entry_id"] is not None:
+            self._restore_quarantine_folder(item)
+            return
         source, target = self.fs.abs(item["trash_rel"]), self.fs.abs(item["original_rel"])
         if not os.path.isdir(source):
             raise TrashError("La carpeta ya no esta en la papelera")
@@ -204,8 +272,13 @@ class TrashService:
         removed = 0
         kept: list[str] = []
         for account_id in account_ids:
-            row = self.conn.execute("SELECT username FROM catalog_accounts WHERE id = ?", (account_id,)).fetchone()
+            row = self.conn.execute(
+                "SELECT username, rel_path FROM catalog_accounts WHERE id = ?", (account_id,)
+            ).fetchone()
             if row is None:
+                continue
+            if row["rel_path"]:
+                kept.append(str(row["username"]))  # it still has a library folder (trashed quarantine files)
                 continue
             if self.conn.execute(
                 "SELECT 1 FROM trash_items WHERE catalog_account_id = ? AND status = 'QUARANTINED' LIMIT 1", (account_id,)

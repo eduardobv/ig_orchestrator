@@ -129,3 +129,36 @@ def test_scanner_ignores_the_trash_folder() -> None:
     from ig_orchestrator.library.rules import DEFAULT_NON_ACCOUNT_NAMES
 
     assert ".trash" in DEFAULT_NON_ACCOUNT_NAMES
+
+
+def test_move_several_folders_in_one_plan_and_undo(env) -> None:
+    _conn, lib, fs, _ids = env
+    for name in ("g1", "g2", "g3"):
+        (lib / "01.B" / name).mkdir()
+        fs.ensure_folder_rows(f"01.B\{name}")
+    (lib / "00.A" / "g3").mkdir()  # clash for one of them: skipped, not blocking
+    target = fs.folder_id_for_rel("00.A")
+    ids = [fs.folder_id_for_rel(f"01.B\{n}") for n in ("g1", "g2", "g3")]
+
+    plan = fs.plan_move_folders(ids, target)
+
+    assert len(plan.steps) == 2 and plan.can_execute and plan.affected_folders == 2
+    group = fs.execute(plan)
+    assert (lib / "00.A" / "g1").is_dir() and (lib / "00.A" / "g2").is_dir() and (lib / "01.B" / "g3").is_dir()
+    assert fs.undo(group)
+    assert (lib / "01.B" / "g1").is_dir() and (lib / "01.B" / "g2").is_dir()
+
+
+def test_move_several_folders_skips_nested_and_unmovable(env) -> None:
+    _conn, lib, fs, _ids = env
+    (lib / "01.B" / "p" / "c").mkdir(parents=True)
+    fs.ensure_folder_rows("01.B\p\c")
+    parent, child = fs.folder_id_for_rel("01.B\p"), fs.folder_id_for_rel("01.B\p\c")
+    target = fs.folder_id_for_rel("00.A")
+
+    plan = fs.plan_move_folders([parent, child], target)  # child travels with its parent
+    assert len(plan.steps) == 1 and not plan.blocking
+    assert any("va dentro de otra" in c.message for c in plan.conflicts)
+
+    same = fs.plan_move_folders([parent], fs.folder_id_for_rel("01.B"))  # already there
+    assert not same.can_execute and same.blocking

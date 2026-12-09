@@ -26,12 +26,15 @@ Estados de una cuenta: **Activa**, **Inactiva**, **Oculta (Disabled)**, **Cambia
 
 | Zona | Contenido |
 |---|---|
-| Barra de botones (iconos) | Nuevo lote, Registrar/actualizar, Lotes/ejecuciones, Ejecutar, Detener, Pausar/Reanudar, Renombrar, Renombrar manual, Organizar stories (mismos atajos que los menús; cada icono tiene tooltip). |
-| **Catálogo** (izquierda) | En vista árbol, casillas **Ver -Deleted** / **Ver -Inactive** (desmarcadas por defecto; ocultan esas carpetas solo en el árbol; la búsqueda las ignora y los selectores de carpeta siguen mostrándolas; también en el clic derecho de una carpeta). Filtro de búsqueda, botón pegar, cambio lista/árbol. Al refrescarse, el árbol conserva las carpetas expandidas y el scroll. Clic derecho: ver §5. El filtro busca por **username** (parte del nombre) o por **Owner ID**: pega el número (≥5 dígitos) de la página de Instagram y se muestra la cuenta cuyo Owner ID coincide exactamente, **entre todas las cuentas, también archivadas y eliminadas** aunque la vista no las muestre; el árbol abre su carpeta y la selecciona, y la barra de estado indica usuario y estado. Si no hay coincidencia, no pasa nada (los números no se toman como username). |
+| Barra de botones (iconos) | Nuevo lote, Registrar/actualizar, Lotes/ejecuciones, Ejecutar/Pausar/Reanudar (**un solo botón**: ▶ en reposo, ⏸ mientras corre el lote, ▶ al reanudar), Detener, Renombrar, Organizar stories y Traer carpetas de otra instancia (*pull*). *Renombrar manual* ya no está en la botonera: solo en *Lote → Renombrar manual*. Mismos atajos que los menús; cada icono tiene tooltip. |
+| **Catálogo** (izquierda) | En vista árbol, botón de menú **Carpetas: …** (desde v4.34.0; sustituye a las casillas Deleted / Inactive). Modos: *Normal* (oculta `-Deleted` y `-Inactive`, por defecto), *+ Deleted*, *+ Inactive*, *+ Ambas*, y para repasar: *Solo Deleted*, *Solo Inactive*, *Solo Deleted + Inactive*. Si el modo no es Normal, el botón se resalta en rojo y negrita. Solo afecta al árbol: la búsqueda lo ignora y los selectores de carpeta siguen mostrándolo todo. También está como submenú «Carpetas» en el clic derecho de una carpeta. Se recuerda entre sesiones. Filtro de búsqueda, botón pegar, cambio lista/árbol. Al refrescarse, el árbol conserva las carpetas expandidas y el scroll. Clic derecho: ver §5. El campo del filtro solo admite caracteres de username (v4.47.0: no se pueden escribir ni pegar enlaces). El filtro busca por **username** (parte del nombre) o por **Owner ID**: pega el número (≥5 dígitos) de la página de Instagram y se muestra la cuenta cuyo Owner ID coincide exactamente, **entre todas las cuentas, también archivadas y eliminadas** aunque la vista no las muestre; el árbol abre su carpeta y la selecciona, y la barra de estado indica usuario y estado. Si no hay coincidencia, no pasa nada (los números no se toman como username). |
+| **Modo fácil** (v4.42.0) | Casilla a la derecha de la barra superior, apagada al arrancar (no se recuerda entre sesiones). Activa: pasar el cursor sobre ciertos botones y casillas **del editor** los activa; el resto de la aplicación (incluidos modales) no reacciona. Por defecto: botones *Pegar/Agregar* y *Agregar/Actualizar* y casilla *Stories*; se cambia en *Configuración → Modo fácil* (v4.43.0). En el catálogo, un clic abre la cuenta en el navegador o pliega/despliega la carpeta; el clic derecho no cambia; Ctrl/Shift+clic y arrastrar siguen igual. Los campos de texto solo reciben foco con clic. |
 | **Editor** (derecha) | Datos de la cuenta que vas a añadir al lote (§4). |
 | **Cuentas del lote actual** | Tabla de cuentas del lote con estado por colores; clic derecho (§6). |
-| Consola / *Estado de ejecución* | Log en vivo (*Ver → Estado de ejecución…*): Copiar, Copiar todo, Limpiar. |
-| Barra de estado | Mensaje actual, nº de cuentas e items del lote, el modo (*Nuevo lote*, *Editando lote*, *En ejecución*, *Histórico*) y, si hay cuentas esperando en el almacén, `Almacén: N cuenta(s) · tamaño pendientes` (y `· G: desconectada`). |
+| Cabecera *Accounts in current batch* (v4.38.0) | A la derecha: **Tiempo estimado: …** (*Time estimated*, v4.45.0; a la izquierda de URLs): lo que tardaría en ejecutarse lo que falta de las cuentas del lote, stories incluidas; cambia al agregar o quitar cuentas. Es orientativo (no prevé reintentos); `--` con el lote vacío y `0s` si no queda nada. Después, **URLs: N** (total de URLs de todas las cuentas del lote, aunque el filtro oculte filas) y **Cuentas: N**. |
+| Tabla *Accounts in current batch* (v4.27.0) | Durante una ejecución, la cuenta en descarga se resalta con un único color verde claro (el de la barra de progreso) y la tabla la mantiene a la vista; no altera tu selección. |
+| Consola / *Estado de ejecución* | Log en vivo (*Ver → Estado de ejecución…*): Copiar, Copiar todo, Limpiar. Desde v4.38.0 la ventana abre en 900×560 y los botones Limpiar / Advertencia / Error / Cerrar siempre se ven. Desde v4.26.0 empieza con `Ejecutando batch N` (o `Ejecutando <cuentas> del batch N`), la configuración que marca la duración y el tiempo estimado (se actualiza en cada espera), y termina con un resumen de la cuenta y del batch. |
+| Barra de estado | **Durante una ejecución (v4.26.0)**: `cuenta - N restantes - Bot[x] Http[y] \| Tiempo restante batch: … - Porcentaje descargado: …%`, con una línea de progreso fina encima (siempre verde claro, sin amarillo ni rojo; el color se cambia en *Configuración > Ejecución > Barra de progreso*). Fuera de una ejecución: mensaje actual, nº de cuentas e items del lote, el modo (*Nuevo lote*, *Editando lote*, *En ejecución*, *Histórico*) y, si hay cuentas esperando en el almacén, `Almacén: N cuenta(s) · tamaño pendientes` (y `· G: desconectada`). |
 
 Colores del catálogo (configurables en Configuración → Interfaz): favorito, en lote, hoy, inactivo, disabled. Las cuentas **Eliminadas** usan el mismo color que *Disabled* (rojo suave).
 
@@ -48,6 +51,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Nuevo lote** | Limpia el editor y la tabla para empezar un lote nuevo (nombre y fecha por defecto). |
 | **Registrar / actualizar lote** | Guarda el lote actual en la base de datos como borrador (DRAFT) o actualiza el existente. |
 | **Lotes / ejecuciones…** | Modal con los lotes guardados y su estado (pendiente, en ejecución, completado, ejecutado en otra instancia…). Abrir, continuar o consultar un lote. |
+| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas, ya en disco, stories, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
 | **Salir** | Cierra la app. |
 
 ### Edición
@@ -56,8 +60,9 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 |---|---|
 | **Pegar/Agregar** | Pega del portapapeles un username (y URLs) y lo añade/actualiza en el lote de una vez. |
 | **Agregar/Actualizar** | Añade el contenido del editor al lote, o actualiza la cuenta si ya está. |
-| **Pegar** | Pega URLs del portapapeles en el cuadro de URLs. |
-| ~~Normalizar~~ | Oculto desde v3.25 (se usaba poco); la función sigue en el código. |
+| **Pegar** | Pega URLs del portapapeles en el cuadro de URLs. Igual que **Ctrl+V** y *Pegar* del clic derecho: tras lo pegado añade un salto de línea, así la siguiente tanda empieza en línea nueva sin pulsar Enter. |
+| **Copiar** (icono junto a *Pegar*) | En username, Owner Id, fecha del primer post y ruta: copia el valor del campo al portapapeles (vacío = no hace nada). |
+| **Normalizar** (varita, encima de *Limpiar editor*) | Limpia y ordena las URLs del cuadro (quita vacías y duplicadas). Estuvo oculto de v3.25 a v4.37; vuelve en v4.38.0. |
 | **Limpiar editor** | Vacía los campos del editor. |
 | **Eliminar selección / Eliminar todo** | Quita cuentas del lote actual (no toca el catálogo ni el disco). |
 
@@ -67,7 +72,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 |---|---|
 | **Estado de ejecución…** | Abre/oculta la ventana de log. |
 | **Catálogo en lista / en árbol** | Cambia la vista del catálogo. El **árbol** es necesario para las acciones sobre carpetas, selección múltiple y arrastrar. |
-| **Mostrar biblioteca completa (archivadas)** | Incluye las cuentas archivadas (p. ej. importadas sin lote). |
+| **Mostrar biblioteca completa (archivadas)** | Incluye las cuentas archivadas (p. ej. importadas sin lote). Viene marcada por defecto y la app **recuerda** tu elección entre sesiones. |
 
 ### Lote
 
@@ -75,14 +80,19 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 |---|---|
 | **Ejecutar** | Lanza el lote actual: envía URLs al bot de Telegram, espera descargas y las mueve a la carpeta de trabajo. Progreso en consola y tabla. |
 | **Detener** | Detiene el proceso en curso (descarga o renombrado integrado; este último para antes de la siguiente cuenta). |
-| **Pausar / Reanudar** | **Pausar** detiene el proceso y deja el lote en PARTIAL (el trabajo hecho se conserva); el icono pasa a *Reanudar* y continúa el mismo lote desde SQLite. |
+| **Pausar / Reanudar** (mismo botón que Ejecutar) | **Pausar** detiene el proceso y deja el lote en PARTIAL (el trabajo hecho se conserva); el icono pasa a *Reanudar* y continúa el mismo lote desde SQLite. |
+| **Lotes / ejecuciones… > Reiniciar…** (botón y clic derecho, en Activos e Históricos) | Igual que *Reiniciar desde cero* pero sobre el lote seleccionado, en cualquier estado salvo GUARDADO y aunque la app se acabe de abrir. Avisa de que se pierde el estado actual y de que lo descargado se volverá a bajar (sufijo `_1`, `_2`… o pérdida si se limpian las carpetas); al confirmar reinicia y ejecuta. |
+| **Lote > Reiniciar desde cero…** | Con el lote parado o pausado: tras confirmar, todas sus URLs y cuentas vuelven a pendiente (reintentos y errores a cero) y se ejecuta de nuevo desde el principio. Los archivos ya descargados no se borran (los nuevos llevan sufijo `_1`, `_2`…). Distinto de Reanudar, que continúa donde se quedó. |
 | **Ejecutar tras Detener/Pausar** | Con un lote ya iniciado, Ejecutar lo **reanuda** (no intenta registrarlo de nuevo, así que no aparece «Batch name … already exists»). |
 | **Lotes guardados y ejecuciones…** | Modal para organizar los lotes (ver «Modal» más abajo). |
+| **Informe de ejecución…** | Abre el informe de tiempos del lote actual (o del último medido): resumen por fases, más lentos, tipos, errores, reintentos y recomendaciones; exporta a Markdown/CSV. |
 | **Organizar stories…** | Modal *Stories Inbox*: elige la carpeta de entrada, *Guardar rutas* y *Ejecutar* para mover stories sueltas a la carpeta `story` de cada cuenta; al terminar muestra un **informe**: total movido, solo los ficheros con problema (duplicado, carpeta inexistente, cuenta no encontrada…), los ficheros que siguen en la carpeta (con nombre) o «carpeta vacía». **Forzar mover (sobrescribir)** reintenta los duplicados reemplazando el existente (pide confirmación). |
-| **Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). |
-| **Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. |
+| **Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). Desde v4.39.0: **Renombrar** (tras importar un paquete carga el lote importado y lanza el renombrado; solo habilitado mientras ese lote siga *Por renombrar* y sin cuentas renombradas), casilla **Solo nuevos** (activa por defecto: oculta los paquetes ya importados) y **Limpiar importados…** (borra de la carpeta compartida, con confirmación, los paquetes ya importados y sin archivos). Desde v4.41.0 un paquete que la instancia de origen **actualizó** (se agregó una cuenta después de publicarlo) sale como **Actualizado (rev N)**, cuenta como «nuevo» aunque ya lo hubieras importado, no se limpia y *Importar paquetes* trae solo la diferencia; al terminar muestra «Actualizado el package X: cuenta(s) @Y agregada(s)…». |
+| **Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. Desde v4.31.0 la lista tiene la columna **Pendientes** (URLs aún por descargar) y, si eliges lotes con pendientes, pide confirmación antes de publicar. |
 
 #### Modal «Lotes guardados y ejecuciones»
+
+**Tabla de lotes (Activos e Históricos, v4.36.0):** columnas Batch ID, Nombre, Estado, URLs, **Tiempo Estimado**, Fecha (`YYYY-MM-DD HH:MM.SS`) y Cuentas, cada una ajustada a su contenido. Pulsa el título de una columna para ordenar A→Z (otro clic, Z→A). *Tiempo Estimado* = URLs pendientes × (tiempo medio por URL de los últimos intentos completados + pausa entre URLs de la configuración actual); `—` si no hay pendientes o aún no hay datos de telemetría.
 
 Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos** (COMPLETED). Ya no existe la cola de ejecución. Al seleccionar un lote activo, abajo aparece **Cuentas del lote**: username, prio, URLs, stories y start date; haz clic en el título de cualquier columna para ordenar (otra vez para invertir).
 
@@ -92,10 +102,15 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | **Cambiar nombre** | Cambia el nombre del lote seleccionado (único; no el lote que se está ejecutando). |
 | **Borrar lote** | Borra un lote GUARDADO, vacío o con cuentas, o uno que nunca se inició (pide confirmación). Un lote con ejecuciones no se borra: usa *Finalizar sin renombrar*. |
 | **Mover cuentas a…** | Con cuentas seleccionadas en la tabla de abajo: pide destino (un lote GUARDADO existente o **Nuevo lote…** con nombre sugerido). El destino debe ser GUARDADO. De un lote en ejecución solo se pueden mover cuentas sin empezar. Si la cuenta ya está en el destino, no se mueve nada. |
+| **Importar / Exportar / Ejecutado en otra instancia** | Desde v4.22.0 están en la fila superior, junto a *Nuevo lote*, *Cambiar nombre* y *Borrar lote* (antes estaban abajo). Mismo comportamiento. |
+| **Cargar** | (v4.22.0) Abre en la ventana principal el lote seleccionado, **sea cual sea su estado** (también PARTIAL, que no se puede Editar), sin ejecutarlo ni modificarlo: sirve para ver las URLs descargadas o completar cuentas. Va a la izquierda de *Editar*. Un lote POR RENOMBRAR queda listo para el botón Renombrar de la ventana principal. Con una ejecución en marcha no se permite. |
+| **Sacar completadas…** | (v4.22.0) Con un lote **parado (PARTIAL)**: pide un nombre (sugerido `<lote>_LISTAS`) y mueve todas las cuentas COMPLETADAS a un lote nuevo **POR RENOMBRAR**, conservando Nueva / Update / Renew, URLs y su historial. Las incompletas se quedan en el lote original para reanudarlo. El lote nuevo se puede renombrar aquí o *Publicar descargas…* para que otra instancia lo traiga y renombre. No sirve si no hay completadas o si lo están todas (usa Renombrar). |
 | **Editar** | Abre el lote GUARDADO en la ventana principal para modificarlo. |
-| **Ejecutar** | Ejecuta (o reanuda) el lote seleccionado. Doble clic en la fila hace lo mismo. |
+| **Ejecutar** | Ejecuta (o reanuda) el lote seleccionado. El doble clic en la fila ya no lo lanza (desde v4.37.0, para no ejecutar un lote sin querer); solo funciona el botón. |
 | **Renombrar** | Renombrado de ficheros de un lote POR RENOMBRAR. |
-| **Finalizar sin renombrar / Ejecutado en otra instancia / Exportar / Importar** | Como antes. |
+| **Renombrado selectivo…** | (v4.29.0) Modal para renombrar carpetas sueltas de la carpeta Telegram Desktop: *todo lo que haya* o *solo las marcadas* (clic en ☑); por cuenta, **Existente** (se usa lo registrado) o **Nueva** (Owner Id numérico, Post initial date AAAA-MM-DD y carpeta, aunque ya exista). *Continuar* abre la vista previa de §7.1 con «Forzar como nuevas» activa. |
+| **Finalizar sin renombrar** | Pasa el lote a COMPLETED sin renombrar. |
+| **Clic derecho > Informe de ejecución…** | En cualquier lote de la lista: abre su informe de telemetría (ver *Lote > Informe de ejecución…*). |
 | **Recuperar** (Históricos) | Devuelve a GUARDADO un lote del histórico **que nunca se inició**. Los que ya se ejecutaron solo se abren en lectura. |
 | **Renombrar** | Modal **Renombrar descargas** (§7.1). Con el motor externo, lanza `ManualRenameFiles`. |
 | **Mover renombradas pendientes…** | Mueve a G: las carpetas renombradas mientras G: no estaba disponible (§7.2). |
@@ -106,6 +121,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 
 | Opción | Qué hace / qué abre |
 |---|---|
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o los favoritos): diálogo con tope de cuentas (1–50), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco*. Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
 | **Inactivo** | Cambia el estado a Inactiva. |
@@ -118,6 +134,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | **Verificar índice con el disco** | Compara el índice de ficheros de la cuenta seleccionada con su carpeta (§8). |
 | **Cambió de username…** | Renombra la cuenta (misma cuenta, nuevo username) o la fusiona con otra existente; renombra la carpeta. |
 | **Revisar ids repetidos…** | Modal con cuentas distintas que comparten id de Instagram (probable cambio de username); *Resolver…* fusiona o *No es renombrado* las ignora. |
+| **Eliminar del catálogo (ya fusionada)…** | Quita del catálogo una cuenta que ya se fusionó en disco pero sigue listada (también en el clic derecho de la cuenta, §5.5). |
 | **Marcar como eliminada… / varias… / Restaurar cuenta eliminada…** | Ciclo «eliminada en Instagram»: mueve la carpeta a su carpeta *-Deleted* o a la de eliminadas (modal con destino editable) y cambia el estado; restaurar lo deshace. |
 | **Sugerir eliminadas…** | Lista cuentas que fallaron con «no encontrada» en ≥2 lotes. |
 | **Etiquetar 09.DELETED…** | Marca como eliminadas las cuentas que ya están en esa carpeta (sin mover nada). |
@@ -139,13 +156,16 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | Campo | Para qué |
 |---|---|
 | **Lote / Fecha** | Nombre del lote (único; cuadro de 48 caracteres) y fecha de inicio (`startNowDate`, usada al renombrar). |
-| **Username** | Cuenta a añadir. Botones: pegar y limpiar. A la derecha, **OwnerId:** muestra el id de Instagram de la cuenta (solo lectura, se puede seleccionar y copiar). |
+| **Username** | Cuenta a añadir. Solo letras, números, punto (.) y guion bajo (_), máx. 30 (desde v4.44.1): enlaces, `www`, `/`, `\` u otros caracteres se rechazan al agregar. Desde v4.47.0 tampoco se pueden escribir ni pegar: no entran en el campo (una tecla no válida suena; al pegar un enlace sale *Username no válido*). Se admite una `@` inicial y se limpian espacios o saltos de línea sobrantes. Botones: pegar y limpiar. A la derecha, **OwnerId:** muestra el id de Instagram de la cuenta (solo lectura, se puede seleccionar y copiar). |
 | **URLs** | Una por línea. Si alguna es de una publicación de una **cuenta privada** (id muy largo, p. ej. `/p/Deh0qN5tt…/`), al Agregar sale un aviso, **no se agrega** la cuenta y se ofrece marcarla como privada; el contador muestra «privadas: N». |
 | **Stories** (casilla) / **Priority** | Genera la story de la cuenta y/o la prioriza. |
 | **New account** | Marca una cuenta nueva. Muestra *Datos de cuenta nueva*: **Owner Id**, **Fecha del primer post**, **Ruta** (carpeta de la biblioteca donde irá). La Ruta es un campo con sugerencias: escribe `models-d` y lista esa carpeta primero, luego su contenido y el resto por orden alfabético; vacío (o con ▾) muestra primero las contenedoras (`00.MODELS-A`, `00.MODELS-B`…) y luego las demás. Flechas ↑↓ + Enter, clic para elegir, Esc para cerrar. |
 | **Update** | Cuenta existente: muestra *Datos de catálogo (Actualizar)* con sus datos actuales. |
+| **Renew** (v4.17.0) | Cuenta ya registrada cuyos ficheros en `G:` no tienen el formato final. Pide solo la **Fecha del primer post**; Owner Id y ruta se mantienen. Al renombrar, los ficheros de `G:` cuyo nombre es solo el media id se juntan con los descargados y se renombran todos como si la cuenta fuera nueva (los de `G:` en su sitio; los descargados se mueven después). Cualquier otro nombre se ignora. Excluyente con *New account* y *Update*; necesita `G:` conectado. |
 
 Si pegas un username que está *Eliminada*, la app avisa y pregunta si añadirla igualmente.
+
+**Cuenta repetida (v4.47.0).** Si al Agregar la cuenta ya está en *Cuentas del lote actual* (sin distinguir mayúsculas ni `@`), la modal *La cuenta ya existe en el lote* dice cuántas URLs nuevas se añadirían, cuántas repetidas se descartan y si se activan las stories, y pregunta si **unirlas**. **Sí**: queda una sola fila con las URLs de ambas, stories y prioridad si cualquiera las tenía; conserva la fecha y los datos *New account / Update / Renew* de la fila existente (si no tenía, toma los nuevos). **No**: no se agrega nada y el editor se conserva. Lo mismo si, editando una fila, cambias su username al de otra: al unir, la fila editada desaparece.
 
 ---
 
@@ -167,6 +187,7 @@ El menú está dividido en seis grupos separados por líneas:
 | Estado | **Marcar como eliminada… / Restaurar cuenta eliminada…** | Ciclo de «eliminada en Instagram». |
 | Carpeta | **Abrir carpeta** | Abre la carpeta de la cuenta en el Explorador. |
 | Carpeta | **Copiar ruta** | Copia la ruta completa (una por línea si hay varias). |
+| Carpeta | **Preview ▸ Preview last post / Preview last reel** | Abre una modal con la foto o el vídeo más reciente de la cuenta (v4.32.0): ver «Modal Preview» abajo. |
 | Carpeta | **Mover a otra carpeta…** / **Mover las N cuentas a otra carpeta…** | Abre el **selector de carpeta destino** (§5.1.1). Con varias cuentas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) el menú dice «Mover las N cuentas…». |
 | Mantenimiento | **Verificar cuenta seleccionada** | Sincroniza esa cuenta con el disco. |
 | Mantenimiento | **Cambió de username…** | Ver menú Catálogo. |
@@ -181,7 +202,7 @@ El menú está dividido en seis grupos separados por líneas:
 | **Sugerencias** (hasta 3) | Carpetas «inversas» a donde está la cuenta: desde `X-Model` → `X-Model-Deleted`, `X-Model-Inactive` y la carpeta de eliminadas; desde `X-Model-Deleted` → `X-Model` y `X-Model-Inactive`; desde `X-Model-Inactive` → `X-Model` y `X-Model-Deleted`. También «donde estaba antes». Un clic elige la carpeta. Si la hermana no existe, aparece como **Crear «…»** (pide confirmación, la crea y la elige). |
 | **Buscar carpeta** | Escribe parte del nombre: el árbol expande y selecciona la coincidencia. **Enter** o las flechas ↑↓ pasan a la siguiente; se indica «Coincidencia n de m». |
 | **Árbol** | Todas las carpetas, también las archivadas. Doble clic o **Elegir** confirma la carpeta seleccionada. |
-| **Nueva carpeta aquí…** | Crea una carpeta dentro de la seleccionada (en disco y catálogo, registrada en *Operaciones de disco*, se puede deshacer) y la selecciona. |
+| **Nueva carpeta aquí…** | Crea una carpeta dentro de la seleccionada (en disco y catálogo, registrada en *Operaciones de disco*, se puede deshacer) y la selecciona. Si ya existe en el disco pero no está en el catálogo (p. ej. una carpeta vacía como `01.ACTIVE`), avisa y pregunta si **agregar la carpeta existente** al catálogo; nunca la reemplaza ni la borra. |
 
 ### 5.2 Sobre una **carpeta** (vista árbol)
 
@@ -189,13 +210,33 @@ El menú está dividido en seis grupos separados por líneas:
 |---|---|
 | **Nueva carpeta…** | Crea una subcarpeta en disco **y** en el catálogo. |
 | **Renombrar carpeta…** | Renombra en disco y actualiza las rutas de todas sus cuentas. |
-| **Mover a…** | Mueve la carpeta (con sus cuentas) a otra. |
+| **Mover a…** / **Mover las N carpetas a…** | Mueve la carpeta (con sus cuentas) a otra. Con varias carpetas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) las mueve todas en una sola operación con una vista previa y un *Deshacer*; las que no se puedan mover (ya están allí, nombre repetido…) se omiten con aviso, y una carpeta seleccionada dentro de otra seleccionada viaja con ella. Con varias seleccionadas, las demás opciones del menú se desactivan. También se pueden arrastrar varias carpetas. |
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
 | **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
+| **Preparar escaneo en Chrome…** | Igual que en el menú Catálogo, con todas las cuentas activas de la carpeta (recursivo). |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |
+| **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). Si el catálogo está en *Folders: Only Deleted / Only Inactive / Only both*, solo analiza las cuentas de las carpetas con ese sufijo (`-Deleted`, `-Inactive`), no todas las de la carpeta elegida. |
 
-Las acciones sobre carpetas son estas seis.
+Las acciones sobre carpetas son estas siete.
 Todas las operaciones de disco muestran primero una **vista previa** (*Operación de disco*: acciones, de/a, cuentas y carpetas afectadas) y solo se ejecutan con **Ejecutar**.
+
+### 5.2b Estado de las cuentas (modal)
+
+Se abre con **Comprobar estado de las cuentas…** en una carpeta (por ejemplo `09.DELETED`). Consulta en Instagram, de una en una y con una espera entre cada una, si las cuentas de esa carpeta (y de sus subcarpetas) siguen existiendo.
+
+* **Tabla:** *Usuario*, *Estado* (✔ existe, ✘ no existe, ? sin respuesta, … pendiente), *Analizada* (fecha y hora de la respuesta), *Movida* (`MOVED`, en rojo, si la cuenta ya no está en la carpeta donde se analizó), *Ruta destino* (dónde está ahora, solo si fue movida) y *Ruta origen*. Pulsa la cabecera de cada columna para ordenar (otra vez para invertir). El selector **Mostrar** filtra por estado.
+* **Análisis:** el desplegable lista los análisis guardados de esa carpeta (número, fecha, estado, total). **Nuevo análisis** toma una foto de las cuentas actuales; **Eliminar análisis** borra solo el análisis, nunca carpetas.
+* **Iniciar / Reanudar:** comprueba las cuentas pendientes (las ya respondidas no se repiten; las «?» se reintentan). **Detener** para en cuanto termina la consulta en curso. Si Instagram responde **429**, la comprobación se detiene sola y avisa; el progreso queda guardado y se reanuda más tarde (sube la espera en *Configuración > Ejecución > Estado de cuentas de Instagram*).
+* **Cuentas ya analizadas (reutilización):** al pulsar *Nuevo análisis*, las cuentas que otro análisis ya respondió en las últimas N horas (*Configuración > Catálogo*, 48 h por defecto) salen ya con su resultado y su fecha en *Analizada* (`(#12)` = análisis de origen) y **no se vuelven a consultar**; solo se consultan las que faltan o son más antiguas. Para volver a consultar también las ya analizadas, marca **Re-analizar las ya analizadas en otros análisis** y pulsa *Iniciar/Reanudar*.
+* **Seleccionadas: N:** contador de filas seleccionadas (al lado de *Mostrar*). Las cuentas ya movidas no se pueden seleccionar y todos los botones de mover las ignoran; el filtro *Movidas* las muestra.
+* **Mover no existentes:** selecciona de una vez todas las ✘ que no se hayan movido y abre el mismo flujo que *Mover seleccionadas…*.
+* **Mover seleccionadas…:** elige una o varias filas (o **Seleccionar todas**, con el filtro puesto si solo quieres las ✘ o las ✔) y abre el selector de destino con sugerencias, búsqueda y *Nueva carpeta aquí*; después muestra la vista previa de la operación de disco. Se puede mover con el análisis parcial. Con muchas cuentas la preparación tarda (se mira el disco de cada una): la modal muestra «Preparando el movimiento…» con barra animada y no se puede cerrar hasta terminar.
+* **Mover a cuarentena** (v4.46.0): las filas seleccionadas se verifican de nuevo y, tras confirmar, entran en cuarentena (§5.7). No funciona con el análisis en marcha.
+* **Doble clic sobre una cuenta:** abre su perfil de Instagram en el navegador (atajo de *Abrir en el navegador*).
+* **Clic derecho sobre una cuenta:** *Abrir en el navegador* (su perfil de Instagram) y *Abrir en el explorador* (su carpeta en la biblioteca).
+* Cerrar la modal con una comprobación en marcha pregunta si detenerla; el análisis no se pierde.
+
+Menú **Catálogo > Revisar análisis de estado…** abre esta misma modal con **todos** los análisis guardados de cualquier carpeta (para revisarlos o mover cuentas más tarde); desde ahí no se puede crear un análisis nuevo (eso se hace con clic derecho en la carpeta).
 
 ### 5.3 Ficha de la cuenta (modal)
 
@@ -222,6 +263,7 @@ En el árbol, arrastra una o varias cuentas seleccionadas (o una carpeta) sobre 
 |---|---|
 | **Eliminar (a la papelera)…** | Mueve la carpeta a `.trash\<fecha>__<usuario>` (instantáneo, mismo disco). La cuenta queda como *Eliminada* y sin carpeta. Bloqueada si está en un lote en ejecución, tiene datos pendientes en el almacén o G: no está disponible. |
 | **Catálogo → Papelera…** | Lista lo eliminado (ficheros, tamaño, fecha, **caducidad**, sitio original). **Restaurar** devuelve la carpeta si su sitio sigue libre. **Eliminar definitivamente / Vaciar papelera… / Vaciar caducadas…** borra de verdad y exige escribir `ELIMINAR`; después pregunta si quitar también las cuentas del **catálogo** (se conservan las que estén en algún lote). La caducidad se configura en Ajustes → Catálogo; la app **nunca borra sola**, solo avisa. |
+| **Eliminar del catálogo (ya fusionada)…** | Para una cuenta que quedó listada tras fusionarla (*Revisar ids repetidos…* o *Cambió de username…*). Solo funciona si su carpeta **ya no está en disco** y hay una fusión suya en *Operaciones de disco*; si no, explica por qué. Pide confirmación, pasa sus lotes, URLs y nombre anterior a la cuenta destino y borra su fila. No toca archivos y no se puede deshacer. |
 
 Para quitar una cuenta del **catálogo y del disco**: *Eliminar (a la papelera)…* y después *Papelera… → Vaciar* (la carpeta se borra de G:). La fila de la cuenta queda en el catálogo como *Eliminada* (no se borra de la base de datos).
 
@@ -235,15 +277,64 @@ Clic derecho sobre un nombre: mismo menú de cuenta (las acciones de carpeta y l
 
 ---
 
+## 5.7 Cuarentena de cuentas (`07.QUARANTINE`, v4.46.0)
+
+Para cuentas que dejan de estar disponibles (bloqueadas o canceladas; a veces vuelven a los pocos días). No se pierde nada: URLs completadas y pendientes, datos de renombrado, ficheros y la fecha, instancia, motivo y respuesta de cada comprobación.
+
+**Cómo entra una cuenta**
+
+| Vía | Cuándo |
+|---|---|
+| Automática, antes de la cuenta | La cuenta tiene **más de 30** URLs pendientes: se comprueba antes de enviar la primera. |
+| Automática, durante la cuenta | Tras **3 errores seguidos** «Media not found or unavailable». |
+| Tabla del lote → **Poner en cuarentena…** | Manual. Primero verifica; si no puede confirmar que no existe, pregunta si ponerla igualmente. No disponible durante una ejecución. |
+| Catálogo (clic derecho en una cuenta) → **Poner en cuarentena…** | Igual, y mueve ya su carpeta. |
+| *Estado de las cuentas* → **Mover a cuarentena** | Las filas seleccionadas: se verifican otra vez; con varias, solo entran las confirmadas como no disponibles. |
+
+La automática solo actúa si la cuenta no existe **y** una cuenta que sabemos que existe sí responde. Con duda (red caída, límite de peticiones) la descarga sigue. Todo se ajusta en *Configuración > Ejecución > Cuarentena de cuentas*: activar/desactivar, URLs para comprobar antes (30), errores seguidos (3), lista de errores que cuentan, cuenta de control (`instagram`).
+
+**En el catálogo** (vista árbol) aparece el nodo **07.QUARANTINE (N)**, dentro de la raíz de la biblioteca (`4K Stogram`) y en su orden entre las demás carpetas. Cada fila indica si es *cuenta nueva* o *cuenta existente*, si no se descargó nada o hay descargas y pendientes, y además *Disponible de nuevo*, *continuando en <lote>* o *pendiente de mover*. Una cuenta nueva solo se ve ahí; una existente sigue también en su carpeta, marcada *[en cuarentena]* y con color propio (sus opciones habituales no cambian). Doble clic: información. No se puede arrastrar.
+
+| Clic derecho en una cuenta de 07.QUARANTINE | Qué hace |
+|---|---|
+| **Ver información** | Todos los datos guardados, historial (cuándo entró, en qué instancia, qué respondió la comprobación) y URLs con su estado. Botón *Copiar*. |
+| **Verificar existencia** | Comprueba ahora. Si vuelve a estar, queda marcada *Disponible de nuevo*; **no sale sola**. |
+| **Cambiar username…** | Para cuando la reconoces con otro nombre. Verifica el nuevo, compara el id de Instagram (avisa si es distinto) y muestra la vista previa. Si el nombre ya está en el catálogo, usa *Unificar*. |
+| **Continuar descarga…** | Verifica antes. Añade las URLs no completadas (incluidas las «no disponibles» y highlights) a un lote nuevo o a un lote guardado que no se haya ejecutado. La cuenta sigue en cuarentena hasta renombrar ese lote. |
+| **Renombrado selectivo…** | Renombra lo descargado (en `07.QUARANTINE`) con los datos guardados y lo mueve a su destino. Si quedan URLs pendientes, sigue en cuarentena. |
+| **Unificar con otra cuenta…** | Pasa URLs, historial y ficheros a una cuenta existente. Con ids de Instagram distintos pide una segunda confirmación. Los ficheros sin renombrar siguen en cuarentena hasta renombrarlos. Si las dos cuentas tienen carpeta en la biblioteca, también se fusionan (se ve en la vista previa). |
+| **Mover a la carpeta de cuarentena** | Solo si está *pendiente de mover*. |
+| **Sacar de cuarentena** | Los ficheros sin renombrar vuelven a la carpeta de Telegram y la cuenta deja de estar en cuarentena; las URLs pendientes quedan en su lote de origen. |
+| **Eliminar…** | Solo los ficheros de cuarentena van a la **papelera** (recuperables; restaurar la devuelve a cuarentena). La base conserva historial y URLs. Cuenta nueva: queda como eliminada. Cuenta existente: su carpeta no se toca y se pregunta si marcarla *Eliminada en Instagram*. |
+| **Abrir carpeta** / **Abrir en Chrome** | La carpeta de sus ficheros / su perfil. |
+
+Clic derecho en **07.QUARANTINE**: **Verificar todas** (con la espera de *Estado de cuentas* entre una y otra; se detiene ante un límite de peticiones), **Detener la verificación** y **Abrir carpeta**. La revisión es siempre manual.
+
+**Renombrar un lote** con cuentas en cuarentena pide confirmación: «se moverán a 07.QUARANTINE **sin renombrar**» (si no descargaron nada se crea la carpeta vacía). Si el lote continúa una cuenta en cuarentena, sus ficheros anteriores vuelven a la carpeta de Telegram, se renombran con los nuevos y la cuenta sale de cuarentena. Con `G:` desconectada el movimiento queda pendiente.
+
+**En la tabla del lote** la cuenta sale como *En cuarentena*; **Completar**, *Completar por bot/http*, *Pausar* y *Mover a lote guardado* quedan desactivados y **Información de cuarentena** abre su ficha. Si está en otro lote pendiente, al ejecutarlo se omite con aviso. Al agregarla desde el editor, la app lo avisa y ofrece *Continuar descarga* (las URLs escritas se suman a las pendientes si la verificación confirma que existe).
+
+**Entre instancias:** si inst1 pone una cuenta en cuarentena, el package publicado lo incluye; al importarlo en PC1 aparece en cuarentena y el resultado del pull indica desde cuándo, en qué instancia y por qué. Vuelve a verificarla en PC1. Las dos instancias necesitan **4.46.0** o posterior.
+
+---
+
 ## 6. Tabla «Cuentas del lote actual»
 
 | Elemento | Qué hace |
 |---|---|
-| Doble clic | *Ver URLs…* de la cuenta (problemáticas). |
-| Clic derecho → **Completar** | Marca la cuenta como completada manualmente. |
+| Doble clic | **Abre el perfil de la cuenta en Chrome** (como *Abrir en Chrome*). Antes abría *Ver URLs…*; ahora está en el clic derecho. |
+| Clic derecho → **Abrir en Chrome** | Abre `instagram.com/<usuario>/` en una pestaña nueva de Chrome (o del navegador por defecto si no hay Chrome). |
+| Clic derecho → **Completar** | Marca la cuenta como completada manualmente: lo que no terminó queda como fallido definitivo y las URLs ya fallidas conservan su error. Vale en lotes interrumpidos o fallidos y, desde v4.45.1, en lotes *POR RENOMBRAR* (p. ej. importados de otra instancia con cuentas incompletas), que siguen en ese estado. En un lote *POR RENOMBRAR*, **Ejecutar** no descarga nada: explica el estado y las opciones. |
+| Clic derecho → **Ejecutar** / **Parar** / **Renombrar** (v4.25.0) | Bloque juntas, sobre una cuenta o varias seleccionadas de un lote guardado. Solo en la instancia local **MAIN** (en WORKER salen desactivadas) y solo aquí, no en la modal de lotes. **Ejecutar** descarga las seleccionadas no completadas ni renombradas (pide confirmar; una ejecución a la vez). **Parar ejecución cuenta** (antes *Parar*; desde v4.40.0 en cualquier instancia) detiene una ejecución de cuenta iniciada así o un *Completar por http…* en curso (la del lote entero se para con la barra); las paradas se reanudan con Ejecutar o desde el lote. **Renombrar** solo cuentas completadas y sin renombrar: abre la vista previa del renombrado integrado, limitada a ellas, y las marca *Renombrada x/y* sin cerrar el lote; el renombrado del lote y *Sacar completadas…* ya no las cuentan. |
+| **Agregar a la publicación** (v4.41.0, solo WORKER) | Aparece sola al terminar *Completar por bot…* o *Completar por http…* con descargas nuevas, si el lote ya se publicó en un package: «¿Agregar lo descargado ahora de @X a ese package?». **Sí** copia a ese mismo package solo los ficheros nuevos de la cuenta, sube su revisión y confirma «La cuenta @X ha sido agregada al package Y». **No** solo deja lo descargado en la carpeta de trabajo (se podrá agregar completando otra vez). No se crea otro package. |
+| Clic derecho → **Poner en cuarentena…** / **Información de cuarentena** (v4.46.0) | Aparta una cuenta que ya no está disponible, o abre su ficha de cuarentena. Ver §5.7. |
+| Cuentas completadas con fallidas (v4.46.0) | El estado muestra «· N fallida(s)». Al importar de otra instancia, una cuenta sin pendientes y con descargas llega completada; si todo falló sin confirmar que no exista, sigue fallida. |
+| Clic derecho → **Completar por bot…** (v4.40.0) | En cualquier instancia (MAIN o WORKER), sobre **una** cuenta con URLs fallidas (`FAILED_FINAL`, p. ej. «Media not found» del bot) en un lote no finalizado y sin ejecución en marcha. La modal pide *todas* o *las primeras N* URLs y **Parar tras N fallos seguidos** (3 por defecto, 0 = nunca; solo para esa ejecución). Reabre esas URLs y lanza el bot solo para esa cuenta; en la barra de estado se ve `Bot @cuenta: URL 7/35 · ok 4 · media not found 3 · otros 0 · último: …` (cuenta intentos, reintentos incluidos) y cada URL queda en la consola. Se detiene con **Parar ejecución cuenta** o al llegar al límite de fallos seguidos; lo no alcanzado vuelve a quedar como fallido y puedes seguir con **Completar por http…**. Si la cuenta ya estaba renombrada y descarga archivos nuevos, vuelve a *Por renombrar* (también tras un *Completar por http…* con descargas). Si la cuenta sigue fallida, ciérrala con **Completar** como siempre. |
+| Clic derecho → **Completar por http…** (v4.21.0) | Con el bot caído: descarga por HTTP los posts y reels que faltan de la cuenta, en cualquier estado. Pide *Descargar todas* o *Solo las primeras N* y la *Espera entre URLs* (solo para esa ejecución, no se guarda). El avance sale en la barra de estado. **Desde v4.23.0** la modal muestra en vivo «N URLs × X s = duración · terminaría hacia las HH:MM» (se recalcula al cambiar *todas*, *N* o la espera, y cada 15 s); cuenta solo la espera, no lo que tarda cada descarga. Requiere la sesión de *Configuración > Ejecución > Sesión HTTP* y que no haya ejecución en marcha. |
 | Clic derecho → **Pausar (mover a lote guardado)…** | Selecciona una o varias cuentas **sin empezar** (estado pendiente, ninguna URL enviada) —también con el lote en ejecución— y pide confirmación. Las cuentas salen del lote y pasan a un lote **GUARDADO** (borrador) llamado `<lote>_PAUSA` (se amplía si ya existe; `_PAUSA2`… si el nombre está ocupado). El lote actual se da por terminado sin ellas y queda listo para renombrar; el lote guardado se ejecuta después desde *Lotes guardados*. Deshabilitado si alguna cuenta ya empezó o si pausarías todas. |
 | Clic derecho → **Mover a nuevo lote guardado…** | Igual que *Pausar* (mismas condiciones: cuentas sin empezar, también con el lote en ejecución) pero **pregunta el nombre** del lote GUARDADO destino. Propone `<lote>_PARTE2` (o `_PARTE3`… si está usado); si escribes el nombre de un borrador existente, las cuentas se añaden a él. Rechaza el nombre del propio lote, el de un lote ya no borrador o un nombre vacío. |
-| **Ver URLs completadas / en reintento / fallidas…** | Modal con las URLs de ese estado; clic derecho en una URL: **Copiar**, **Abrir en Chrome**, **Copiar todas**. |
+| **Ver URLs pendientes…** (v4.21.0) | Igual que las siguientes, pero con todas las URLs que no están completadas, sea cual sea su estado (450 URLs y 200 completadas → 250). Incluye **Descargar por HTTP**. |
+| **Ver URLs completadas / en reintento / fallidas…** | Modal con las URLs de ese estado; clic derecho en una URL: **Copiar**, **Abrir en Chrome**, **Copiar todas**. En *completadas*, *en reintento* y *pendientes* hay además selección múltiple y el botón **Descargar por HTTP** (v4.20.0): descarga las URLs elegidas (solo posts y reels) con la sesión de *Configuración > Ejecución > Sesión HTTP*, una cada 30 s (la franja nocturna usa su pausa), mostrando el avance; **Detener HTTP** la corta. La tabla se refresca sola y las URLs que se completan desaparecen de *en reintento*. En *completadas* pide confirmación (se vuelven a descargar; los archivos existentes se conservan). |
 | **Abrir carpeta** | Abre la carpeta de descargas de la cuenta. |
 | Botón **Eliminar** | Quita la cuenta del lote. |
 | Colores | Verde = completada, ámbar = reintento, azul = procesando, gris = pendiente, rojo = fallida. |
@@ -259,12 +350,20 @@ Clic derecho sobre un nombre: mismo menú de cuenta (las acciones de carpeta y l
 | **¿Dónde están los ficheros?** | Mi carpeta de trabajo, carpetas de instancias registradas, o cualquier ruta (*Examinar…*). |
 | **Eliminar duplicados** | Borra los `_duplicated`. |
 | **Mover a la biblioteca** | Mueve cada carpeta renombrada a su sitio. |
+| **Resolver carpetas…** | (v4.30.0) Abre la modal de carpetas sin fecha de referencia (se abre sola al calcular la vista previa): fecha de inicio sugerida por carpeta (editable), «usar en todas» y «omitir cuenta». Si una carpeta no tiene ningún fichero con fecha en el nombre, sus ficheros con solo media id se tratan como nuevos desde esa fecha. |
+| **⚠️ / ✅ junto a la cuenta** | (v4.30.0) ⚠️ si hay aviso o conflicto (la cuenta se abre sola), ✅ si no. Clic en una fila muestra el mensaje completo abajo (seleccionable); clic derecho o Ctrl+C para copiar el mensaje o todo. |
+| **Forzar como nuevas** | (v4.29.0) Renombra como cuenta nueva aunque ya esté registrada. |
+| **⚠ filas de aviso** | (v4.29.0) Cuentas que no se podrían renombrar (Owner Id inválido, sin fecha, ficheros `_unknown_`, errores). Al ejecutar se pregunta; si aceptas, esas carpetas solo se mueven sin renombrar. |
+
+**Regla (v4.30.0):** ningún archivo descargado con solo media id pasa a la biblioteca sin que lo aceptes; si no se pudo renombrar, la cuenta no se mueve y el resultado dice «NEEDS_DECISION».
+
+**Owner Id (v4.29.0):** en todos los campos editables solo se admiten dígitos 0-9; si se escribe o pega otra cosa, se rechaza y se avisa.
 | **Usar el índice de la app** | Usa el índice en lugar de leer G:. Automático si G: no está. |
 | **Destino de las procesadas** | *Biblioteca (G:)* o *Almacén (volcar después)*. |
 | **Vista previa / Otra semilla** | Calcula todo sin tocar nada (árbol cuenta → fichero → nombre nuevo → fecha). Cualquier cambio de opción invalida la vista previa. |
 | **Ejecutar** | Confirma y renombra en segundo plano; resumen por cuenta. Si la unidad de la biblioteca (G:) **no está conectada**, antes de empezar sale una modal: «se renombrará pero no se moverá a G:». **Aceptar** renombra las carpetas en su sitio (quedan pendientes de mover); **Cancelar** no hace nada. |
 
-Estados: *Renombrar*, *Cuenta nueva*, *Omitida* (con motivo), aviso `!`, *Conflicto al mover*, *Pendiente de mover*, *Referencia: índice*.
+Estados: *Renombrar*, *Cuenta nueva*, *Renew* (cuenta existente renombrada otra vez desde la fecha del primer post; ficheros de `G:` solo-id + descargados), *Omitida* (con motivo), aviso `!`, *Conflicto al mover*, *Pendiente de mover*, *Referencia: índice*.
 
 ### 7.2 Mover renombradas pendientes
 Con G: conectada, mueve las carpetas que se renombraron mientras no estaba. Nunca sobrescribe; un choque deja esa cuenta pendiente.
@@ -300,9 +399,11 @@ No existe «Analizar carpeta» como opción propia: se usa la **sincronización*
 |---|---|
 | **General** | Idioma (reinicia la app). |
 | **Interfaz** | Colores del catálogo, posición de la ventana principal (izquierda/centro/derecha) y *Guardar posición*. |
-| **Procesamiento** | *Priorizar stories (dos barridas)*; **Motor de renombrado** (integrado o script externo) y **vista previa siempre**; *Vaciar tabla de ficheros descargados*. |
-| **Catálogo** | Carpeta de cuentas eliminadas y *Conservar la carpeta de grupo*; **Mantener actualizado accounts_lite**; **Almacén** (carpeta local) y **Tras renombrar** (preguntar / almacén / biblioteca); **Papelera: días de retención** (0 = sin límite). |
-| **Notificaciones** | Aviso por Telegram al terminar un lote: activar, destino, plantilla, errores del bot que avisan, *Enviar prueba*. |
+| **Ejecución** | Todos los ajustes de la descarga, agrupados (pasa el ratón sobre cada uno para ver su ayuda; se aplican a la **próxima ejecución**): *Orden del lote* (*Priorizar stories (dos barridas)*: primero las stories —cuentas con prioridad, luego por orden de alta— y después posts/reels/highlights de la cuenta con menos URLs a la que más); *Reintentos* (cola global de reintentos al final del lote, máximo general, máximo para stories, para «Media not found», para «sin respuesta del bot», espera base y máxima); *Bot y descargas* (plazos de primera respuesta por tipo —reel/post, story, carrusel, highlights—, **pausa entre URLs** —2 s—, **detectar bot sin respuesta** y espera antes de probar de nuevo —10 s—, plazo sin mensajes nuevos, cómo dar por terminada una URL —por conteo/descripción o por silencio—, silencio breve, silencio para dar por terminado en modo antiguo, recibir por eventos, consulta de respaldo, descargas simultáneas, carpeta de descarga propia con botón «…»); *Vigilante de Telegram Desktop*; *Reels grandes* (descarga por enlace: activar, plazos, tamaño máximo); *Comprobación en Instagram*; *Estado de cuentas de Instagram* (espera entre cuentas —30 s— y plazo de cada consulta, para la modal 5.2b); *Telethon* (esperas automáticas de Telegram); *Descarga de respaldo por HTTP*, *Franja nocturna*, *Bot caído* y *Sesión HTTP* (v4.20.0, ver «Descarga de respaldo por HTTP» más abajo; la sesión incluye el botón **Probar sesión**); *Cuarentena de cuentas* (v4.46.0, ver §5.7); *Telemetría* (nivel y días de retención; botón *Purgar telemetría…* que borra todo lo medido). **Prioridad:** esta pestaña > `.env` > valor por defecto; solo se guardan los valores que cambias, y **Restablecer valores** borra lo guardado. Un valor no válido se rechaza al pulsar *Guardar* y no se guarda nada. |
+| **Procesamiento** | **Motor de renombrado** (integrado o script externo) y **vista previa siempre**; *Vaciar tabla de ficheros descargados*. |
+| **Catálogo** | Carpeta de cuentas eliminadas y *Conservar la carpeta de grupo*; **Mantener actualizado accounts_lite**; **Almacén** (carpeta local) y **Tras renombrar** (preguntar / almacén / biblioteca); **Papelera: días de retención** (0 = sin límite); **Estado de cuentas: reutilizar análisis de las últimas N horas** (48 = 2 días; 0 = no reutilizar). |
+| **Modo fácil** (v4.43.0) | Qué elementos del editor reaccionan al pasar el cursor con el Modo fácil activo. Botones: *Pegar/Agregar*, *Agregar/Actualizar*, *Pegar URLs*, *Normalizar URLs*, *Limpiar editor*. Casillas: *Stories*, *Cuenta nueva*, *Actualizar*, *Renew*, *Prioridad*. Por defecto solo *Pegar/Agregar*, *Agregar/Actualizar* y *Stories*. Los demás botones no son configurables ni reaccionan. El catálogo no cambia. |
+| **Notificaciones** | Aviso al terminar un lote: activar, destino, plantilla, errores del bot que avisan, *Enviar prueba*. **Para que suene en el móvil** rellena *Token del bot* y *Chat ID* (crea un bot con @BotFather → `/newbot`, pulsa Start en él y abre `https://api.telegram.org/bot<TOKEN>/getUpdates` para ver tu `chat.id`). Sin esos campos el aviso va a «Mensajes guardados» por tu propia cuenta y **no suena**. |
 | **Instancias** | Registro de equipos: nombre, rol, es-local, carpeta de descargas, carpeta compartida (ruta desde este PC y en la propia), notas; *Añadir / Editar / Eliminar / Probar*. |
 
 ---
@@ -313,8 +414,84 @@ No existe «Analizar carpeta» como opción propia: se usa la **sincronización*
 
 **¿Cómo cambio un ownerId equivocado?** Clic derecho en la cuenta → **Ficha de la cuenta…** → campo *Id de Instagram* → *Guardar*. No renombra ficheros. Si varias cuentas comparten id: *Catálogo → Revisar ids repetidos…*.
 
+**Fusioné una cuenta y la antigua sigue en el catálogo.** Clic derecho en la antigua → **Eliminar del catálogo (ya fusionada)…**.
+
 **¿Cómo elimino una cuenta del catálogo y del disco?** *Eliminar (a la papelera)…* y luego *Papelera… → Vaciar*.
 
 **¿Cómo elimino una carpeta vacía?** Clic derecho sobre la carpeta (vista árbol) → **Eliminar carpeta vacía…**. Si tiene ficheros o cuentas, no se puede (el plan explica por qué).
 
 **G: está apagada, ¿qué puedo hacer?** Descargar, renombrar (con índice) y dejar en el almacén o pendiente de mover; ver, filtrar y editar fichas. No se pueden mover/eliminar/sincronizar carpetas.
+
+
+## Replicar el código en otra instancia (v4.18.0, dos partes desde v4.18.1)
+
+No es una opción de la GUI; son dos dobles clics. **Parte 1, en este PC:** detén el batch de la instancia y ejecuta `inst_sync\empujar.bat` (la ruta de la instancia, vista desde este PC, está en `inst_sync\destino.txt`). Copia por red el código que cambió y avisa al final si además hay que ejecutar la parte 2 o si no hace falta; si todo coincide dice «Instancia sincronizada con el PC» y no mueve nada, por muchas veces que lo ejecutes. **Parte 2, en la instancia (solo si la parte 1 lo pide):** `inst_sync\sincronizar.bat` instala las dependencias, aplica los SQL pendientes y migra la base. Ambos aceptan `--simular` (solo informan).
+
+## Descarga de respaldo por HTTP y bot caído (v4.20.0)
+
+Cuando el bot no responde a un post o reel, la app puede descargarlo directamente de Instagram.
+
+* **Configurar la sesión (una vez por instancia):** entra en instagram.com con Chrome, abre F12 > Application > Cookies > instagram.com y copia el valor de `sessionid` en *Configuración > Ejecución > Sesión HTTP*; pulsa **Probar sesión**. Puede ser de otra cuenta distinta a la tuya (mejor una secundaria). Si caduca, la app lo avisa con el mensaje *«cookie caducada: vuelve a entrar en Instagram y copia la nueva…»* y no vuelve a intentar HTTP en esa ejecución.
+* **Qué hace en un lote:** si el bot no responde a una URL tras 2 intentos, se baja por HTTP (una petición cada 30 s). Tras 3 URLs seguidas así en una cuenta, se deja de preguntar al bot en esa cuenta y se pasa a otra; al final se terminan por HTTP. De 00:00 a 06:00 la pausa sube a 5 min.
+* **Bot caído (v4.30.1):** el bot tiene un estado (UP → SUSPECT → DOWN, visible en la barra de estado). Si una URL no responde se prueba **la siguiente URL** (sin reenviar la primera); si esa tampoco, se envía la **URL de prueba**; si tampoco responde, el bot se marca **caído** y **no se envía nada más** al bot. Mientras tanto se descargan por HTTP los posts/reels pendientes (1 cada 2 min) hasta el máximo por ejecución (200). Cada *Espera si el bot está caído* (60 min) se envía **1 URL pendiente y la URL de prueba** (2–3 mensajes por hora en el chat); si el bot responde, se retoma el flujo normal. Agotado el máximo HTTP (o sin HTTP) y con el bot aún caído, las cuentas pendientes pasan a **FAILED** y la ejecución se detiene. La ronda de reintentos final respeta el mismo estado. Los ajustes *bloques*, *máx. bloques*, *umbral* e *intentos de espera* ya no se usan.
+* La barra de estado muestra *«HTTP: …»* con lo que está pasando. Todos los valores son ajustes de *Configuración > Ejecución* (secciones nuevas), válidos desde la próxima ejecución.
+
+## Pausa entre URLs y bot sin respuesta (v4.16.0)
+
+* **Pausa entre URLs:** *Configuración > Ejecución > Bot y descargas > Pausa entre URLs (s)* (2 por defecto, 0 = sin pausa). La app espera ese tiempo entre una URL terminada y el envío de la siguiente, para no saturar al bot en cuentas con cientos de URLs.
+* **Bot sin respuesta:** si el bot no contesta a una URL, la app espera *Espera antes de probar de nuevo (s)* (10) y envía otra (la siguiente o, si no queda ninguna, la misma). Si esa sí recibe respuesta, la anterior queda en la cola de reintentos. Si **tampoco** contesta, la **barra de estado** muestra *«Bot sin respuesta: en espera (no se envían más URLs hasta que conteste)…»* y la app no envía nada más hasta que el bot responda (puede ser minutos u horas; para salir usa **Pausar** o **Detener**). Al responder, recoge el contenido de las dos URLs, aunque lleguen desordenadas, y continúa con normalidad (*«El bot volvió a responder; se continúa.»*).
+* Se desactiva con la casilla *Detectar bot sin respuesta* (entonces una URL sin respuesta va directa a reintentos, como antes). Los cambios se aplican a la **próxima ejecución**.
+
+### Modal Preview (último post / último reel) · v4.32.0, navegación v4.33.0
+
+Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* (archivos de la raíz de la carpeta de la cuenta) o *Preview last reel* (subcarpeta `reels`). Sirve para localizar en Instagram cuál fue la última publicación descargada.
+
+* **Qué archivo muestra:** el que tiene en el nombre la fecha/hora más reciente (`YYYY-MM-DD HH.MM.SS id_owner.ext`). Si ningún archivo tiene ese formato, el de fecha de modificación más reciente (la modal lo avisa).
+* **Contenido:** foto, o el primer fotograma del vídeo con el botón **▶ Play** (reproduce dentro de la modal, sin sonido; púlsalo de nuevo para detener). *Abrir con reproductor* lo abre en el programa de Windows (con sonido).
+* **Navegación (v4.33.0):** botones **<** y **>** a los lados de la foto/vídeo y las teclas **←** / **→**. Recorren los archivos con fecha en el nombre en orden de filename: **<** va al anterior (más antiguo), **>** al siguiente (más nuevo). Abre en el último, así que **>** empieza desactivado; un contador («3 / 120») indica la posición. Si ningún archivo tiene fecha en el nombre, se recorren por fecha de modificación.
+* **Cajas copiables** (con botón Copiar): **Fecha** (grande, solo `YYYY-MM-DD`, sin hora), archivo, tamaño y ruta.
+* **Abrir carpeta contenedora:** abre el Explorador de Windows con el archivo seleccionado.
+* **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
+* Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
+
+## Verificar recientes (feat-gui-45, v4.51.0)
+
+En **Preparar escaneo en Chrome…** elige *Verificar los últimos N del perfil contra el disco* (24 o 48), o usa el clic derecho de una cuenta > **Verificar últimos 48 en Chrome…**. Además de las URLs nuevas, Chrome revisa los N últimos posts no fijados (y Reels) y devuelve los que Instagram muestra pero no tienes en disco (p. ej. un post archivado y desarchivado después). Al importar aparecen en la vista previa como «recuperadas (antes ocultas)». Más páginas = más tiempo por cuenta.
+
+## Modos de velocidad y Configuración > Chrome (feat-gui-47, v4.53.0)
+
+* **Preparar escaneo en Chrome…** tiene un selector **Velocidad**: **Intenso**, **Medio** o **Moderado**. Debajo ves los tiempos que se aplicarán. El modo viaja dentro del job: en Chrome no se configura nada.
+* **Configuración > Chrome** permite cambiar, para cada modo, la espera **entre cuentas** (segundos) y la pausa **entre pasos y likes** (milisegundos), cada una con mínimo y máximo (la espera real es aleatoria entre ambos). También eliges el modo por defecto y puedes restaurar los valores originales. Límites: entre cuentas 10–3600 s, entre pasos 1000–600000 ms, mínimo ≤ máximo.
+* Valores iniciales: **Intenso** 10–25 s / 1,5–3,5 s · **Medio** 20–60 s / 2,5–6 s · **Moderado** 45–120 s / 5–12 s.
+* Con Intenso y «Dar like» el riesgo de límite de Instagram es mayor (cada like es una página más). Si Instagram devuelve 429/403 el job se aborta solo.
+* En un job no se usa el «Cooldown entre cuentas» de **⚙ Story** (es del uso manual); los otros tiempos de stories sí se heredan de ahí.
+
+## Panel del script de Chrome: interruptor «Automatic» (feat-gui-46, v4.52.0)
+
+La esquina superior derecha de instagram.com empieza siempre por el interruptor **Automatic**:
+
+* **Desactivado (manual):** botones de descarga manual (Cerrar ❌, Username, URL, Story, Download story, Forzar, ⚙ Story, Atrás) y la botonera de iconos de abajo (flechas, Get URLs, etc.).
+* **Activado (automático):** solo **▶ Escanear** (pegar el job), **🔌 Conectar** (puente con el GUI), **↻ Reanudar** y **🛑 Parar**; la botonera de iconos de abajo se oculta.
+
+El grupo visible queda siempre debajo del interruptor. El script recuerda el modo; si hay un job en marcha en esa pestaña, se abre en automático.
+
+## Puente con Chrome: «Iniciar y esperar a Chrome» (feat-gui-44, v4.50.0)
+
+Quita el copiar/pegar del job y del resultado.
+
+1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Se abre la ventana *Esperando a Chrome* con un **código de enlace** (`puerto:token`); **Copiar** lo pone en el portapapeles.
+2. En instagram.com, botón **🔌 Conectar** (esquina superior derecha, con **Automatic** activado) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
+3. El script descarga el job y escanea; la ventana del GUI muestra cuenta N/M, URLs, stories y la última URL. Solo acepta conexiones de este equipo.
+4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > General > Chrome: pedir confirmación antes de guardar** (activa por defecto) antes ves la vista previa.
+5. **Detener el puente / Cancelar** cierra el servidor; también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.
+
+## Script de Chrome: «▶ Escanear job» (feat-gui-43)
+
+El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copiando su contenido) recorre en Chrome las cuentas de un job generado con **Preparar escaneo en Chrome…**.
+
+1. En instagram.com, panel de la esquina superior derecha: **▶ Escanear job** → pega el job con Ctrl+V → **Iniciar**.
+2. El script usa **esta pestaña** y navega de cuenta en cuenta (perfil → stories → posts → reels). Deja la **ventana visible**; puede tardar horas (esperas largas a propósito). El estado se ve debajo de los botones.
+3. **🛑** (o mantener Escape 1,5 s) detiene el job limpiamente y muestra el resultado parcial. **Reanudar job** continúa por la cuenta en curso (también tras F5 o reabrir Chrome); si el job ya acabó, vuelve a mostrar el resultado.
+4. Al terminar aparece el resultado `ig-scan-result/1`: **Copiar** (o **Descargar .json**) y pégalo en **Archivo > Importar resultado de Chrome…**.
+5. Ante 429/401/403/checkpoint/login el job se **aborta entero** y entrega lo recogido (`aborted`).
+6. Los posts **fijados** siempre entran en las URLs del resultado; al importar, el GUI descarta los que ya tienes (consulta la base, no el disco `G:`).

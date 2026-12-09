@@ -55,6 +55,7 @@ class AccountUrlJobProcessor(Protocol):
 
 RetryDelayHandler = Callable[[int], Awaitable[None]]
 ItemProgressCallback = Callable[[int, int, Account, UrlJob, bool], None]
+UrlResultCallback = Callable[[Account, UrlJob, bool], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,13 +66,25 @@ class AccountOrchestratorConfig:
     max_retries: int = 5
     retry_base_seconds: int = 90
     retry_max_seconds: int = 900
+    story_max_retries: int = 2
+    media_not_found_max_retries: int = 3
+    no_response_max_retries: int | None = None
+    # Global retry queue: leave failed URLs RETRY_PENDING (with next_retry_at)
+    # for the batch's final retry round instead of retrying them in place.
+    defer_retries: bool = False
     wait_between_retries: bool = False
     retry_delay_handler: RetryDelayHandler | None = None
     item_progress_callback: ItemProgressCallback | None = None
+    # feat-gui-37: called after every attempt with the job as it ended (OK or not).
+    url_result_callback: UrlResultCallback | None = None
+    # feat-gui-37: stop the run after this many failed attempts in a row (0 = never).
+    stop_after_failures: int = 0
     dry_run: bool = False
     create_folders_in_dry_run: bool = False
 
     def __post_init__(self) -> None:
+        if self.stop_after_failures < 0:
+            raise ValueError("stop_after_failures must not be negative")
         if self.default_working_folder is not None and not isinstance(
             self.default_working_folder, Path
         ):
@@ -111,20 +124,65 @@ class AccountOrchestrator:
         run_repository: RunRepository,
         url_job_processor: AccountUrlJobProcessor,
         config: AccountOrchestratorConfig | None = None,
+        fallback: object | None = None,
+        quarantine: object | None = None,
     ) -> None:
+        # ``quarantine`` is quarantine.guard.QuarantineGuard (duck-typed, like ``fallback``).
+        self._quarantine = quarantine
+        # ``fallback`` is the http_fallback coordinator (duck-typed: no import cycle).
+        self._fallback = fallback
         self._account_repository = account_repository
         self._url_job_repository = url_job_repository
         self._download_repository = download_repository
         self._run_repository = run_repository
         self._url_job_processor = url_job_processor
         self._config = config or AccountOrchestratorConfig()
+        self._consecutive_failures = 0
+        self._stopped_by_failures = False
+
+    @property
+    def stopped_by_failures(self) -> bool:
+        """True once ``stop_after_failures`` failed attempts happened in a row."""
+
+        return self._stopped_by_failures
+
+    @property
+    def consecutive_failures(self) -> int:
+        return self._consecutive_failures
+
+    def _record_attempt(self, account: Account, job: UrlJob, *, is_retry: bool) -> None:
+        """Report the attempt result and apply the consecutive-failures stop (feat-gui-37)."""
+
+        completed = job.status is UrlJobStatus.COMPLETED
+        self._consecutive_failures = 0 if completed else self._consecutive_failures + 1
+        limit = self._config.stop_after_failures
+        if limit and self._consecutive_failures >= limit and not self._stopped_by_failures:
+            self._stopped_by_failures = True
+            logger.warning(
+                "Stopped after {} consecutive failed URLs (account {})",
+                self._consecutive_failures,
+                account.username,
+            )
+        if self._config.url_result_callback is not None:
+            self._config.url_result_callback(account, job, is_retry)
+
+    def stall_pending(self) -> bool:
+        """True while the bot is being probed after a URL it did not answer.
+
+        The next send then waits only the probe delay, not the retry backoff.
+        """
+
+        return bool(getattr(self._url_job_processor, "stall_pending", False))
 
     async def process_account(
         self,
         account_id: int,
         *,
         scope: AccountJobScope = AccountJobScope.ALL,
+        only_job_id: int | None = None,
     ) -> AccountOrchestratorResult:
+        """Process one account; with ``only_job_id`` run just that retry."""
+
         if account_id <= 0:
             raise ValueError("account_id must be positive")
         if not isinstance(scope, AccountJobScope):
@@ -192,6 +250,7 @@ class AccountOrchestrator:
                     processed_job_ids=processed_job_ids,
                     working_base=working_base,
                     scope=scope,
+                    only_job_id=only_job_id,
                 )
         except Exception as exc:
             logger.exception(
@@ -309,7 +368,10 @@ class AccountOrchestrator:
         processed_job_ids: list[int],
         working_base: Path,
         scope: AccountJobScope,
+        only_job_id: int | None = None,
     ) -> AccountOrchestratorResult:
+        single_retry = only_job_id is not None
+        deferred = self._config.defer_retries
         try:
             if self._account_was_failed_externally(account_id):
                 summary = self._build_account_summary(account_id)
@@ -323,6 +385,22 @@ class AccountOrchestrator:
                     raise ValueError(f"Account not found: {account_id}")
                 return AccountOrchestratorResult(
                     account=current,
+                    run=run,
+                    summary=summary,
+                    processed_job_ids=tuple(processed_job_ids),
+                )
+            if self._quarantine is not None and await self._quarantine.before_account(
+                self._account_repository.get_by_id(account_id)
+            ):
+                # feat-uc2-33: the account is quarantined: nothing is sent to the bot.
+                summary = self._build_account_summary(account_id)
+                run = self._run_repository.update_summary(
+                    run.id,
+                    summary,
+                    finished_at=datetime.now(timezone.utc),
+                )
+                return AccountOrchestratorResult(
+                    account=self._account_repository.get_by_id(account_id),
                     run=run,
                     summary=summary,
                     processed_job_ids=tuple(processed_job_ids),
@@ -353,8 +431,17 @@ class AccountOrchestrator:
                         is_retry,
                     )
 
-            for job in ordered_main_pass_jobs(jobs, scope):
-                if self._account_was_failed_externally(account_id):
+            main_pass_jobs = [] if single_retry else ordered_main_pass_jobs(jobs, scope)
+            for job in main_pass_jobs:
+                if self._stopped_by_failures:
+                    break
+                if self._account_halted(account_id):
+                    break
+                if self._fallback is not None and self._fallback.is_parked(account_id):
+                    logger.info("Account parked by the HTTP fallback: {}", account.username)
+                    break
+                if self._fallback is not None and self._fallback.bot_blocked:
+                    logger.warning("Bot is down: no more URLs sent for {}", account.username)
                     break
                 current_job = self._url_job_repository.get_by_id(_require_job_id(job))
                 if current_job is None or current_job.status in TERMINAL_URL_STATUSES:
@@ -368,18 +455,34 @@ class AccountOrchestrator:
                     current_job.url,
                 )
                 result = await self._url_job_processor.process(_require_job_id(current_job))
+                if await self._quarantined_after(result, account):
+                    processed_job_ids.append(_require_job_id(result.job))
+                    self._record_attempt(account, result.job, is_retry=False)
+                    break
+                park_account = False
+                if self._fallback is not None:
+                    outcome = await self._fallback.after_attempt(result, account)
+                    result = outcome.result
+                    park_account = outcome.park_account
                 processed_job_ids.append(_require_job_id(result.job))
                 if self._account_was_failed_externally(account_id):
                     self._mark_manually_removed_job(result.job)
                     break
+                self._record_attempt(account, result.job, is_retry=False)
                 self._enqueue_or_finalize_retry(result.job, retry_queue)
+                if park_account or self._stopped_by_failures:
+                    break
 
-            if not self._account_was_failed_externally(account_id):
+            if single_retry:
+                retry_queue.enqueue(only_job_id)
+            elif not self._account_halted(account_id):
                 for job in existing_retry_jobs(jobs, scope):
                     self._enqueue_or_finalize_retry(job, retry_queue)
 
-            while retry_queue:
-                if self._account_was_failed_externally(account_id):
+            # Deferred mode: the batch runs the retry round once every account
+            # finished its main pass; here the queue is only scheduled.
+            while retry_queue and (single_retry or not deferred):
+                if self._stopped_by_failures or self._account_halted(account_id):
                     break
                 job_id = retry_queue.pop_next()
                 if job_id is None:
@@ -387,6 +490,14 @@ class AccountOrchestrator:
                 job = self._url_job_repository.get_by_id(job_id)
                 if job is None or job.status in TERMINAL_URL_STATUSES:
                     continue
+                if self._fallback is not None and (
+                    self._fallback.aborted or self._fallback.bot_blocked
+                ):
+                    logger.warning(
+                        "Retry skipped, the bot is down or the run was stopped: job_id={}",
+                        job_id,
+                    )
+                    break
 
                 notify_progress(job, is_retry=True)
 
@@ -401,7 +512,12 @@ class AccountOrchestrator:
                     self._mark_failed_final(job, reason=decision.reason)
                     continue
 
-                if self._config.wait_between_retries and decision.delay_seconds:
+                if (
+                    self._config.wait_between_retries
+                    and decision.delay_seconds
+                    and not deferred
+                    and not self.stall_pending()
+                ):
                     logger.info(
                         "Waiting before retry: job_id={} delay_seconds={}",
                         job_id,
@@ -418,10 +534,18 @@ class AccountOrchestrator:
                     job.url,
                 )
                 result = await self._url_job_processor.process(job_id)
+                if await self._quarantined_after(result, account):
+                    processed_job_ids.append(_require_job_id(result.job))
+                    self._record_attempt(account, result.job, is_retry=True)
+                    break
+                if self._fallback is not None:
+                    # A silent retry also counts for the bot-down guard (v4.30.1).
+                    result = (await self._fallback.after_attempt(result, account)).result
                 processed_job_ids.append(_require_job_id(result.job))
                 if self._account_was_failed_externally(account_id):
                     self._mark_manually_removed_job(result.job)
                     break
+                self._record_attempt(account, result.job, is_retry=True)
                 if result.job.status in RETRYABLE_URL_STATUSES:
                     failed_retry = self._increment_retry_failure(result.job)
                     retry_decision = self._retry_decision(failed_retry)
@@ -436,6 +560,8 @@ class AccountOrchestrator:
                             failed_retry,
                             reason=retry_decision.reason,
                         )
+                    elif deferred:
+                        self._schedule_next_retry(failed_retry, retry_decision.delay_seconds)
                     else:
                         logger.info(
                             "URL job requeued for retry: job_id={} retries={} next_delay_seconds={}",
@@ -447,15 +573,16 @@ class AccountOrchestrator:
 
             summary = self._build_account_summary(account_id)
             latest_jobs = self._url_job_repository.list_by_account(account_id)
-            account_status = (
-                AccountStatus.FAILED
-                if self._account_was_failed_externally(account_id)
-                else account_status_after_scope(
+            if self._account_is_quarantined(account_id):
+                account_status = AccountStatus.QUARANTINED
+            elif self._account_was_failed_externally(account_id):
+                account_status = AccountStatus.FAILED
+            else:
+                account_status = account_status_after_scope(
                     latest_jobs,
                     scope,
                     _account_status_from_summary(summary),
                 )
-            )
             account = self._account_repository.update_status(account_id, account_status)
             run = self._run_repository.update_summary(
                 run.id,
@@ -478,6 +605,22 @@ class AccountOrchestrator:
         except Exception:
             logger.exception("Account processing failed")
             raise
+
+    def _account_is_quarantined(self, account_id: int) -> bool:
+        current = self._account_repository.get_by_id(account_id)
+        return current is not None and current.status is AccountStatus.QUARANTINED
+
+    def _account_halted(self, account_id: int) -> bool:
+        """Nothing else of this account may be sent: removed by the user or quarantined."""
+
+        return self._account_was_failed_externally(account_id) or self._account_is_quarantined(
+            account_id
+        )
+
+    async def _quarantined_after(self, result: object, account: object) -> bool:
+        if self._quarantine is None:
+            return False
+        return await self._quarantine.after_attempt(result, account)
 
     def _account_was_failed_externally(self, account_id: int) -> bool:
         current = self._account_repository.get_by_id(account_id)
@@ -517,6 +660,11 @@ class AccountOrchestrator:
             next_retry_at = datetime.now(timezone.utc) + timedelta(
                 seconds=decision.delay_seconds
             )
+        if self._config.defer_retries:
+            if job.status is UrlJobStatus.RETRY_PENDING and job.next_retry_at:
+                next_retry_at = job.next_retry_at  # count from the failure, keep it
+            elif job.status in (UrlJobStatus.SENT_TO_BOT, UrlJobStatus.WAITING_DOWNLOAD):
+                next_retry_at = datetime.now(timezone.utc)  # interrupted, not failed
         updated = self._url_job_repository.update_error(
             _require_job_id(job),
             status=UrlJobStatus.RETRY_PENDING,
@@ -542,8 +690,30 @@ class AccountOrchestrator:
             else self._config.max_retries,
             base_seconds=self._config.retry_base_seconds,
             max_seconds=self._config.retry_max_seconds,
+            story_max_retries=self._config.story_max_retries,
+            media_not_found_max_retries=self._config.media_not_found_max_retries,
+            no_response_max_retries=self._config.no_response_max_retries,
             non_retryable=job.non_retryable,
             last_error_type=job.last_error_type,
+            publication_type=job.publication_type,
+        )
+
+    def _schedule_next_retry(self, job: UrlJob, delay_seconds: int | None) -> UrlJob:
+        next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay_seconds or 0)
+        logger.info(
+            "URL job scheduled for the retry round: job_id={} retries={} next_retry_at={}",
+            _require_job_id(job),
+            job.retries,
+            next_retry_at,
+        )
+        return self._url_job_repository.update_error(
+            _require_job_id(job),
+            status=UrlJobStatus.RETRY_PENDING,
+            last_error=job.last_error or "Retry pending",
+            last_error_type=job.last_error_type or "RETRY_PENDING",
+            non_retryable=job.non_retryable,
+            retries=job.retries,
+            next_retry_at=next_retry_at,
         )
 
     def _increment_retry_failure(self, job: UrlJob) -> UrlJob:

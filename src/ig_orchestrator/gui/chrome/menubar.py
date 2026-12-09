@@ -128,6 +128,8 @@ class MenubarMixin:
             label=t("menu.file.open_batches"), command=self._open_pending_batches
         )
         file_menu.add_separator()
+        file_menu.add_command(label=t("chrome.import_menu"), command=self._chrome_scan_import)
+        file_menu.add_separator()
         file_menu.add_command(label=t("menu.file.exit"), command=self.root.destroy)
         menubar.add_cascade(label=t("menu.file"), menu=file_menu)
 
@@ -154,7 +156,7 @@ class MenubarMixin:
             command=lambda: self._set_catalog_view("tree"),
         )
         view_menu.add_separator()
-        self.show_library_var = tk.BooleanVar(value=False)
+        self.show_library_var = tk.BooleanVar(value=self.catalog_service.include_archived)
         view_menu.add_checkbutton(
             label=t("menu.view.full_library"),
             variable=self.show_library_var,
@@ -166,12 +168,17 @@ class MenubarMixin:
         batch_menu.add_command(label=t("menu.batch.execute"), command=self._execute)
         batch_menu.add_command(label=t("menu.batch.stop"), command=self._cancel_process)
         batch_menu.add_command(label=t("menu.batch.pause"), command=self._toggle_pause_resume)
+        batch_menu.add_command(label=t("menu.batch.restart"), command=self._restart_batch)
         batch_menu.add_separator()
         batch_menu.add_command(label=t("menu.batch.stories"), command=self._open_stories_inbox)
+        batch_menu.add_command(
+            label=t("menu.batch.report"), command=self._open_current_execution_report
+        )
         batch_menu.add_separator()
         batch_menu.add_command(label=t("menu.batch.pull"), command=self._open_pull_dialog)
         batch_menu.add_command(label=t("menu.batch.publish"), command=self._open_publish_dialog)
         batch_menu.add_command(label=t("menu.batch.rename"), command=self._rename_manual_files)
+        batch_menu.add_command(label=t("menu.batch.rename_selective"), command=self._open_selective_rename)
         batch_menu.add_command(label=t("pending.menu"), command=self._move_pending_renamed)
         batch_menu.add_command(label=t("staging.menu"), command=self._open_staging_panel)
         batch_menu.add_command(
@@ -207,13 +214,19 @@ class MenubarMixin:
         sync_menu.add_separator()
         sync_menu.add_command(label=t("scan.findings_menu"), command=self._open_scan_findings)
         catalog_menu.add_cascade(label=t("scan.menu"), menu=sync_menu)
+        catalog_menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        catalog_menu.add_command(
+            label=t("chrome.menu_favorites"), command=lambda: self._chrome_scan_prepare(favorites=True)
+        )
         catalog_menu.add_command(label=t("menu.catalog.audit"), command=self._open_library_audit)
+        catalog_menu.add_command(label=t("acs.review"), command=self._review_account_status)
         catalog_menu.add_command(label=t("card.menu"), command=self._catalog_edit_card)
         catalog_menu.add_command(label=t("trash.open"), command=self._open_trash_dialog)
         catalog_menu.add_command(label=t("index.menu"), command=self._verify_account_index)
         catalog_menu.add_separator()
         catalog_menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         catalog_menu.add_command(label=t("owners.menu"), command=self._open_owner_groups)
+        catalog_menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
         catalog_menu.add_separator()
         catalog_menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
         catalog_menu.add_command(label=t("life.mark_many"), command=self._catalog_mark_many_deleted)

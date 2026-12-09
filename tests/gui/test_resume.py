@@ -366,6 +366,23 @@ def test_list_account_problem_urls_filters_retry_and_failed(tmp_path: Path) -> N
             "https://www.instagram.com/reel/OKDONE01/",
         ]
         assert completed_rows[0].status == UrlJobStatus.COMPLETED.value
+        pending_rows = list_account_problem_urls(
+            connection,
+            account_id=account.id,
+            kind="pending",
+        )
+        # Everything not COMPLETED, whatever its state (5 URLs, 1 completed).
+        assert [row.url for row in pending_rows] == [
+            "https://www.instagram.com/reel/RETRYME01/",
+            "https://www.instagram.com/reel/RETRYME02/",
+            "https://www.instagram.com/reel/FAILME01/",
+            "https://www.instagram.com/p/STILLPENDING/",
+        ]
+        from ig_orchestrator.http_fallback.manual import list_http_candidate_ids
+
+        assert list_http_candidate_ids(connection, account.id) == [
+            row.job_id for row in pending_rows
+        ]
 
         progress = get_account_runtime_progress(connection, result.batch.id)[0]
         status_label, status_tag = _account_display_status(
@@ -587,6 +604,82 @@ def test_gui_manual_completion_closes_stuck_account_and_enables_rename(
             item.batch_id == result.batch.id and item.is_awaiting_rename
             for item in managed
         )
+
+
+def test_awaiting_rename_batch_allows_completion_and_explains_run(tmp_path: Path) -> None:
+    """Regression v4.45.1: imported batch waiting for rename with unfinished accounts."""
+
+    from ig_orchestrator.gui.batches.resume import (
+        awaiting_rename_run_message,
+        mark_batch_awaiting_rename,
+    )
+
+    db_path = tmp_path / "orchestrator.db"
+    init_database(db_path)
+    draft = BatchDraft(
+        batch_name="imported",
+        default_start_now_date="2026-11-28",
+        accounts=[
+            AccountDraft(username="one", urls=["https://www.instagram.com/reel/A1/"]),
+            AccountDraft(username="two", urls=["https://www.instagram.com/reel/B1/"]),
+        ],
+    )
+    with connect(db_path) as connection:
+        result = save_batch_draft(draft, connection)
+        batch_id = result.batch.id
+        activate_draft_batch(connection, batch_id)
+        assert awaiting_rename_run_message(connection, batch_id, "imported") is None
+        mark_batch_awaiting_rename(connection, batch_id)
+        jobs = UrlJobRepository(connection)
+        first, second = result.accounts
+        pending = awaiting_rename_run_message(connection, batch_id, " imported ")
+        # A new name on screen registers another batch.
+        assert awaiting_rename_run_message(connection, batch_id, "other") is None
+
+        complete_account_manually(connection, batch_id=batch_id, account_id=first.id)
+
+        batches = BatchRepository(connection)
+        # The second account is still unfinished: the batch keeps waiting for rename.
+        assert batches.get_by_id(batch_id).status is InputBatchStatus.AWAITING_RENAME
+        assert AccountRepository(connection).get_by_id(first.id).status is AccountStatus.COMPLETED
+        jobs.update_status(jobs.list_by_account(second.id)[0].id, UrlJobStatus.FAILED_FINAL)
+        done = awaiting_rename_run_message(connection, batch_id, "imported")
+
+    assert pending is not None and "2 URL" in pending
+    assert done is not None and done != pending
+
+
+def test_partial_batch_with_all_accounts_completed_is_visible_and_promoted(
+    tmp_path: Path,
+) -> None:
+    from ig_orchestrator.gui.batches.resume import promote_batch_if_ready
+
+    db_path = tmp_path / "orchestrator.db"
+    init_database(db_path)
+    draft = BatchDraft(
+        batch_name="http_completed",
+        default_start_now_date="2026-11-21",
+        accounts=[
+            AccountDraft(username="http_user", urls=["https://www.instagram.com/reel/H1/"])
+        ],
+    )
+    with connect(db_path) as connection:
+        result = save_batch_draft(draft, connection)
+        activate_draft_batch(connection, result.batch.id)
+        mark_batch_interrupted(connection, result.batch.id)
+        account = result.accounts[0]
+        job = UrlJobRepository(connection).list_by_account(account.id)[0]
+        # Completed out-of-band (e.g. «Completar por HTTP»): batch stays PARTIAL.
+        UrlJobRepository(connection).update_status(job.id, UrlJobStatus.COMPLETED)
+        AccountRepository(connection).update_status(account.id, AccountStatus.COMPLETED)
+
+        assert any(i.batch_id == result.batch.id for i in list_managed_batches(connection))
+        assert promote_batch_if_ready(connection, result.batch.id) is True
+        assert (
+            BatchRepository(connection).get_by_id(result.batch.id).status
+            is InputBatchStatus.AWAITING_RENAME
+        )
+        assert is_batch_ready_for_rename(connection, result.batch.id) is True
 
 
 def test_gui_mark_executed_elsewhere_moves_to_awaiting_rename(tmp_path: Path) -> None:

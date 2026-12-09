@@ -27,7 +27,8 @@ from ig_orchestrator.models import (
     UrlJobStatus,
     UrlSource,
 )
-from ig_orchestrator.orchestration import UrlJobProcessor
+from ig_orchestrator.orchestration import UrlJobProcessor, UrlJobProcessorConfig
+from ig_orchestrator.orchestration.post_availability import PostAvailability
 from ig_orchestrator.telegram import BotConversationResult
 
 
@@ -82,6 +83,30 @@ def test_processor_moves_downloaded_files_and_marks_job_completed(
     assert stored.download_repo.list_by_url_job(stored.job.id) == list(result.files)
 
 
+def test_processor_sends_nothing_to_the_bot_while_it_is_down(tmp_path: Path) -> None:
+    from ig_orchestrator.http_fallback.bot_health import BotHealth, BotState
+
+    stored = _stored_entities(tmp_path)
+    service = FakeConversationService(BotConversationResult(job=stored.job))
+    processor = UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=service,
+    )
+    health = BotHealth()
+    processor.attach_bot_health(health)
+    health.set(BotState.DOWN)
+
+    result = asyncio.run(processor.process(stored.job.id))
+
+    assert service.jobs == []  # the gate stopped the message
+    assert result.job.status is stored.job.status
+    with health.checking():
+        asyncio.run(processor.process(stored.job.id))
+    assert len(service.jobs) == 1  # only the coordinator's own check gets through
+
+
 def test_processor_keeps_retry_pending_result_without_moving_files(
     tmp_path: Path,
 ) -> None:
@@ -105,6 +130,83 @@ def test_processor_keeps_retry_pending_result_without_moving_files(
     assert result.job.status is UrlJobStatus.RETRY_PENDING
     assert result.job.last_error_type == "SERVICE_OVERLOADED"
     assert result.files == ()
+
+
+def _media_not_found_processor(stored: StoredEntities, availability, calls: list[str]):
+    retry_job = stored.job_repo.update_error(
+        stored.job.id,
+        status=UrlJobStatus.RETRY_PENDING,
+        last_error="Media not found or unavailable",
+        last_error_type="MEDIA_NOT_FOUND_OR_UNAVAILABLE",
+        non_retryable=False,
+    )
+
+    async def checker(url: str) -> PostAvailability:
+        calls.append(url)
+        return availability
+
+    return UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=FakeConversationService(BotConversationResult(job=retry_job)),
+        config=UrlJobProcessorConfig(availability_checker=checker),
+    )
+
+
+def test_processor_marks_removed_post_failed_final_without_retry(tmp_path: Path) -> None:
+    stored = _stored_entities(tmp_path)
+    calls: list[str] = []
+    processor = _media_not_found_processor(stored, PostAvailability.REMOVED, calls)
+
+    result = asyncio.run(processor.process(stored.job.id))
+
+    assert calls == [stored.job.url]
+    assert result.job.status is UrlJobStatus.FAILED_FINAL
+    assert result.job.non_retryable is True
+    assert result.job.last_error_type == "MEDIA_REMOVED"
+
+
+def test_processor_keeps_retry_when_post_exists_or_check_is_unknown(
+    tmp_path: Path,
+) -> None:
+    for availability in (PostAvailability.EXISTS, PostAvailability.UNKNOWN):
+        stored = _stored_entities(tmp_path / availability.value)
+        processor = _media_not_found_processor(stored, availability, [])
+
+        result = asyncio.run(processor.process(stored.job.id))
+
+        assert result.job.status is UrlJobStatus.RETRY_PENDING
+        assert result.job.last_error_type == "MEDIA_NOT_FOUND_OR_UNAVAILABLE"
+
+
+def test_processor_does_not_check_other_errors(tmp_path: Path) -> None:
+    stored = _stored_entities(tmp_path)
+    calls: list[str] = []
+    retry_job = stored.job_repo.update_error(
+        stored.job.id,
+        status=UrlJobStatus.RETRY_PENDING,
+        last_error="The service is overloaded, please try again later.",
+        last_error_type="SERVICE_OVERLOADED",
+        non_retryable=False,
+    )
+
+    async def checker(url: str) -> PostAvailability:
+        calls.append(url)
+        return PostAvailability.REMOVED
+
+    processor = UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=FakeConversationService(BotConversationResult(job=retry_job)),
+        config=UrlJobProcessorConfig(availability_checker=checker),
+    )
+
+    result = asyncio.run(processor.process(stored.job.id))
+
+    assert calls == []
+    assert result.job.status is UrlJobStatus.RETRY_PENDING
 
 
 def test_processor_reclassifies_reel_with_only_images_as_post(
@@ -222,3 +324,27 @@ def _download_file(
         file_size=path.stat().st_size if path.exists() else None,
         status=DownloadFileStatus.DETECTED,
     )
+
+
+def test_process_http_moves_the_files_and_completes_the_job(tmp_path: Path) -> None:
+    stored = _stored_entities(tmp_path)
+    photo = tmp_path / "downloads" / "3633190311026864317.jpg"
+    photo.parent.mkdir()
+    photo.write_bytes(b"jpeg")
+    working = tmp_path / "working"
+    processor = UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=FakeConversationService(None),  # type: ignore[arg-type]
+        config=UrlJobProcessorConfig(default_working_folder=working),
+    )
+
+    result = asyncio.run(processor.process_http(stored.job.id, [photo]))
+
+    assert result.job.status is UrlJobStatus.COMPLETED
+    assert len(result.files) == 1
+    assert not photo.exists()  # moved into the account folder
+    moved = result.files[0].working_path or result.files[0].final_path
+    assert moved is not None and moved.name == "3633190311026864317.jpg"
+    assert stored.download_repo.list_by_url_job(stored.job.id)

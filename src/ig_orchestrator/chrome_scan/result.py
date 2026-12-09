@@ -1,0 +1,302 @@
+"""Validate and map an ``ig-scan-result/1`` into a batch draft (no Tk, no network)."""
+
+from __future__ import annotations
+
+import json
+import re
+from bisect import bisect_left
+from dataclasses import dataclass, field
+from pathlib import Path
+from sqlite3 import Connection
+from typing import TYPE_CHECKING
+from urllib.parse import urlparse
+
+if TYPE_CHECKING:
+    from ig_orchestrator.gui.draft.models import BatchDraft
+
+RESULT_SCHEMA = "ig-scan-result/1"
+_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+_DIGITS = re.compile(r"^\d+$")
+OK_STATUS = "OK"
+# A carousel post has the id of the *post*, but its files on disk carry the ids of the *slides*,
+# which Instagram allocates a few seconds earlier (1.5-54 s measured). A post is therefore treated as
+# already on disk when a post/reel file of the account has an id within this window below it.
+CAROUSEL_WINDOW_SECONDS = 180
+_CAROUSEL_WINDOW_IDS = (CAROUSEL_WINDOW_SECONDS * 1000) << 23  # an id is (milliseconds << 23)
+NOT_IMPORTED_STATUSES = {"OWNER_MISMATCH", "NOT_FOUND", "PRIVATE_NO_ACCESS", "CUTOFF_NOT_REACHED", "ERROR"}
+
+
+class ResultError(ValueError):
+    """The pasted text is not a valid result for a known job."""
+
+
+def shortcode_to_media_id(shortcode: str) -> int:
+    value = 0
+    for char in shortcode:
+        index = _ALPHABET.find(char)
+        if index < 0:
+            raise ValueError(f"Invalid shortcode: {shortcode!r}")
+        value = value * 64 + index
+    return value
+
+
+def publication_key(url: str) -> tuple[int, str] | None:
+    """``(media id, canonical URL)`` of a ``/p/`` or ``/reel/`` URL (``?img_index`` and the rest dropped)."""
+
+    parts = [p for p in urlparse(url.strip()).path.split("/") if p]
+    for index, part in enumerate(parts[:-1]):
+        if part.lower() in {"p", "reel", "reels", "tv"}:
+            code = parts[index + 1]
+            try:
+                media_id = shortcode_to_media_id(code)
+            except ValueError:
+                return None
+            kind = "reel" if part.lower() in {"reel", "reels"} else "p"
+            return media_id, f"https://www.instagram.com/{kind}/{code}/"
+    return None
+
+
+@dataclass(slots=True)
+class AccountResult:
+    username: str
+    status: str
+    owner_id_seen: str = ""
+    current_username: str = ""
+    urls: list[str] = field(default_factory=list)
+    gaps: list[str] = field(default_factory=list)
+    stories_downloaded: int = 0
+    stories_dir: str = ""
+    liked: bool = False
+    notes: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class ScanResult:
+    job_id: str
+    aborted: str | None
+    started_at: str
+    finished_at: str
+    accounts: list[AccountResult]
+
+
+def parse_result(text: str, *, jobs_directory: Path | None = None) -> ScanResult:
+    """Parse and validate. With *jobs_directory*, the ``job_id`` must be a known job file there."""
+
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise ResultError(f"JSON inválido: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema") != RESULT_SCHEMA:
+        raise ResultError(f"Esquema desconocido (se esperaba {RESULT_SCHEMA})")
+    job_id = data.get("job_id")
+    if not isinstance(job_id, str) or not job_id or re.search(r"[\\/]|\.\.", job_id):
+        raise ResultError("job_id ausente o inválido")
+    if jobs_directory is not None and not (jobs_directory / f"{job_id}.json").is_file():
+        raise ResultError(f"job_id desconocido: no hay {job_id}.json en data/chrome_jobs")
+    raw_accounts = data.get("accounts")
+    if not isinstance(raw_accounts, list):
+        raise ResultError("accounts debe ser una lista")
+    accounts: list[AccountResult] = []
+    for raw in raw_accounts:
+        accounts.append(_parse_account(raw))
+    aborted = data.get("aborted")
+    return ScanResult(
+        job_id=job_id,
+        aborted=str(aborted) if aborted else None,
+        started_at=str(data.get("started_at") or ""),
+        finished_at=str(data.get("finished_at") or ""),
+        accounts=accounts,
+    )
+
+
+def _id_string(value: object, label: str) -> str:
+    if value in (None, ""):
+        return ""
+    if isinstance(value, bool) or not isinstance(value, str):
+        raise ResultError(f"{label} debe ser string (los ids superan 2^53)")
+    if not _DIGITS.match(value):
+        raise ResultError(f"{label} no es numérico: {value!r}")
+    return value
+
+
+def _parse_account(raw: object) -> AccountResult:
+    if not isinstance(raw, dict) or not isinstance(raw.get("username"), str) or not raw["username"].strip():
+        raise ResultError("Cuenta sin username")
+    username = raw["username"].strip()
+    _id_string(raw.get("newest_media_id"), f"{username}.newest_media_id")
+    stories = raw.get("stories") if isinstance(raw.get("stories"), dict) else {}
+    urls = raw.get("urls") or []
+    gaps = raw.get("gaps") or []
+    if not isinstance(urls, list) or not isinstance(gaps, list):
+        raise ResultError(f"{username}: urls/gaps deben ser listas")
+    return AccountResult(
+        username=username,
+        status=str(raw.get("status") or "ERROR"),
+        owner_id_seen=_id_string(raw.get("owner_id_seen"), f"{username}.owner_id_seen"),
+        current_username=str(raw.get("current_username") or ""),
+        urls=[str(u) for u in urls],
+        gaps=[str(u) for u in gaps],
+        stories_downloaded=int(stories.get("downloaded") or 0),
+        stories_dir=str(stories.get("dir") or ""),
+        liked=bool(raw.get("liked")),
+        notes=[str(n) for n in (raw.get("notes") or [])],
+    )
+
+
+@dataclass(slots=True)
+class AccountImport:
+    result: AccountResult
+    urls: list[str] = field(default_factory=list)  # new, deduplicated, not on disk
+    recovered: list[str] = field(default_factory=list)  # subset of ``urls`` that came from ``gaps``
+    already_on_disk: int = 0
+    warnings: list[str] = field(default_factory=list)
+    importable: bool = False
+    owner_to_save: str = ""  # catalog has none and Chrome saw one
+
+
+@dataclass(slots=True)
+class ImportPlan:
+    scan: ScanResult
+    accounts: list[AccountImport]
+    pending: list[str] = field(default_factory=list)  # job accounts the aborted scan never reached
+
+    @property
+    def importable(self) -> list[AccountImport]:
+        return [a for a in self.accounts if a.importable]
+
+    @property
+    def rejected(self) -> list[AccountImport]:
+        return [a for a in self.accounts if not a.importable]
+
+    @property
+    def total_urls(self) -> int:
+        return sum(len(a.urls) for a in self.importable)
+
+    @property
+    def stories_downloaded(self) -> int:
+        return sum(a.result.stories_downloaded for a in self.accounts)
+
+
+def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
+    """``(every media id, catalog owner id, sorted post/reel ids)`` of the account's indexed files."""
+
+    row = connection.execute(
+        "SELECT id, COALESCE(instagram_user_id, '') FROM catalog_accounts WHERE username = ? COLLATE NOCASE",
+        (username,),
+    ).fetchone()
+    if row is None:
+        return set(), "", []
+    rows = connection.execute("SELECT media_id, kind FROM media_index WHERE account_id = ?", (row[0],)).fetchall()
+    ids = {int(r[0]) for r in rows}
+    publications = sorted({int(r[0]) for r in rows if r[1] in (0, 1)})  # not stories/highlights
+    return ids, str(row[1]), publications
+
+
+def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
+    """Exact id, or a carousel whose slides (ids just below the post id) are on disk."""
+
+    if media_id in all_ids:
+        return True
+    index = bisect_left(publications, media_id - _CAROUSEL_WINDOW_IDS)
+    return index < len(publications) and publications[index] <= media_id
+
+
+def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list[str] | None = None) -> ImportPlan:
+    """Per account: new URLs (not on disk, carousels folded, result order kept) or the reason it is left out."""
+
+    items: list[AccountImport] = []
+    for account in scan.accounts:
+        item = AccountImport(result=account)
+        known_ids, catalog_owner, publications = _disk_ids(connection, account.username)
+        if account.status != OK_STATUS:
+            item.warnings.append(account.status)
+            items.append(item)
+            continue
+        seen: set[int] = set()
+        url_ids = {k[0] for k in map(publication_key, account.urls) if k}
+        for url in [*account.urls, *account.gaps]:
+            key = publication_key(url)
+            if key is None:
+                item.warnings.append(f"URL ignorada: {url}")
+                continue
+            media_id, canonical = key
+            if media_id in seen:
+                continue
+            seen.add(media_id)
+            if on_disk(media_id, known_ids, publications):
+                item.already_on_disk += 1
+                continue
+            item.urls.append(canonical)
+            if media_id not in url_ids:
+                item.recovered.append(canonical)
+        if account.owner_id_seen and not catalog_owner:
+            item.owner_to_save = account.owner_id_seen
+        item.importable = True
+        items.append(item)
+    done = {a.username.casefold() for a in scan.accounts}
+    pending = [u for u in job_usernames or [] if u.casefold() not in done]
+    return ImportPlan(scan=scan, accounts=items, pending=pending)
+
+
+def build_draft(plan: ImportPlan, batch_name: str, start_date: str) -> "BatchDraft":
+    """Accounts with new URLs into a draft: stories off (Chrome already got them), repeats merged."""
+
+    # Imported here: ``ig_orchestrator.gui`` loads the shell, which loads the Chrome-scan mixin.
+    from ig_orchestrator.gui.draft.merge import find_account_index, merge_account_drafts
+    from ig_orchestrator.gui.draft.models import AccountDraft, BatchDraft
+
+    draft = BatchDraft(batch_name=batch_name, default_start_now_date=start_date)
+    for item in plan.importable:
+        if not item.urls:
+            continue  # nothing new: an account without URLs is not a batch row
+        incoming = AccountDraft(
+            username=item.result.username,
+            download_stories=False,
+            urls=list(item.urls),
+        )
+        index = find_account_index(draft.accounts, incoming.username)
+        if index is None:
+            draft.accounts.append(incoming)
+        else:
+            draft.accounts[index] = merge_account_drafts(draft.accounts[index], incoming)
+    return draft
+
+
+def save_owner_ids(connection: Connection, plan: ImportPlan) -> int:
+    """Store the owner ids Chrome saw for catalog accounts that had none (caller asked the user)."""
+
+    saved = 0
+    for item in plan.importable:
+        if item.owner_to_save:
+            cursor = connection.execute(
+                "UPDATE catalog_accounts SET instagram_user_id = ?, updated_at = datetime('now')"
+                " WHERE username = ? COLLATE NOCASE AND COALESCE(instagram_user_id, '') = ''",
+                (item.owner_to_save, item.result.username),
+            )
+            saved += cursor.rowcount
+    connection.commit()
+    return saved
+
+
+def load_job(jobs_directory: Path, job_id: str) -> dict:
+    """The saved ``ig-scan-job/1`` for *job_id* (``{}`` when missing or unreadable)."""
+
+    try:
+        return json.loads((jobs_directory / f"{job_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def suggest_batch_name(job: dict, job_id: str, existing: set[str]) -> str:
+    """``Chrome_<date>_<folder>`` (a ``_2``, ``_3``… suffix when the name is taken)."""
+
+    created = str(job.get("created_at") or "")[:10] or job_id[:8]
+    source = str((job.get("source") or {}).get("path") or (job.get("source") or {}).get("kind") or "")
+    folder = re.sub(r"[^\w.\-]+", "-", source.replace("\\", "/").split("/")[-1]).strip("-")
+    base = "_".join(part for part in ("Chrome", created, folder) if part)
+    name, number = base, 2
+    taken = {n.casefold() for n in existing}
+    while name.casefold() in taken:
+        name = f"{base}_{number}"
+        number += 1
+    return name

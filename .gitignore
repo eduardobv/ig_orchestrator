@@ -63,6 +63,7 @@ datos.txt
 data/*.db
 data/*.sqlite
 data/*.sqlite3
+data/chrome_jobs/
 *.db
 *.sqlite
 *.sqlite3
@@ -87,3 +88,6 @@ data/orchestrator_gui.sqlite-wal
 data/orchestrator_gui.sqlite-shm
 src/ig_orchestrator/gui/static/icons/iconos_negros.zip
 src/ig_orchestrator/gui/static/icons/icons_black.zip
+
+# Respuestas HTML de ejemplo del bot/Instagram (ficheros de trabajo locales)
+docs/response-*.html

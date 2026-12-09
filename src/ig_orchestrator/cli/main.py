@@ -22,6 +22,7 @@ from ig_orchestrator.db import (
     init_gui_database,
     prepare_sqlite,
 )
+from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.input.batch_importer import import_batch_json
 from ig_orchestrator.input import (
     DuplicateBatchNameError,
@@ -43,8 +44,15 @@ from ig_orchestrator.orchestration import (
     UrlJobProcessorConfig,
     UrlJobProcessorResult,
 )
+from ig_orchestrator.orchestration.post_availability import (
+    InstagramPostAvailabilityChecker,
+)
 from ig_orchestrator.reports import MarkdownReportBuilder
 from ig_orchestrator.settings import Settings, SettingsError, load_settings
+from ig_orchestrator.telemetry import build_observer
+from ig_orchestrator.telegram.large_file import LargeFileConfig
+from ig_orchestrator.telegram.bot_conversation_service import FirstResponseTimeouts
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.telegram import (
     BotConversationConfig,
     BotConversationService,
@@ -91,6 +99,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     run_continue_parser.add_argument("--batch-id", type=int, default=None)
     run_continue_parser.add_argument("--batch-name", type=str, default=None)
+    run_continue_parser.add_argument(
+        "--accounts",
+        type=str,
+        default=None,
+        help="Comma-separated account ids of the batch: process only those.",
+    )
+    run_continue_parser.add_argument(
+        "--stop-after-failures",
+        type=int,
+        default=0,
+        help="Stop the run after this many failed URLs in a row (0 = never).",
+    )
 
     audit_parser = subparsers.add_parser(
         "audit-library",
@@ -153,6 +173,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             batch_id=args.batch_id,
             batch_name=args.batch_name,
             dry_run=args.dry_run,
+            account_ids=_parse_account_ids(args.accounts),
+            stop_after_failures=max(0, int(args.stop_after_failures or 0)),
         )
 
     if args.input is not None:
@@ -326,6 +348,8 @@ def _run_batch(
 
     init_database(settings.sqlite_db_path)
     connection = connect(settings.sqlite_db_path)
+    run_settings = load_run_settings(connection, settings)
+    settings = run_settings.apply_to(settings)
     report_paths: list[Path] = []
     telegram_client = TelethonTelegramClient(
         TelegramClientConfig.from_settings(settings)
@@ -354,17 +378,32 @@ def _run_batch(
         download_repository = DownloadRepository(connection)
         run_repository = RunRepository(connection)
 
+        observer = _build_observer(connection, settings)
         conversation_service = BotConversationService(
+            observer=observer,
             telegram_client=telegram_client,
             url_job_repository=url_job_repository,
             download_repository=download_repository,
             config=BotConversationConfig(
-                download_folder=settings.telegram_desktop_download_folder,
+                download_folder=settings.telegram_download_target_folder,
                 download_wait_timeout_seconds=settings.download_wait_timeout_seconds,
                 download_stable_seconds=settings.download_stable_seconds,
+                parallel_downloads=settings.telegram_parallel_downloads,
+                watcher_fallback_enabled=settings.telegram_watcher_fallback,
+                response_poll_interval_seconds=run_settings.fallback_poll_ms / 1000,
+                response_fallback_poll_seconds=run_settings.fallback_poll_ms / 1000,
+                use_events=run_settings.use_events,
+                completion_mode=run_settings.completion_mode,
+                grace_seconds=run_settings.grace_ms / 1000,
+                story_attachment_wait_seconds=run_settings.story_attachment_wait_seconds,
+                first_response_timeouts=_first_response_timeouts(run_settings),
+                large_file=_large_file_config(run_settings),
+                **_pacing_config(run_settings),
             ),
+            status_callback=_print_bot_status,
         )
         url_job_processor = UrlJobProcessor(
+            observer=observer,
             url_job_repository=url_job_repository,
             account_repository=account_repository,
             download_repository=download_repository,
@@ -372,7 +411,17 @@ def _run_batch(
             config=UrlJobProcessorConfig(
                 default_working_folder=settings.working_folder,
                 error_notifier=_make_error_notifier(connection, telegram_client),
+                availability_checker=_availability_checker(run_settings),
             ),
+        )
+        http_fallback = _build_http_fallback(
+            connection=connection,
+            settings=settings,
+            run_settings=run_settings,
+            telegram_client=telegram_client,
+            url_job_repository=url_job_repository,
+            account_repository=account_repository,
+            url_job_processor=url_job_processor,
         )
         account_orchestrator = AccountOrchestrator(
             account_repository=account_repository,
@@ -380,12 +429,20 @@ def _run_batch(
             download_repository=download_repository,
             run_repository=run_repository,
             url_job_processor=url_job_processor,
+            fallback=http_fallback,
+            quarantine=_build_quarantine_guard(
+                connection, settings, run_settings, telegram_client
+            ),
             config=AccountOrchestratorConfig(
                 default_working_folder=settings.working_folder,
                 execution_started_at=execution_started_at,
                 max_retries=settings.max_retries,
                 retry_base_seconds=settings.retry_base_seconds,
                 retry_max_seconds=settings.retry_max_seconds,
+                story_max_retries=run_settings.story_max_retries,
+                media_not_found_max_retries=run_settings.media_not_found_max_retries,
+                no_response_max_retries=run_settings.no_response_max_retries,
+                defer_retries=run_settings.global_retry_queue,
                 wait_between_retries=True,
                 item_progress_callback=(
                     _print_item_progress
@@ -402,11 +459,14 @@ def _run_batch(
             download_repository=download_repository,
             run_repository=run_repository,
             account_orchestrator=account_orchestrator,
+            fallback=http_fallback,
             config=BatchOrchestratorConfig(
                 progress_callback=_print_account_progress,
-                telegram_download_folder=settings.telegram_desktop_download_folder,
+                telegram_download_folder=settings.telegram_download_target_folder,
                 default_working_folder=settings.working_folder,
                 telegram_client=telegram_client,
+                global_retry_queue=run_settings.global_retry_queue,
+                wait_between_retries=True,
             ),
         )
         if imported.batch.id is None:
@@ -463,11 +523,48 @@ def _run_batch(
     return 0
 
 
+def _first_response_timeouts(run_settings):
+    return FirstResponseTimeouts(
+        default=run_settings.first_response_seconds,
+        story=run_settings.first_response_story_seconds,
+        carousel=run_settings.first_response_carousel_seconds,
+        highlights=run_settings.first_response_highlights_seconds,
+    )
+
+
+def _large_file_config(run_settings):
+    return LargeFileConfig(
+        enabled=run_settings.large_enabled,
+        connect_timeout_seconds=run_settings.large_connect_timeout_s,
+        read_timeout_seconds=run_settings.large_read_timeout_s,
+        max_megabytes=run_settings.large_max_mb,
+    )
+
+
+def _availability_checker(run_settings):
+    if not run_settings.availability_enabled:
+        return None
+    return InstagramPostAvailabilityChecker(
+        min_interval_seconds=run_settings.availability_min_interval_ms / 1000,
+        timeout_seconds=run_settings.availability_timeout_ms / 1000,
+    )
+
+
+def _build_observer(connection, settings):
+    return build_observer(
+        connection,
+        level=settings.telemetry_level,
+        retention_days=settings.telemetry_retention_days,
+    )
+
+
 def _run_continue(
     *,
     batch_id: int | None = None,
     batch_name: str | None = None,
     dry_run: bool = False,
+    account_ids: frozenset[int] | None = None,
+    stop_after_failures: int = 0,
 ) -> int:
     execution_started_at = datetime.now(timezone.utc)
     configure_app_logging()
@@ -483,6 +580,8 @@ def _run_continue(
 
     prepare_sqlite(settings.sqlite_db_path)
     connection = connect(settings.sqlite_db_path)
+    run_settings = load_run_settings(connection, settings)
+    settings = run_settings.apply_to(settings)
     telegram_client = (
         None
         if dry_run
@@ -511,17 +610,32 @@ def _run_continue(
         else:
             if telegram_client is None:
                 raise RuntimeError("Telegram client is required for a real run")
+            observer = _build_observer(connection, settings)
             conversation_service = BotConversationService(
+                observer=observer,
                 telegram_client=telegram_client,
                 url_job_repository=url_job_repository,
                 download_repository=download_repository,
                 config=BotConversationConfig(
-                    download_folder=settings.telegram_desktop_download_folder,
+                    download_folder=settings.telegram_download_target_folder,
                     download_wait_timeout_seconds=settings.download_wait_timeout_seconds,
                     download_stable_seconds=settings.download_stable_seconds,
+                    parallel_downloads=settings.telegram_parallel_downloads,
+                    watcher_fallback_enabled=settings.telegram_watcher_fallback,
+                    response_poll_interval_seconds=run_settings.fallback_poll_ms / 1000,
+                    response_fallback_poll_seconds=run_settings.fallback_poll_ms / 1000,
+                    use_events=run_settings.use_events,
+                    completion_mode=run_settings.completion_mode,
+                    grace_seconds=run_settings.grace_ms / 1000,
+                    story_attachment_wait_seconds=run_settings.story_attachment_wait_seconds,
+                    first_response_timeouts=_first_response_timeouts(run_settings),
+                    large_file=_large_file_config(run_settings),
+                    **_pacing_config(run_settings),
                 ),
+                status_callback=_print_bot_status,
             )
             url_job_processor = UrlJobProcessor(
+                observer=observer,
                 url_job_repository=url_job_repository,
                 account_repository=account_repository,
                 download_repository=download_repository,
@@ -529,20 +643,46 @@ def _run_continue(
                 config=UrlJobProcessorConfig(
                     default_working_folder=settings.working_folder,
                     error_notifier=_make_error_notifier(connection, telegram_client),
+                    availability_checker=_availability_checker(run_settings),
                 ),
             )
+        http_fallback = (
+            None
+            if dry_run or telegram_client is None
+            else _build_http_fallback(
+                connection=connection,
+                settings=settings,
+                run_settings=run_settings,
+                telegram_client=telegram_client,
+                url_job_repository=url_job_repository,
+                account_repository=account_repository,
+                url_job_processor=url_job_processor,
+            )
+        )
         account_orchestrator = AccountOrchestrator(
             account_repository=account_repository,
             url_job_repository=url_job_repository,
             download_repository=download_repository,
             run_repository=run_repository,
             url_job_processor=url_job_processor,
+            fallback=http_fallback,
+            quarantine=(
+                None
+                if dry_run
+                else _build_quarantine_guard(
+                    connection, settings, run_settings, telegram_client
+                )
+            ),
             config=AccountOrchestratorConfig(
                 default_working_folder=settings.working_folder,
                 execution_started_at=execution_started_at,
                 max_retries=settings.max_retries,
                 retry_base_seconds=settings.retry_base_seconds,
                 retry_max_seconds=settings.retry_max_seconds,
+                story_max_retries=run_settings.story_max_retries,
+                media_not_found_max_retries=run_settings.media_not_found_max_retries,
+                no_response_max_retries=run_settings.no_response_max_retries,
+                defer_retries=run_settings.global_retry_queue,
                 wait_between_retries=not dry_run,
                 dry_run=dry_run,
                 item_progress_callback=(
@@ -550,6 +690,12 @@ def _run_continue(
                     if os.environ.get("IG_ORCHESTRATOR_GUI_PROGRESS") == "1"
                     else None
                 ),
+                url_result_callback=(
+                    _print_url_result
+                    if os.environ.get("IG_ORCHESTRATOR_GUI_PROGRESS") == "1"
+                    else None
+                ),
+                stop_after_failures=stop_after_failures,
             ),
         )
         batch_orchestrator = BatchOrchestrator(
@@ -560,12 +706,16 @@ def _run_continue(
             download_repository=download_repository,
             run_repository=run_repository,
             account_orchestrator=account_orchestrator,
+            fallback=http_fallback,
             config=BatchOrchestratorConfig(
                 dry_run=dry_run,
                 progress_callback=_print_account_progress,
-                telegram_download_folder=settings.telegram_desktop_download_folder,
+                telegram_download_folder=settings.telegram_download_target_folder,
                 default_working_folder=settings.working_folder,
                 telegram_client=telegram_client,
+                global_retry_queue=run_settings.global_retry_queue,
+                wait_between_retries=True,
+                only_account_ids=account_ids,
             ),
         )
 
@@ -585,6 +735,16 @@ def _run_continue(
             return results
 
         results = asyncio.run(_process_all())
+        if account_orchestrator.stopped_by_failures:
+            # Read by the GUI (feat-gui-37) and by humans.
+            print(
+                f"[GUI_RUN_STOP] {account_orchestrator.consecutive_failures}",
+                flush=True,
+            )
+            print(
+                f"Run stopped after {account_orchestrator.consecutive_failures} "
+                "consecutive failed URLs (--stop-after-failures)."
+            )
         from ig_orchestrator.db.schema_mode import is_gui_schema
 
         if not is_gui_schema(connection):
@@ -671,6 +831,17 @@ def _run_post_process_if_ready(
     return result
 
 
+def _parse_account_ids(text: str | None) -> frozenset[int] | None:
+    """``--accounts 3,5`` -> ``frozenset({3, 5})``; ``None`` when not given."""
+
+    if text is None:
+        return None
+    ids = {int(part) for part in text.split(",") if part.strip()}
+    if not ids:
+        raise SystemExit("--accounts needs at least one account id")
+    return frozenset(ids)
+
+
 def _select_continue_batches(
     *,
     batch_repository: BatchRepository,
@@ -740,6 +911,109 @@ def _print_account_progress(current: int, total: int, account) -> None:
         f"[{current}/{total} | {percentage:3d}%] Processing account: "
         f"{account.username}"
     )
+
+
+def _pacing_config(run_settings) -> dict[str, object]:
+    """Pause between URLs and unresponsive-bot guard for BotConversationConfig."""
+
+    return {
+        "between_urls_seconds": float(run_settings.between_urls_seconds),
+        # The HTTP fallback / bot-down guard replaces the open-ended wait.
+        "stall_guard_enabled": run_settings.stall_enabled
+        and not (run_settings.http_enabled or run_settings.botdown_enabled),
+        "stall_probe_delay_seconds": float(run_settings.stall_probe_delay_seconds),
+    }
+
+
+def _print_http_status(text: str) -> None:
+    # Read by the GUI to show the HTTP fallback / bot-down state in the status bar.
+    print(f"[GUI_HTTP_STATUS] {text}", flush=True)
+
+
+def _build_http_fallback(
+    *,
+    connection,
+    settings,
+    run_settings,
+    telegram_client,
+    url_job_repository,
+    account_repository,
+    url_job_processor,
+):
+    """Coordinator for posts/reels the bot leaves unanswered (None when off)."""
+
+    from ig_orchestrator.http_fallback import (
+        HttpFallbackConfig,
+        HttpFallbackCoordinator,
+        InstagramHttpClient,
+        TelegramBotProbe,
+        ensure_http_fallback_schema,
+    )
+
+    config = HttpFallbackConfig.from_run_settings(run_settings)
+    if not config.active:
+        return None
+    ensure_http_fallback_schema(connection)
+    probe = (
+        TelegramBotProbe(telegram_client, config.probe_urls, config.probe_timeout_seconds)
+        if config.botdown_enabled and config.probe_urls
+        else None
+    )
+    return HttpFallbackCoordinator(
+        config=config,
+        client=InstagramHttpClient(config),
+        url_job_repository=url_job_repository,
+        account_repository=account_repository,
+        processor=url_job_processor,
+        download_folder=settings.telegram_download_target_folder,
+        probe=probe,
+        connection=connection,
+        status_callback=_print_http_status,
+    )
+
+
+def _build_quarantine_guard(connection, settings, run_settings, telegram_client):
+    """feat-uc2-33: account quarantine during the run (GUI database only)."""
+
+    if not is_gui_schema(connection):
+        return None
+    from ig_orchestrator.quarantine.guard import QuarantineGuard, QuarantinePolicy
+    from ig_orchestrator.telegram.notify_service import (
+        deliver_notification,
+        notifications_enabled,
+    )
+
+    async def _notify(text: str) -> None:
+        if notifications_enabled(connection):
+            await deliver_notification(connection, telegram_client, text)
+
+    return QuarantineGuard(
+        connection,
+        QuarantinePolicy.from_run_settings(run_settings),
+        notifier=_notify,
+        working_folder=settings.working_folder,
+        echo=lambda text: print(text, flush=True),
+    )
+
+
+def _print_bot_status(status: str) -> None:
+    # Read by the GUI to show "bot waiting" in the status bar (and by humans).
+    print(f"[GUI_BOT_STATUS] {status}", flush=True)
+    if status == "STALLED":
+        print("The bot stopped answering: waiting for it before sending more URLs.")
+    else:
+        print("The bot answered again: continuing.")
+
+
+def _print_url_result(account, job, is_retry: bool) -> None:
+    """One line per attempt for the GUI status bar (feat-gui-37): ``OK`` or ``FAIL <error>``."""
+
+    if job.status.value == "COMPLETED":
+        outcome = "OK"
+    else:
+        outcome = f"FAIL {(job.last_error_type or job.status.value).replace(' ', '_')}"
+    retry_text = " retry" if is_retry else ""
+    print(f"[GUI_URL_RESULT] {account.username}: {outcome}{retry_text}", flush=True)
 
 
 def _print_item_progress(current: int, total: int, account, job, is_retry: bool) -> None:

@@ -117,6 +117,11 @@ class FsOperationService:
             if _under(str(r["rel_path"]), rel)
         ]
 
+    def accounts_under(self, rel: str) -> list[sqlite3.Row]:
+        """Catalog accounts whose folder is ``rel`` or any folder below it."""
+
+        return self._accounts_under(rel)
+
     def _folders_under(self, rel: str) -> list[sqlite3.Row]:
         return [
             r
@@ -194,6 +199,36 @@ class FsOperationService:
         plan.steps.append(Step(OpType.MKDIR, None, dst))
         return plan
 
+    def existing_unregistered_folder(self, parent_folder_id: int, name: str) -> str | None:
+        """Relative path of ``parent/name`` when it already exists on disk but is not in the catalog."""
+
+        if validate_name(name) or not self.is_online():
+            return None
+        dst = _join(self.folder(parent_folder_id).rel_path, name)
+        if os.path.isdir(self.abs(dst)) and self.folder_id_for_rel(dst) is None:
+            return dst
+        return None
+
+    def adopt_folder(self, rel: str) -> int:
+        """Register an existing disk folder in the catalog (no disk change). Returns its folder id."""
+
+        self._check_adoptable(rel)
+        try:
+            folder_id = self.ensure_folder_rows(rel)
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        if folder_id is None:
+            raise FsOpsError(f"No existe en disco: {rel}")
+        return folder_id
+
+    def _check_adoptable(self, rel: str) -> None:
+        absolute = os.path.abspath(self.abs(rel))
+        root = os.path.abspath(self.root)
+        if os.path.normcase(os.path.commonpath([absolute, root])) != os.path.normcase(root):
+            raise FsOpsError(f"Fuera de la biblioteca: {rel}")
+
     def plan_rename_folder(self, folder_id: int, new_name: str) -> Plan:
         folder = self.folder(folder_id)
         plan = Plan(f"Renombrar carpeta '{folder.name}' -> '{new_name}'")
@@ -230,6 +265,40 @@ class FsOperationService:
         self._check_common(plan, folder.rel_path, dst)
         self._check_busy(plan, folder.rel_path)
         plan.steps.append(Step(OpType.MOVE_DIR, folder.rel_path, dst))
+        return plan
+
+    def plan_move_folders(self, folder_ids: list[int], dest_folder_id: int) -> Plan:
+        """One plan for several folders: the ones that cannot move are skipped (non-blocking notes).
+
+        A folder selected together with one of its ancestors travels inside it, so it is not moved apart.
+        """
+
+        dest = self.folder(dest_folder_id)
+        plan = Plan(f"Mover {len(folder_ids)} carpeta(s) -> '{dest.rel_path or 'raiz'}'")
+        folders = [self.folder(fid) for fid in dict.fromkeys(folder_ids)]
+        seen: set[str] = set()
+        for folder in folders:
+            if any(o is not folder and o.rel_path and _under(folder.rel_path, o.rel_path) for o in folders):
+                plan.conflicts.append(
+                    Conflict("SKIPPED", f"'{folder.name}' se omite: va dentro de otra carpeta seleccionada", False)
+                )
+                continue
+            single = self.plan_move_folder(folder.id, dest_folder_id)
+            if not single.can_execute:
+                for c in single.blocking:
+                    plan.conflicts.append(Conflict("SKIPPED", f"'{folder.name}' se omite: {c.message}", False))
+                continue
+            step = single.steps[0]
+            if rel_key(step.dst_rel) in seen:
+                plan.conflicts.append(
+                    Conflict("SKIPPED", f"'{folder.name}' se omite: otra carpeta del grupo tiene el mismo nombre", False)
+                )
+                continue
+            seen.add(rel_key(step.dst_rel))
+            plan.steps.append(step)
+        plan.affected_folders = len(plan.steps)
+        if not plan.steps:
+            plan.conflicts.append(Conflict("NOTHING_TO_DO", "Ninguna de las carpetas seleccionadas se puede mover"))
         return plan
 
     def plan_move_account(self, account_id: int, dest_folder_id: int) -> Plan:

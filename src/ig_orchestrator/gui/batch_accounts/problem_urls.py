@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from datetime import date
+import dataclasses
+import re
+import threading
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from sqlite3 import IntegrityError
 import tkinter as tk
@@ -57,11 +60,19 @@ from ig_orchestrator.gui.batch_resume_service import (
     mark_batch_interrupted,
     resolve_account_download_folder,
 )
+from ig_orchestrator.gui.batches.bot_complete import mark_account_needs_rename
 from ig_orchestrator.gui.batch_transfer_service import (
     BatchTransferError,
     export_batch_to_path,
     import_batch_from_path,
 )
+from ig_orchestrator.http_fallback.manual import (
+    estimate_http_duration,
+    format_http_duration,
+    list_http_candidate_ids,
+    run_manual_http_download,
+)
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
@@ -121,6 +132,23 @@ from ig_orchestrator.orchestration.processing_policy import (
 class ProblemUrlsMixin:
     """Mixin: completed/retry/failed URL dialog and folder open."""
 
+    def _on_batch_double_click(self, event: tk.Event) -> None:
+        """Double click on an account row opens its Instagram profile in Chrome."""
+        if not self.tree.identify_row(event.y):
+            return
+        self._open_selected_account_in_chrome()
+
+
+    def _open_selected_account_in_chrome(self) -> None:
+        if self.selected_index is None or not (0 <= self.selected_index < len(self.accounts)):
+            return
+        username = self.accounts[self.selected_index].username
+        if not _open_chrome_tab(_instagram_profile_url(username)):
+            messagebox.showwarning(
+                "Abrir en Chrome", f"No se pudo abrir @{username} en el navegador."
+            )
+
+
     def _open_selected_problem_urls(self) -> None:
         self._load_selected_row()
         kind = self._problem_kind_for_runtime(self._selected_runtime_progress())
@@ -128,6 +156,249 @@ class ProblemUrlsMixin:
             return
         self._open_account_problem_urls(kind)
 
+
+    def _complete_selected_by_http(self) -> None:
+        """«Completar por http…»: ask how many URLs and the pause, then download.
+
+        Runs in a worker thread; progress goes to the bottom status bar. The
+        pause is for this run only and is never stored.
+        """
+
+        if self.process_runner.is_running():
+            messagebox.showwarning(
+                t("complete_http.title"), t("complete_http.stop_first")
+            )
+            return
+        thread = getattr(self, "_complete_http_thread", None)
+        if isinstance(thread, threading.Thread) and thread.is_alive():
+            messagebox.showinfo(t("complete_http.title"), t("complete_http.running"))
+            return
+        runtime = self._selected_runtime_progress()
+        if runtime is None or self.selected_index is None:
+            return
+        username = self.accounts[self.selected_index].username
+        if runtime.status == "QUARANTINED":
+            messagebox.showwarning(t("complete_http.title"), t("quar.err.account_quarantined"))
+            return
+        job_ids = list_http_candidate_ids(self.connection, runtime.account_id)
+        if not job_ids:
+            messagebox.showinfo(
+                t("complete_http.title"), t("complete_http.none", user=username)
+            )
+            return
+        default_interval = int(
+            load_run_settings(self.connection, self.settings).http_interval_seconds
+        )
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title(f"{t('complete_http.title')} · @{username}")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        body = ttk.Frame(dialog, padding=14)
+        body.grid(row=0, column=0)
+        ttk.Label(
+            body, text=t("complete_http.available", n=len(job_ids), user=username)
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        all_var = tk.BooleanVar(value=True)
+        count_var = tk.StringVar(value=str(len(job_ids)))
+        interval_var = tk.StringVar(value=str(default_interval))
+        count_entry = ttk.Spinbox(
+            body, from_=1, to=len(job_ids), textvariable=count_var, width=8
+        )
+
+        def sync_count_state() -> None:
+            count_entry.configure(state="disabled" if all_var.get() else "normal")
+
+        ttk.Checkbutton(
+            body,
+            text=t("complete_http.all"),
+            variable=all_var,
+            command=sync_count_state,
+        ).grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Label(body, text=t("complete_http.first_n")).grid(
+            row=2, column=0, sticky="w", pady=(6, 0)
+        )
+        count_entry.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(6, 0))
+        ttk.Label(body, text=t("complete_http.interval")).grid(
+            row=3, column=0, sticky="w", pady=(6, 0)
+        )
+        ttk.Spinbox(
+            body, from_=0, to=3600, textvariable=interval_var, width=8
+        ).grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(6, 0))
+        ttk.Label(
+            body,
+            text=t("complete_http.note"),
+            foreground="#57606a",
+            wraplength=360,
+            justify="left",
+        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        sync_count_state()
+
+        estimate_var = tk.StringVar(value="")
+        ttk.Label(
+            body,
+            textvariable=estimate_var,
+            font=("Segoe UI", 10, "bold"),
+            wraplength=360,
+            justify="left",
+        ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+        def refresh_estimate(*_args) -> None:
+            """Live total time and finish clock for the current count and pause."""
+            try:
+                interval = float(interval_var.get().replace(",", "."))
+                count = len(job_ids) if all_var.get() else int(count_var.get())
+            except ValueError:
+                estimate_var.set(t("complete_http.estimate_invalid"))
+                return
+            count = min(count, len(job_ids))
+            if interval < 0 or count < 1:
+                estimate_var.set(t("complete_http.estimate_invalid"))
+                return
+            seconds = estimate_http_duration(count, interval)
+            finish = datetime.now() + timedelta(seconds=seconds)
+            days = (finish.date() - date.today()).days
+            when = finish.strftime("%H:%M")
+            if days == 1:
+                when += " " + t("complete_http.tomorrow")
+            elif days > 1:
+                when += " " + finish.strftime("%d/%m")
+            estimate_var.set(
+                t(
+                    "complete_http.estimate",
+                    count=count,
+                    interval=f"{interval:g}",
+                    duration=format_http_duration(seconds),
+                    finish=when,
+                )
+            )
+
+        def tick() -> None:
+            if not dialog.winfo_exists():
+                return
+            refresh_estimate()
+            dialog.after(15000, tick)
+
+        for variable in (all_var, count_var, interval_var):
+            variable.trace_add("write", refresh_estimate)
+        tick()
+
+        def start() -> None:
+            try:
+                interval = float(interval_var.get().replace(",", "."))
+                count = len(job_ids) if all_var.get() else int(count_var.get())
+            except ValueError:
+                messagebox.showerror(
+                    t("complete_http.title"), t("complete_http.invalid"), parent=dialog
+                )
+                return
+            if interval < 0 or count < 1:
+                messagebox.showerror(
+                    t("complete_http.title"), t("complete_http.invalid"), parent=dialog
+                )
+                return
+            dialog.destroy()
+            self._start_complete_http(
+                username, job_ids[:count], interval, account_id=runtime.account_id
+            )
+
+        buttons = ttk.Frame(body)
+        buttons.grid(row=6, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(buttons, text=t("complete_http.cancel"), command=dialog.destroy).pack(
+            side=tk.RIGHT
+        )
+        ttk.Button(buttons, text=t("complete_http.start"), command=start).pack(
+            side=tk.RIGHT, padx=(0, 8)
+        )
+        center_modal_on_parent(dialog, self.root, self.root.state() == "zoomed")
+        bind_escape_close(dialog, on_close=dialog.destroy)
+
+    def _start_complete_http(
+        self,
+        username: str,
+        job_ids: list[int],
+        interval: float,
+        account_id: int | None = None,
+    ) -> None:
+        progress_box: dict[str, object] = {"progress": None}
+
+        def report(progress) -> None:
+            progress_box["progress"] = dataclasses.replace(progress)
+
+        cancel_event = threading.Event()
+        self._complete_http_cancel = cancel_event
+        thread = threading.Thread(
+            target=run_manual_http_download,
+            kwargs={
+                "settings": self.settings,
+                "job_ids": job_ids,
+                "allow_completed": False,
+                "allow_busy": True,
+                "interval_seconds": interval,
+                "cancel": cancel_event,
+                "report": report,
+            },
+            daemon=True,
+        )
+        self._complete_http_thread = thread
+        self._write_console(
+            f"[HTTP] @{username}: {len(job_ids)} URL(s), una cada {interval:g} s.\n"
+        )
+        self._set_status(
+            t("complete_http.status", user=username, done=0, total=len(job_ids), text="")
+        )
+        thread.start()
+
+        def poll() -> None:
+            progress = progress_box["progress"]
+            if progress is not None:
+                self._set_status(
+                    t(
+                        "complete_http.status",
+                        user=username,
+                        done=progress.done,
+                        total=progress.total,
+                        text=progress.text,
+                    )
+                )
+            if thread.is_alive():
+                self.root.after(1000, poll)
+                return
+            self._refresh_runtime_progress()
+            if progress is not None and progress.finished:
+                summary = t(
+                    "complete_http.done",
+                    user=username,
+                    ok=progress.ok,
+                    failed=progress.failed,
+                    skipped=progress.skipped,
+                )
+                self._set_status(summary)
+                self._write_console(f"[HTTP] {summary}\n")
+                if progress.ok and account_id is not None:
+                    from ig_orchestrator.gui.batch_accounts.bot_complete_actions import (
+                        _promote_batch_after_completion,
+                    )
+
+                    _promote_batch_after_completion(self, self.active_batch_id)
+                    # feat-gui-37: new files for an already renamed account -> rename again.
+                    try:
+                        if mark_account_needs_rename(self.connection, account_id):
+                            self._write_console(t("botc.needs_rename", user=username) + "\n")
+                            self._refresh_runtime_progress()
+                    except Exception:  # noqa: BLE001 - informative only
+                        pass
+                    # feat-gui-38: WORKER only; add the new files to the package already published.
+                    published_batch = self.active_batch_id
+                    self.root.after(300, lambda: self._offer_publish_update(published_batch, username))
+                if progress.error:
+                    messagebox.showerror(
+                        t("complete_http.title"),
+                        t("problem_urls.http_error", reason=progress.error),
+                    )
+
+        self.root.after(1000, poll)
 
     def _open_selected_account_folder(self) -> None:
         if self.selected_index is None or not (0 <= self.selected_index < len(self.accounts)):
@@ -184,6 +455,12 @@ class ProblemUrlsMixin:
                 "Abre o reanuda el lote para consultar URLs, fallos y reintentos.",
             )
             return
+        if kind == "pending" and runtime.total_items - runtime.completed_items <= 0:
+            messagebox.showinfo(
+                "URLs pendientes",
+                f"@{account.username} no tiene URLs pendientes: todas están completadas.",
+            )
+            return
         if kind == "completed" and not runtime.completed_items:
             messagebox.showinfo(
                 "URLs completadas",
@@ -204,6 +481,7 @@ class ProblemUrlsMixin:
             return
 
         kind_labels = {
+            "pending": "Pendientes",
             "completed": "Completadas",
             "retry": "Reintentos",
             "failed": "Fallidas",
@@ -246,7 +524,7 @@ class ProblemUrlsMixin:
             table_frame,
             columns=columns,
             show="headings",
-            selectmode="browse",
+            selectmode="extended",
         )
         for column, title, width, stretch in (
             ("url", "URL", 420, True),
@@ -362,6 +640,9 @@ class ProblemUrlsMixin:
                 refresh_after_id[0] = dialog.after(1000, schedule_auto_refresh)
 
         def on_close() -> None:
+            cancel_event = http_state.get("cancel")
+            if isinstance(cancel_event, threading.Event):
+                cancel_event.set()
             if refresh_after_id[0] is not None:
                 try:
                     dialog.after_cancel(refresh_after_id[0])
@@ -490,9 +771,112 @@ class ProblemUrlsMixin:
             """Atajo Ctrl+C para copiar URL seleccionada."""
             copy_selected_url()
 
+        http_state: dict[str, object] = {"cancel": None, "progress": None, "thread": None}
+        http_status_var = tk.StringVar(value="")
+        post_or_reel = re.compile(r"instagram\.com/(?:[^/?#]+/)?(?:p|reel|reels)/", re.I)
+
+        def http_running() -> bool:
+            thread = http_state["thread"]
+            return isinstance(thread, threading.Thread) and thread.is_alive()
+
+        def poll_http() -> None:
+            if not dialog.winfo_exists():
+                return
+            progress = http_state["progress"]
+            if progress is not None:
+                http_status_var.set(
+                    t(
+                        "problem_urls.http_progress",
+                        done=progress.done,
+                        total=progress.total,
+                        text=progress.text,
+                    )
+                )
+            reload_rows()
+            if http_running():
+                dialog.after(1000, poll_http)
+                return
+            http_button.configure(text=t("problem_urls.http_download"))
+            if progress is not None and progress.finished:
+                http_status_var.set(
+                    t("problem_urls.http_done", ok=progress.ok, failed=progress.failed)
+                )
+                if progress.error:
+                    messagebox.showerror(
+                        t("problem_urls.http_download"),
+                        t("problem_urls.http_error", reason=progress.error),
+                        parent=dialog,
+                    )
+
+        def start_or_stop_http() -> None:
+            if http_running():
+                cancel_event = http_state["cancel"]
+                if isinstance(cancel_event, threading.Event):
+                    cancel_event.set()
+                http_button.configure(text=t("problem_urls.http_download"))
+                return
+            selection = list(tree.selection())
+            if not selection:
+                messagebox.showinfo(
+                    t("problem_urls.http_download"),
+                    t("problem_urls.http_none"),
+                    parent=dialog,
+                )
+                return
+            usable = [iid for iid in selection if post_or_reel.search(url_by_iid.get(iid, ""))]
+            ignored = len(selection) - len(usable)
+            if not usable:
+                messagebox.showinfo(
+                    t("problem_urls.http_download"),
+                    t("problem_urls.http_unsupported", n=ignored),
+                    parent=dialog,
+                )
+                return
+            interval = load_run_settings(self.connection, self.settings).http_interval_seconds
+            question = t("problem_urls.http_confirm", n=len(usable), interval=interval)
+            if kind == "completed":
+                question = t("problem_urls.http_confirm_completed") + question
+            if ignored:
+                question = t("problem_urls.http_unsupported", n=ignored) + " " + question
+            if not messagebox.askyesno(
+                t("problem_urls.http_download"), question, parent=dialog
+            ):
+                return
+            cancel_event = threading.Event()
+            http_state["cancel"] = cancel_event
+            http_state["progress"] = None
+
+            def report(progress) -> None:
+                http_state["progress"] = dataclasses.replace(progress)
+
+            thread = threading.Thread(
+                target=run_manual_http_download,
+                kwargs={
+                    "settings": self.settings,
+                    "job_ids": [int(iid) for iid in usable],
+                    "allow_completed": kind == "completed",
+                    "allow_busy": not self.process_runner.is_running(),
+                    "cancel": cancel_event,
+                    "report": report,
+                },
+                daemon=True,
+            )
+            http_state["thread"] = thread
+            http_button.configure(text=t("problem_urls.http_stop"))
+            thread.start()
+            dialog.after(1000, poll_http)
+
         actions = ttk.Frame(dialog, padding=10)
         actions.grid(row=3, column=0, sticky="ew")
         ttk.Button(actions, text="Cerrar", command=on_close).pack(side=tk.LEFT)
+        if kind in ("retry", "completed", "pending"):
+            http_button = ttk.Button(
+                actions,
+                text=t("problem_urls.http_download"),
+                command=start_or_stop_http,
+            )
+            http_button.pack(side=tk.LEFT, padx=(8, 0))
+            ttk.Label(actions, textvariable=http_status_var).pack(side=tk.LEFT, padx=8)
         ttk.Button(actions, text="Actualizar", command=reload_rows).pack(
             side=tk.RIGHT
         )

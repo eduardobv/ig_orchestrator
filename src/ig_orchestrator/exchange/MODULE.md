@@ -12,8 +12,11 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 ## Paquetes (feat 6)
 
 - `manifest.py` — formato `ig_orchestrator.batch_result` `format_version "1"`, `min_reader_version "3.6.0"`. `build_manifest` (lotes, cuentas, URLs con estado/error real, ficheros con tamaño), `write_manifest` (tmp + `os.replace`, **último** en escribirse), `read_package`/`scan_packages` (`problem` explica por qué no es importable: incompleto, versión…).
-- `publish.py` — `publish_batches(conn, batch_ids, working, exchange_root, instance=, mode=MOVE|COPY)`: copia verificada a `<paquete>.partial`, manifiesto, **renombra** la carpeta, y solo entonces (MOVE) borra el origen. Registra `exchange_publications`. `unpublished_batches` evita publicar dos veces. Ajustes: `exchange.auto_publish`, `exchange.publish_mode` (la auto-publicación exige instancia local `WORKER`).
-- `result_import.py` — `import_package`: valida versión, verifica tamaños de `files[]`, copia a `WORKING` con `plan_pull/execute_pull`, crea o completa el lote (adjunta si existe como DRAFT/IMPORTED; si existe terminado crea `<lote>_<instancia>`), resuelve cuentas por `instagram_user_id` y luego username, crea `batch_urls` con los estados reales y **un** `batch_runs` («Imported from …»). Idempotente por `package_id` (`exchange_imports`, `imported.json`).
+- `publish.py` — `publish_batches(conn, batch_ids, working, exchange_root, instance=, mode=MOVE|COPY)`: copia verificada a `<paquete>.partial`, manifiesto, **renombra** la carpeta, y solo entonces (MOVE) borra el origen. Registra `exchange_publications`. `unpublished_batches` evita publicar dos veces. `pending_url_counts` / `split_by_pending` (v4.31.0): la auto-publicación solo publica lotes con ≤ `exchange.auto_publish_max_pending` URLs pendientes (def. 10; no cuentan `COMPLETED` ni `FAILED_FINAL`); `PackageInfo.pending_urls` lo muestra el pull. Ajustes: `exchange.auto_publish`, `exchange.publish_mode` (la auto-publicación exige instancia local `WORKER`).
+- `result_import.py` — `import_package`: valida versión, verifica tamaños de `files[]`, copia a `WORKING` con `plan_pull/execute_pull`, crea o completa el lote (adjunta si existe como DRAFT/IMPORTED; si existe terminado crea `<lote>_<instancia>`), resuelve cuentas por `instagram_user_id` (si varias lo comparten: mismo username, luego no eliminada/archivada) y luego username, crea `batch_urls` con los estados reales y **un** `batch_runs` («Imported from …»). Idempotente por `package_id` (`exchange_imports`, `imported.json`).
+
+- `publish_update.py` (v4.41.0, feat-gui-38) — `find_published_package(conn, batch_id)` y `update_published_package(...)`: agrega a un package ya publicado los ficheros nuevos de una cuenta (copia verificada, `manifest.json` reescrito al final con `revision` + 1, `rev` por fichero y `updated_revision` por cuenta); `result_import._import_update` importa solo esa diferencia. `package_filters` ya cuenta un paquete actualizado como «nuevo» y no lo limpia.
+- `package_filters.py` (v4.39.0, feat-gui-36) — `imported_package_ids`, `is_package_imported` (`imported.json` o `exchange_imports`), `filter_new_packages` (casilla «Solo nuevos»), `plan_cleanup` (importados sin datos = borrables; con datos = se respetan) y `remove_packages` (solo carpetas con `manifest.json`, nunca `.partial`). Toca el disco de la compartida: llamar desde un hilo de trabajo.
 
 ## Reglas
 
@@ -23,4 +26,7 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 
 ## Tests
 
-`tests/exchange/test_pull.py`, `tests/gui/test_pull_dialog.py`.
+`tests/exchange/test_pull.py`, `tests/exchange/test_package_filters.py`, `tests/gui/test_pull_dialog.py`, `tests/gui/test_pull_rename.py`.
+
+## Cuarentena (v4.46.0, feat-uc2-33)
+`manifest.py` añade `status` por cuenta y la sección `quarantine` (solo entonces `min_reader_version` 4.46.0); `result_import.py` la importa como cuarentena y avisa; `publish.py` la entrega a MAIN (`HANDED_OVER`). Estado importado: sin pendientes y con descargas → `COMPLETED`.

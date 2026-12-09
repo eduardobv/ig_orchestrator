@@ -16,6 +16,7 @@
 | Draft en memoria/SQLite | `gui/draft` |
 | Organizar stories | `gui/stories` |
 | i18n, iconos, tema, helpers | `gui/shared` |
+| Cuarentena de cuentas (`07.QUARANTINE`) | `gui/quarantine` |
 
 `gui/app.py` es un shim. La clase vive en `gui/shell/app.py`.
 

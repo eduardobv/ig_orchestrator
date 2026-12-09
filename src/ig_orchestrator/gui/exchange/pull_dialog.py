@@ -21,6 +21,15 @@ from ig_orchestrator.exchange import (
 )
 from ig_orchestrator.db import connect
 from ig_orchestrator.exchange.manifest import PackageInfo, scan_packages
+from ig_orchestrator.exchange.package_filters import (
+    filter_new_packages,
+    imported_package_ids,
+    imported_revisions,
+    is_package_imported,
+    is_package_updated,
+    plan_cleanup,
+    remove_packages,
+)
 from ig_orchestrator.exchange.result_import import import_package
 from ig_orchestrator.exchange.compare import (
     compare_with_batch,
@@ -28,6 +37,8 @@ from ig_orchestrator.exchange.compare import (
     probe_path,
 )
 from ig_orchestrator.gui.batch_resume_service import mark_batch_executed_elsewhere
+from ig_orchestrator.gui.batches.resume import load_batch_draft
+from ig_orchestrator.gui.exchange.pull_rename import renamable_batch_ids
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
 from ig_orchestrator.library.audit_cli import native_path_text
@@ -94,10 +105,12 @@ class PullDialogMixin:
             "by_item": {},
             "packages": [],
             "pkg_by_item": {},
+            "just_imported": [],  # batch ids imported in this window (feat-gui-36)
         }
         instance_var = tk.StringVar(value=next(iter(sources), t("pull.free_path")))
         source_var = tk.StringVar(value=sources[instance_var.get()].pull_source if sources else "")
         keep_var = tk.BooleanVar(value=False)
+        only_new_var = tk.BooleanVar(value=True)
         batch_choices = [t("pull.no_batch")] + [f"{bid} · {name} ({status})" for bid, name, status in batches]
         batch_var = tk.StringVar(value=batch_choices[0])
         if batch_id is not None:
@@ -142,6 +155,12 @@ class PullDialogMixin:
             frame, textvariable=batch_var, values=batch_choices, state="readonly", width=48
         )
         batch_box.grid(row=3, column=1, sticky="w", padx=8, pady=(6, 0))
+        ttk.Checkbutton(
+            frame,
+            text=t("pull.only_new"),
+            variable=only_new_var,
+            command=lambda: refresh_table(),
+        ).grid(row=3, column=2, columnspan=2, sticky="w", pady=(6, 0))
 
         columns = ("name", "files", "mb", "state", "batch")
         tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="extended")
@@ -168,6 +187,10 @@ class PullDialogMixin:
         pull_all.pack(side=tk.LEFT, padx=8)
         import_button = ttk.Button(actions, text=t("pull.pkg.import"))
         import_button.pack(side=tk.LEFT)
+        rename_button = ttk.Button(actions, text=t("pull.pkg.rename"), state="disabled")
+        rename_button.pack(side=tk.LEFT, padx=8)
+        clean_button = ttk.Button(actions, text=t("pull.pkg.clean"))
+        clean_button.pack(side=tk.LEFT)
         cancel_button = ttk.Button(actions, text=t("pull.cancel"), state="disabled")
         cancel_button.pack(side=tk.LEFT, padx=8)
         ttk.Button(actions, text=t("audit.close"), command=lambda: _close()).pack(side=tk.RIGHT)
@@ -182,7 +205,20 @@ class PullDialogMixin:
             pull_selected.configure(state=normal)
             pull_all.configure(state=normal)
             import_button.configure(state=normal)
+            clean_button.configure(state=normal)
             cancel_button.configure(state="normal" if busy else "disabled")
+            refresh_rename_button()
+
+        def refresh_rename_button() -> None:
+            """Enabled only while a batch imported here is still awaiting rename (nothing renamed)."""
+
+            enabled = False
+            if not state["busy"] and state["just_imported"]:
+                try:
+                    enabled = bool(renamable_batch_ids(self.connection, state["just_imported"]))
+                except Exception:  # noqa: BLE001 - the button just stays disabled
+                    enabled = False
+            rename_button.configure(state="normal" if enabled else "disabled")
 
         def on_instance(_event: object = None) -> None:
             chosen = sources.get(instance_var.get())
@@ -231,13 +267,31 @@ class PullDialogMixin:
                 tree.tag_configure("missing", foreground="#888888")
             state["by_item"] = by_item
             pkg_by_item: dict[str, PackageInfo] = {}
+            try:
+                done_ids = imported_package_ids(self.connection)
+                revisions = imported_revisions(self.connection)
+            except Exception:  # noqa: BLE001 - fall back to the imported.json marker only
+                done_ids = set()
+                revisions = {}
+            state["done_ids"], state["revisions"] = done_ids, revisions
+            visible = (
+                {id(p) for p in filter_new_packages(state["packages"], done_ids, revisions)}
+                if only_new_var.get()
+                else None
+            )
             for index, package in enumerate(state["packages"]):
+                if visible is not None and id(package) not in visible:
+                    continue
                 if package.problem:
                     status_text = package.problem
-                elif package.imported:
+                elif is_package_updated(package, done_ids, revisions):
+                    status_text = t("pull.pkg.updated", rev=package.revision)
+                elif is_package_imported(package, done_ids):
                     status_text = t("pull.pkg.imported")
                 else:
                     status_text = t("pull.pkg.ready")
+                    if package.pending_urls:
+                        status_text = t("pull.pkg.ready_pending", pending=package.pending_urls)
                 item = tree.insert(
                     "",
                     tk.END,
@@ -347,9 +401,16 @@ class PullDialogMixin:
         def start_import() -> None:
             by_item: dict[str, PackageInfo] = state["pkg_by_item"]
             chosen = [by_item[i] for i in tree.selection() if i in by_item]
+            done_ids, revisions = state.get("done_ids", set()), state.get("revisions", {})
+
+            def importable(package: PackageInfo) -> bool:
+                return not package.problem and (
+                    not package.imported or is_package_updated(package, done_ids, revisions)
+                )
+
             if not chosen:
-                chosen = [p for p in by_item.values() if not p.problem and not p.imported]
-            chosen = [p for p in chosen if not p.problem and not p.imported]
+                chosen = [p for p in by_item.values() if importable(p)]
+            chosen = [p for p in chosen if importable(p)]
             if not chosen:
                 messagebox.showinfo(t("pull.title"), t("pull.pkg.none"), parent=window)
                 return
@@ -381,6 +442,99 @@ class PullDialogMixin:
             threading.Thread(target=work, name="package-import", daemon=True).start()
             window.after(150, poll)
 
+        def start_rename() -> None:
+            """Close the dialog, open the imported batch and start the usual Rename flow."""
+
+            if state["busy"]:
+                return
+            if self.process_runner.is_running():
+                messagebox.showwarning(t("pull.title"), t("pull.pkg.rename_running"), parent=window)
+                return
+            candidates = renamable_batch_ids(self.connection, state["just_imported"])
+            if not candidates:
+                refresh_rename_button()
+                messagebox.showinfo(t("pull.title"), t("pull.pkg.rename_none"), parent=window)
+                return
+            chosen = candidates[-1]
+            if len(candidates) > 1:
+                names = {bid: name for bid, name, _status in list_recent_batches(self.connection)}
+                chosen = None
+                for batch_id in reversed(candidates):
+                    if messagebox.askyesno(
+                        t("pull.title"),
+                        t("pull.pkg.rename_pick", id=batch_id, name=names.get(batch_id, "")),
+                        parent=window,
+                    ):
+                        chosen = batch_id
+                        break
+                if chosen is None:
+                    return
+            try:
+                draft = load_batch_draft(self.connection, chosen)
+            except ValueError as exc:
+                messagebox.showerror(t("pull.title"), str(exc), parent=window)
+                return
+            _close()
+            self._open_imported_batch_and_rename(chosen, draft)
+
+        def start_cleanup() -> None:
+            """Plan on a worker (it reads the share), confirm on Tk, delete on a worker."""
+
+            packages = list(state["packages"])
+            if not packages:
+                messagebox.showinfo(t("pull.title"), t("pull.pkg.clean_none"), parent=window)
+                return
+            gui_db = Path(self.settings.sqlite_gui_db_path)
+            set_busy(True)
+            status_var.set(t("pull.pkg.clean_planning"))
+
+            def work() -> None:
+                try:
+                    connection = connect(gui_db)
+                    try:
+                        ids = imported_package_ids(connection)
+                        revisions = imported_revisions(connection)
+                    finally:
+                        connection.close()
+                    state["queue"].put(("clean_plan", plan_cleanup(packages, ids, revisions)))
+                except Exception as exc:  # noqa: BLE001 - shown to the user
+                    state["queue"].put(("error", str(exc)))
+
+            threading.Thread(target=work, name="package-clean-plan", daemon=True).start()
+            window.after(150, poll)
+
+        def confirm_cleanup(plan) -> None:
+            if not plan.removable:
+                set_busy(False)
+                status_var.set("")
+                text = t("pull.pkg.clean_none")
+                if plan.with_data:
+                    text += "\n\n" + t("pull.pkg.clean_skipped", n=len(plan.with_data))
+                messagebox.showinfo(t("pull.title"), text, parent=window)
+                return
+            names = "\n".join(f"· {p.path.name}" for p in plan.removable[:15])
+            if len(plan.removable) > 15:
+                names += f"\n… (+{len(plan.removable) - 15})"
+            text = t("pull.pkg.clean_confirm", n=len(plan.removable), names=names)
+            if plan.with_data:
+                text += "\n\n" + t("pull.pkg.clean_skipped", n=len(plan.with_data))
+            if not messagebox.askyesno(t("pull.title"), text, parent=window):
+                set_busy(False)
+                status_var.set("")
+                return
+            status_var.set(t("pull.pkg.cleaning"))
+
+            def work() -> None:
+                try:
+                    state["queue"].put(("cleaned", remove_packages(plan.removable)))
+                except Exception as exc:  # noqa: BLE001 - shown to the user
+                    state["queue"].put(("error", str(exc)))
+
+            threading.Thread(target=work, name="package-clean", daemon=True).start()
+            window.after(150, poll)
+
+        rename_button.configure(command=start_rename)
+        clean_button.configure(command=start_cleanup)
         import_button.configure(command=start_import)
         pull_selected.configure(command=lambda: start_pull(False))
         pull_all.configure(command=lambda: start_pull(True))
@@ -401,8 +555,27 @@ class PullDialogMixin:
                         status_var.set(t("pull.scanned", count=len(payload[0]) + len(payload[1])))
                         set_busy(False)
                     elif kind == "imported":
+                        state["just_imported"] = [
+                            bid
+                            for _package, result in payload
+                            if result.ok and not result.skipped_duplicate and not result.is_update
+                            for bid in result.batch_ids
+                        ]
                         set_busy(False)
                         self._finish_import(window, payload, status_var)
+                        _scan_again()
+                    elif kind == "clean_plan":
+                        confirm_cleanup(payload)
+                    elif kind == "cleaned":
+                        removed, errors = payload
+                        set_busy(False)
+                        status_var.set(t("pull.pkg.cleaned", n=removed))
+                        if errors:
+                            messagebox.showwarning(
+                                t("pull.title"),
+                                t("pull.pkg.clean_errors", errors="\n".join(errors[:10])),
+                                parent=window,
+                            )
                         _scan_again()
                     elif kind == "error":
                         status_var.set(payload)
@@ -437,20 +610,44 @@ class PullDialogMixin:
     def _finish_import(self, window: tk.Toplevel, results: list, status_var: tk.StringVar) -> None:
         lines = []
         imported_batches = 0
+        updates: list[str] = []  # «Actualizado el package ...» (feat-gui-38)
         for package, result in results:
             label = f"{package.source_instance} · {', '.join(package.batch_names)}"
             lines.append(f"{label}: {result.summary()}")
             lines.extend(f"    ! {warning}" for warning in result.warnings)
-            imported_batches += len(result.batch_ids) if result.ok and not result.skipped_duplicate else 0
+            if result.ok and result.is_update:
+                updates.append(result.summary())
+            elif result.ok and not result.skipped_duplicate:
+                imported_batches += len(result.batch_ids)
         body = "Importar paquetes:\n" + "\n".join(lines) + "\n"
         self._write_console(body)
         status_var.set(results[-1][1].summary() if results else "")
-        if imported_batches:
+        if imported_batches or updates:
             self._reload_catalog()
             self._update_pending_button_label()
-            messagebox.showinfo(t("pull.title"), t("pull.pkg.done", batches=imported_batches), parent=window)
+            text = t("pull.pkg.done", batches=imported_batches) if imported_batches else ""
+            if updates:
+                text = (text + "\n\n" if text else "") + "\n".join(updates)
+            messagebox.showinfo(t("pull.title"), text, parent=window)
         elif any(not r.ok for _p, r in results):
             messagebox.showwarning(t("pull.title"), body, parent=window)
+
+    def _open_imported_batch_and_rename(self, batch_id: int, draft) -> None:
+        """Open a just-imported batch in the main window and start Rename as usual (feat-gui-36).
+
+        Same state as the batches dialog «Cargar» on an AWAITING_RENAME batch; the rename then
+        follows the normal flow (start date, new-account modals, «solo mover» decisions).
+        """
+
+        self._load_persisted_draft(batch_id, draft)
+        self.saved_batch_id = None
+        self.saved_draft_signature = None
+        self.active_batch_id = batch_id
+        self.batch_ready_for_rename = True
+        self._update_batch_context()
+        self.rename_button.configure(state="normal")
+        self._write_console(t("batches.load.done", id=batch_id))
+        self.root.after(100, self._rename_manual_files)
 
     def _offer_pull_before_rename(self) -> bool:
         """Ask to pull first when WORKING is empty but an instance has stable folders.

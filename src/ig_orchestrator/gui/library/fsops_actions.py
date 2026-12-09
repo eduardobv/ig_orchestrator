@@ -143,7 +143,23 @@ class FsOpsActionsMixin:
         name = simpledialog.askstring(t("fsops.new_folder"), t("fsops.new_folder_name"), parent=self.root)
         if not name:
             return
-        self._plan_and_run(lambda s: s.plan_mkdir(folder_id, name.strip()))
+        name = name.strip()
+        service = self._fsops_service()
+        existing = service.existing_unregistered_folder(folder_id, name)
+        if existing is not None:  # on disk but not in the catalog (e.g. an empty 01.ACTIVE)
+            if messagebox.askyesno(
+                t("fsops.new_folder"), t("fsops.folder_exists", path=existing), parent=self.root
+            ):
+                try:
+                    service.adopt_folder(existing)
+                except FsOpsError as exc:
+                    messagebox.showerror(t("plan.title"), str(exc), parent=self.root)
+                    return
+                self._write_console(f"{t('fsops.folder_added', path=existing)}\n")
+                self._set_status(t("fsops.folder_added", path=existing))
+                self._after_fsops_change()
+            return
+        self._plan_and_run(lambda s: s.plan_mkdir(folder_id, name))
 
     def _catalog_rename_folder(self) -> None:
         folder_id = self._selected_catalog_folder_id()
@@ -163,14 +179,34 @@ class FsOpsActionsMixin:
             return
         self._plan_and_run(lambda s: s.plan_delete_empty_folder(folder_id))
 
+    def _selected_catalog_folder_ids(self) -> list[int]:
+        """Ids of every folder selected in the catalog tree (several with Ctrl/Shift)."""
+
+        tree = getattr(self, "catalog_tree", None)
+        if tree is None or getattr(self, "catalog_view_mode", "list") != "tree":
+            return []
+        ids: list[int] = []
+        for iid in tree.selection():
+            if not str(iid).startswith("folder:"):
+                continue
+            row = self.connection.execute(
+                "SELECT id FROM catalog_folders WHERE lower(full_path) = lower(?)", (str(iid)[len("folder:"):],)
+            ).fetchone()
+            if row is not None:
+                ids.append(int(row[0]))
+        return ids
+
     def _catalog_move_folder(self) -> None:
-        folder_id = self._selected_catalog_folder_id()
-        if folder_id is None or not self._fsops_guard():
+        folder_ids = self._selected_catalog_folder_ids()
+        if not folder_ids or not self._fsops_guard():
             return
         dest = pick_folder(self.root, self.connection, t("fsops.move_to"))
         if dest is None:
             return
-        self._plan_and_run(lambda s: s.plan_move_folder(folder_id, dest))
+        if len(folder_ids) == 1:
+            self._plan_and_run(lambda s: s.plan_move_folder(folder_ids[0], dest))
+        else:
+            self._plan_and_run(lambda s: s.plan_move_folders(folder_ids, dest))
 
     def _catalog_move_account(self) -> None:
         account_id = self._selected_catalog_account_id()
@@ -215,7 +251,8 @@ class FsOpsActionsMixin:
 
     # -------------------------------------------------------------- menus
     def _popup_folder_menu(self, event: tk.Event, row: str) -> None:
-        self.catalog_tree.selection_set(row)
+        if row not in self.catalog_tree.selection():
+            self.catalog_tree.selection_set(row)  # keep a multi-selection when right-clicking inside it
         menu = getattr(self, "catalog_folder_menu", None)
         if menu is None:
             menu = tk.Menu(self.root, tearoff=False)
@@ -226,19 +263,19 @@ class FsOpsActionsMixin:
             menu.add_command(label=t("fsops.copy_path"), command=self._catalog_copy_folder_path)
             menu.add_separator()
             menu.add_command(label=t("scan.category"), command=self._sync_category)
+            menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+            menu.add_command(label=t("acs.menu"), command=self._catalog_check_accounts)
             menu.add_separator()
-            menu.add_checkbutton(
-                label=t("catalog.show_deleted"),
-                variable=self.catalog_show_deleted_var,
-                command=self._on_catalog_suffix_toggle,
-            )
-            menu.add_checkbutton(
-                label=t("catalog.show_inactive"),
-                variable=self.catalog_show_inactive_var,
-                command=self._on_catalog_suffix_toggle,
-            )
+            suffix_menu = tk.Menu(menu, tearoff=False)
+            self._fill_catalog_suffix_menu(suffix_menu)
+            menu.add_cascade(label=t("catalog.suffix_button"), menu=suffix_menu)
             self.catalog_folder_menu = menu
         state = "normal" if self._fsops_online() else "disabled"
         for index in range(4):
             menu.entryconfigure(index, state=state)
+        count = len(self._selected_catalog_folder_ids())
+        if count > 1:  # only "move" works on several folders at once
+            for index in (0, 1, 3):
+                menu.entryconfigure(index, state="disabled")
+        menu.entryconfigure(2, label=t("fsops.move_folders", count=count) if count > 1 else t("fsops.move_to"))
         menu.tk_popup(event.x_root, event.y_root)

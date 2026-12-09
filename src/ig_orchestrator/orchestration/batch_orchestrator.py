@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 from pathlib import Path
 
@@ -17,10 +17,12 @@ from ig_orchestrator.db import (
 )
 from ig_orchestrator.models import (
     Account,
+    AccountStatus,
     InputBatch,
     InputBatchStatus,
     RunStatus,
     RunSummary,
+    UrlJob,
     UrlJobStatus,
 )
 from ig_orchestrator.logging_config import configure_app_logging, get_logger
@@ -31,8 +33,10 @@ from ig_orchestrator.orchestration.account_orchestrator import (
 from ig_orchestrator.orchestration.processing_policy import (
     AccountJobScope,
     PROCESSABLE_ACCOUNT_STATUSES,
+    RETRYABLE_URL_STATUSES,
     account_status_from_jobs,
     is_open_job,
+    load_account_order_info,
     non_story_sweep_accounts,
     read_stories_first_enabled,
     stories_sweep_accounts,
@@ -48,8 +52,9 @@ class BatchAccountOrchestrator(Protocol):
         account_id: int,
         *,
         scope: AccountJobScope = AccountJobScope.ALL,
+        only_job_id: int | None = None,
     ) -> AccountOrchestratorResult:
-        """Process one account by id, optionally limited to a job scope."""
+        """Process one account by id, optionally limited to a job scope or one retry."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +74,14 @@ class BatchOrchestratorConfig:
     default_working_folder: Path | None = None
     telegram_client: object | None = None
     stories_first: bool | None = None
+    # Global retry queue: after every account finished its main pass, retry the
+    # failed URLs of the whole batch ordered by next_retry_at.
+    global_retry_queue: bool = False
+    wait_between_retries: bool = False
+    retry_delay_handler: Callable[[float], Awaitable[None]] | None = None
+    # feat-run-40: when set, only these account ids are processed (right-click
+    # "Ejecutar" on accounts). The rest of the batch is left untouched.
+    only_account_ids: frozenset[int] | None = None
 
 
 class BatchOrchestrator:
@@ -85,7 +98,10 @@ class BatchOrchestrator:
         account_orchestrator: BatchAccountOrchestrator,
         account_history_repository: AccountHistoryRepository | None = None,
         config: BatchOrchestratorConfig | None = None,
+        fallback: object | None = None,
     ) -> None:
+        # ``fallback`` is the http_fallback coordinator (duck-typed: no import cycle).
+        self._fallback = fallback
         self._batch_repository = batch_repository
         self._account_repository = account_repository
         self._account_history_repository = (
@@ -152,6 +168,7 @@ class BatchOrchestrator:
                 for account in accounts
                 if account.id is not None
                 and account.status in PROCESSABLE_ACCOUNT_STATUSES
+                and self._in_scope(account)
             ]
             account_results.extend(
                 await self._process_accounts(
@@ -159,11 +176,21 @@ class BatchOrchestrator:
                     accounts=processable_accounts,
                 )
             )
+            if self._fallback is not None and not self._stopped_by_failures():
+                account_results.extend(await self._process_http_phase(batch_id))
+            if (
+                self._config.global_retry_queue
+                and not self._fallback_aborted()
+                and not self._stopped_by_failures()
+            ):
+                account_results.extend(
+                    await self._process_retry_round(batch_id=batch_id)
+                )
 
             summary = self._build_batch_summary(batch_id)
             batch = self._batch_repository.update_status(
                 batch_id,
-                _batch_status_from_summary(summary),
+                self._final_batch_status(batch_id, summary),
             )
             run = self._run_repository.update_summary(
                 run.id,
@@ -274,7 +301,9 @@ class BatchOrchestrator:
         pending_accounts = [
             account
             for account in accounts
-            if account.id is not None and account.status in PROCESSABLE_ACCOUNT_STATUSES
+            if account.id is not None
+            and account.status in PROCESSABLE_ACCOUNT_STATUSES
+            and self._in_scope(account)
         ]
         account_results.extend(
             await self._process_accounts(
@@ -317,6 +346,165 @@ class BatchOrchestrator:
             account_results=tuple(account_results),
         )
 
+    def _in_scope(self, account: Account) -> bool:
+        only = self._config.only_account_ids
+        return only is None or account.id in only
+
+    def _fallback_aborted(self) -> bool:
+        return bool(self._fallback is not None and self._fallback.aborted)
+
+    def _stopped_by_failures(self) -> bool:
+        """feat-gui-37: the account orchestrator hit its consecutive-failures limit."""
+
+        return bool(getattr(self._account_orchestrator, "stopped_by_failures", False) is True)
+
+    async def _process_http_phase(self, batch_id: int) -> list[AccountOrchestratorResult]:
+        """Finish the accounts parked by the HTTP fallback (HTTP-only final mode).
+
+        When the bot answers again, the leftovers go through the normal flow.
+        """
+
+        results: list[AccountOrchestratorResult] = []
+        fallback = self._fallback
+        for _ in range(5):
+            if fallback is None or fallback.aborted:
+                break
+            await fallback.run_final_mode(batch_id)
+            if fallback.aborted:
+                break
+            leftovers = self._http_leftover_accounts(batch_id)
+            if not leftovers:
+                break
+            for account in leftovers:
+                if fallback.aborted:
+                    break
+                results.append(
+                    await self._account_orchestrator.process_account(
+                        account.id,
+                        scope=AccountJobScope.NON_STORIES,
+                    )
+                )
+        return results
+
+    def _http_leftover_accounts(self, batch_id: int) -> list[Account]:
+        """Accounts with posts/reels still PENDING (never sent) after the sweeps."""
+
+        leftovers: list[Account] = []
+        for account in self._account_repository.list_by_batch(batch_id):
+            if account.id is None or account.status not in PROCESSABLE_ACCOUNT_STATUSES:
+                continue
+            if not self._in_scope(account):
+                continue
+            if self._fallback.is_parked(account.id):
+                continue
+            jobs = self._url_job_repository.list_by_account(account.id)
+            if any(
+                job.status is UrlJobStatus.PENDING
+                and job.publication_type.value in ("POST", "REEL")
+                for job in jobs
+            ):
+                leftovers.append(account)
+        return leftovers
+
+    async def _process_retry_round(
+        self,
+        *,
+        batch_id: int,
+    ) -> list[AccountOrchestratorResult]:
+        """Retry the failed URLs of the whole batch, earliest ``next_retry_at`` first.
+
+        Sleeps only what is missing until the earliest retry is due (nothing if it
+        already is). Every attempt either completes the URL, fails it for good
+        or reschedules it, so the loop always ends.
+        """
+
+        results: list[AccountOrchestratorResult] = []
+        skipped: set[int] = set()
+        rounds = 0
+        while True:
+            if self._stopped_by_failures():
+                logger.warning("Retry round stopped: too many consecutive failures")
+                break
+            if self._fallback_aborted() or (
+                self._fallback is not None and self._fallback.bot_blocked
+            ):
+                logger.warning("Retry round stopped: the bot is down or the run was stopped")
+                break
+            candidates = self._retry_candidates(batch_id, skipped)
+            if not candidates:
+                break
+            next_retry_at, job, account = candidates[0]
+            now = datetime.now(timezone.utc)
+            wait_seconds = (_aware(next_retry_at) - now).total_seconds()
+            if (
+                wait_seconds > 0
+                and self._config.wait_between_retries
+                and not self._stall_pending()
+            ):
+                logger.info(
+                    "Retry round waiting for the earliest retry: job_id={} wait_seconds={:.0f} pending={}",
+                    job.id,
+                    wait_seconds,
+                    len(candidates),
+                )
+                await self._wait_retry_delay(wait_seconds)
+            rounds += 1
+            logger.info(
+                "Retry round: job_id={} account={} retries={} pending={}",
+                job.id,
+                account.username,
+                job.retries,
+                len(candidates),
+            )
+            if self._config.progress_callback is not None:
+                self._config.progress_callback(rounds, rounds + len(candidates) - 1, account)
+            result = await self._account_orchestrator.process_account(
+                account.id,
+                scope=AccountJobScope.ALL,
+                only_job_id=job.id,
+            )
+            results.append(result)
+            if result.error is not None:
+                skipped.add(job.id)  # infrastructure failure: do not loop on it
+        return results
+
+    def _retry_candidates(
+        self,
+        batch_id: int,
+        skipped: set[int],
+    ) -> list[tuple[datetime | None, UrlJob, Account]]:
+        candidates: list[tuple[datetime | None, UrlJob, Account]] = []
+        for account in self._account_repository.list_by_batch(batch_id):
+            if account.id is None or account.status not in PROCESSABLE_ACCOUNT_STATUSES:
+                continue
+            if not self._in_scope(account):
+                continue
+            for job in self._url_job_repository.list_by_account(account.id):
+                if (
+                    job.id is None
+                    or job.id in skipped
+                    or job.status not in RETRYABLE_URL_STATUSES
+                    or job.non_retryable
+                ):
+                    continue
+                candidates.append((job.next_retry_at, job, account))
+        candidates.sort(key=lambda item: (_aware(item[0]), item[1].id or 0))
+        return candidates
+
+    def _stall_pending(self) -> bool:
+        """The bot is being probed: send the next URL after the probe delay only."""
+
+        check = getattr(self._account_orchestrator, "stall_pending", None)
+        return bool(check()) if callable(check) else False
+
+    async def _wait_retry_delay(self, seconds: float) -> None:
+        if self._config.retry_delay_handler is not None:
+            await self._config.retry_delay_handler(seconds)
+            return
+        import asyncio
+
+        await asyncio.sleep(seconds)
+
     def _stories_first_enabled(self) -> bool:
         if self._config.stories_first is not None:
             return self._config.stories_first
@@ -354,8 +542,14 @@ class BatchOrchestrator:
         accounts: list[Account],
     ) -> list[AccountOrchestratorResult]:
         jobs_by_account = self._jobs_by_account(accounts)
-        stories_pass = stories_sweep_accounts(accounts, jobs_by_account)
-        non_story_pass = non_story_sweep_accounts(accounts, jobs_by_account)
+        order_info = load_account_order_info(
+            self._batch_repository.connection,
+            [account.id for account in accounts if account.id is not None],
+        )
+        stories_pass = stories_sweep_accounts(accounts, jobs_by_account, order_info)
+        non_story_pass = non_story_sweep_accounts(
+            accounts, jobs_by_account, order_info
+        )
         planned: list[tuple[Account, AccountJobScope]] = [
             *[(account, AccountJobScope.STORIES) for account in stories_pass],
             *[(account, AccountJobScope.NON_STORIES) for account in non_story_pass],
@@ -394,6 +588,11 @@ class BatchOrchestrator:
         results: list[AccountOrchestratorResult] = []
         total = len(planned)
         for account_index, (account, scope) in enumerate(planned, start=1):
+            if self._fallback_aborted():
+                logger.warning("Batch stopped by the bot-down guard")
+                break
+            if self._stopped_by_failures():
+                break
             current_account = self._account_repository.get_by_id(account.id)
             if (
                 current_account is None
@@ -462,6 +661,23 @@ class BatchOrchestrator:
                 )
                 self._account_repository.update_status(account.id, status)
 
+    def _final_batch_status(self, batch_id: int, summary: RunSummary) -> InputBatchStatus:
+        """Quarantined accounts are resolved: they never keep the batch from being renamed."""
+
+        accounts = self._account_repository.list_by_batch(batch_id)
+        if not any(account.status is AccountStatus.QUARANTINED for account in accounts):
+            return _batch_status_from_summary(summary)
+        jobs = [
+            job
+            for account in accounts
+            if account.id is not None and account.status is not AccountStatus.QUARANTINED
+            for job in self._url_job_repository.list_by_account(account.id)
+        ]
+        completed = sum(1 for job in jobs if job.status is UrlJobStatus.COMPLETED)
+        if completed == len(jobs):
+            return InputBatchStatus.AWAITING_RENAME
+        return InputBatchStatus.PARTIAL if completed else InputBatchStatus.FAILED
+
     def _build_batch_summary(self, batch_id: int) -> RunSummary:
         accounts = self._account_repository.list_by_batch(batch_id)
         account_ids = [account.id for account in accounts if account.id is not None]
@@ -528,6 +744,12 @@ def _run_status_from_counts(*, total: int, completed: int, failed: int) -> RunSt
     if failed == total:
         return RunStatus.FAILED
     return RunStatus.PARTIAL
+
+
+def _aware(value: datetime | None) -> datetime:
+    if value is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 __all__ = [

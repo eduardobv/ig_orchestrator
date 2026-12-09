@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from sqlite3 import Connection
 
+from ig_orchestrator.logging_config import get_logger
+
+logger = get_logger()
+
 
 _TABLES = {
     "catalog_account_statuses",
@@ -45,7 +49,12 @@ class LookupCache:
         if code is None or not code.strip():
             return None
         mapping = self._codes(table)
-        return mapping.get(code)
+        found = mapping.get(code)
+        if found is None:
+            # A silent NULL hides real bugs (v4.30.1: the bot-down guard never saw
+            # the NO_BOT_RESPONSE type because its code had no row).
+            logger.warning("Unknown {} code, stored as NULL: {}", table, code)
+        return found
 
     def _codes(self, table: str) -> dict[str, int]:
         self._load(table)

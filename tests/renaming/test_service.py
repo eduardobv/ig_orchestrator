@@ -210,3 +210,20 @@ def test_missing_source_and_bad_date(env, tmp_path: Path) -> None:
 def test_resolve_account_folder_accepts_folder_or_parent() -> None:
     assert resolve_account_folder(r"G:\4K\00.M\alice", "alice") == r"G:\4K\00.M\alice"
     assert resolve_account_folder(r"G:\4K\00.M", "alice") == r"G:\4K\00.M\alice"
+
+
+def test_only_and_skip_usernames_limit_the_accounts_to_rename(env, tmp_path: Path) -> None:
+    """feat-run-40: rename just the chosen accounts, and leave out the already renamed ones."""
+
+    service, conn, lib, downloads = env
+    (downloads / "carol").mkdir()
+    (downloads / "carol" / raw(1, 0)).write_bytes(b"d")
+
+    everything = service.preview(job(downloads, move_renamed=False), seed=1, now=NOW)
+    assert {p.username for p in everything.accounts} == {"alice", "carol"}
+
+    only = service.preview(job(downloads, move_renamed=False, only_usernames=("Alice",)), seed=1, now=NOW)
+    assert [p.username for p in only.accounts] == ["alice"]
+
+    skipped = service.preview(job(downloads, move_renamed=False, skip_usernames=("ALICE",)), seed=1, now=NOW)
+    assert [p.username for p in skipped.accounts] == ["carol"]

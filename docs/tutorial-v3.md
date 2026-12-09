@@ -137,6 +137,9 @@ Selecciona `inst1` y pulsa **Probar**: debe decir *accesible · escritura: Sí �
 | **Traer seleccionadas** | Trae solo las filas que marques (Ctrl/Mayús para varias). |
 | **Traer todas las listas** | Trae todas las que estén *Lista* o *Ya existe en destino*. |
 | **Cancelar** | Detiene el traspaso: lo no procesado sigue en la laptop y no quedan ficheros a medias. |
+| **Renombrar** (v4.39.0) | Se habilita tras **Importar paquetes** si el lote importado sigue *Por renombrar* y sin cuentas renombradas. Cierra la modal, carga el lote y lanza el renombrado como si pulsaras Renombrar en la ventana principal. Si importaste varios, pregunta cuál. Un paquete ya importado antes, o un lote ya procesado, no lo habilita. |
+| **Solo nuevos** (v4.39.0) | Activa por defecto: oculta de la tabla los paquetes ya importados (marcados con `imported.json` o registrados en `exchange_imports`). Desmárcala para verlos. Los paquetes incompletos o dañados siguen visibles. |
+| **Limpiar importados…** (v4.39.0) | Calcula en segundo plano qué paquetes están importados y sin archivos, los lista y, tras confirmar, los borra de la carpeta compartida. Los importados con «Conservar copia en origen» (aún con archivos) no se tocan. **Cómo probarlo:** importa un paquete de prueba, pulsa *Limpiar importados…* y comprueba que su carpeta desaparece de la compartida. |
 
 ### Qué ve (y qué NO ve) la app — importante
 
@@ -462,6 +465,7 @@ C:\Eduardo\ig_orchestrator\tmp\inst1_<lote>_<fecha>\      ── compartida ─�
 | Carpeta compartida: ruta en ELLA misma | `C:\Eduardo\ig_orchestrator\tmp` (**obligatoria para publicar**) |
 | Casilla **Publicar automáticamente al terminar los lotes** | Marcada para que lo haga sola |
 | Modo | **MOVE** (mueve: borra la carpeta de descargas solo después de verificar el 100 %) o **COPY** (conserva el origen) |
+| **Máx. URLs pendientes para publicar solo** (v4.31.0, feat-uc4-8) | Por defecto **10**. Si un lote termina con más URLs sin descargar (p. ej. el bot cayó y se agotó el HTTP) **no** se publica solo; `0` = solo lotes terminados. Las `FAILED_FINAL` no cuentan |
 
 > La auto-publicación solo funciona si la instancia **local** es `WORKER`. En tu PC (rol MAIN) la casilla no tiene efecto.
 
@@ -471,6 +475,8 @@ C:\Eduardo\ig_orchestrator\tmp\inst1_<lote>_<fecha>\      ── compartida ─�
 |---|---|
 | **Automático** | Al terminar un lote (o una cola entera) sin errores, la consola dice «Publicando…» y luego «Paquete publicado: N cuenta(s), M fichero(s)». No bloquea el siguiente lote. |
 | **Manual** — `Lote → Publicar descargas…` | Lista los lotes terminados sin publicar. Elige uno o varios, el modo (mover/copiar) y pulsa **Publicar**. |
+
+Desde v4.31.0 (feat-uc4-8): si el lote termina con más pendientes que el máximo, la consola y la barra de estado dicen «Lote N NO publicado: quedan X URL(s) sin descargar (máximo 10)». Termínalo (p. ej. *Ver URLs pendientes… > Descargar por HTTP*) y publícalo a mano. En el diálogo manual, los lotes con pendientes piden confirmación. En el pull del PC principal, un paquete con pendientes se muestra como «Listo · N URL(s) pendientes». Cómo probarlo: pon el máximo en 0, termina un lote con una URL pendiente y comprueba que no se publica.
 
 Si la compartida está apagada, no se pierde nada: el origen no se toca y puedes repetirlo con `Publicar descargas…`.
 
@@ -581,6 +587,12 @@ Lista las cuentas que comparten **el mismo id de Instagram** (probablemente la m
 
 Botones: **Resolver…** (eliges cuál es el username **vigente** —la sugerida lleva ★— y se fusionan las demás en esa cuenta, una ventana de vista previa por cada una), **No es renombrado** (el grupo deja de aparecer) y **Actualizar**. Hoy tu base tiene 2 grupos.
 
+Si las dos cuentas están en el **mismo lote**, sus filas se unen: de cada URL repetida queda la copia completada.
+
+### La cuenta antigua sigue en el catálogo
+
+Clic derecho en la antigua (o menú **Catálogo**) → **Eliminar del catálogo (ya fusionada)…**. Requisitos: `G:` disponible, su carpeta ya no existe y *Operaciones de disco* tiene una fusión suya. La confirmación indica en qué cuenta quedará su historial; no se toca ningún archivo y no se puede deshacer. Para probarlo con una cuenta que aún tiene carpeta: debe negarse y mostrar la ruta.
+
 ### Nombres antiguos (alias)
 
 * **Editor:** si escribes un username antiguo, la app pregunta «@viejo ahora es @nuevo — ¿usar @nuevo?». *No* significa que es otra cuenta con ese nombre. Si el nombre lo usaron varias cuentas, no adivina.
@@ -681,6 +693,10 @@ Las reglas heredadas de `sc1` ahora se pueden cambiar en la base (`app_settings`
 
 ---
 
+## feat-run-43 · Carpetas sin fecha de referencia (v4.30.0)
+
+Dónde: *Lote → Renombrar* (y Renombrado selectivo) → vista previa. Si una carpeta del destino no tiene ningún fichero `AAAA-MM-DD HH.MM.SS id_owner.ext`, sale la modal con la fecha sugerida (la del fichero más antiguo según su media id). Ejemplo: cuenta `bob` registrada con la carpeta vacía y 3 descargas → sugiere la fecha del media id más antiguo; acepta → se renombran como nuevas con el Owner Id de `bob` y se mueven. Si hay ficheros con fecha y también solo-id en `G:`, los solo-id se renombran en sitio intercalados (aviso, sin preguntar). Probar con copias, nunca sobre `G:` real.
+
 ## Feat 9 · Renombrado integrado (v3.9.0)
 
 **Para qué sirve:** el botón **Renombrar** ya no lanza el script externo `ManualRenameFiles` (`sc2`). Hace lo mismo **dentro de la app**, con el **mismo resultado** (está probado contra `sc2` con la misma semilla), pero con una **vista previa** donde ves cada fichero y su nombre nuevo antes de tocar nada, y usando solo la base de datos de la app (no `accounts_lite`).
@@ -715,6 +731,7 @@ En la lista, cada cuenta muestra su estado:
 |---|---|
 | **Renombrar** | Cuenta de la biblioteca: se renombrará y moverá (ves a qué carpeta). |
 | **Cuenta nueva** | Estaba declarada como nueva en el lote: se registrará en la app. |
+| **Renew** | Cuenta existente declarada *Renew*: se renombrarán sus ficheros solo-id de `G:` junto con los descargados (v4.17.0). |
 | **Omitida** | No se tocará. La razón sale en la línea: *no está registrada y no se declaró como nueva*, *la carpeta registrada no existe*, *declarada como nueva pero ya está registrada*, *no está como carpeta en el origen*. |
 | `!` (aviso) | Por ejemplo, una subcarpeta (como `story`) que no existe en la biblioteca: no se renombra. |
 | ✖ Conflicto al mover | Algún fichero choca con uno de la biblioteca: la carpeta se queda sin mover. |
@@ -1086,6 +1103,8 @@ Probar: deja en el inbox un fichero cuyo nombre ya exista en `story` de su cuent
 
 ## Feat 23 · Ocultar carpetas -Deleted / -Inactive en el árbol (v3.23.0)
 
+> Desde v4.34.0 las casillas se sustituyeron por el menú «Carpetas»: ver Feat 31.
+
 En la vista **árbol** del catálogo, justo encima del buscador hay dos casillas: **Ver -Deleted** y **Ver -Inactive** (desmarcadas por defecto).
 
 1. Desmarca **Ver -Deleted** → desaparecen del árbol las carpetas cuyo nombre acaba en `-Deleted` (o `-Delete`) y las cuentas que contienen. Igual con **Ver -Inactive** (`-Inactive`, `-Inactiva`, `-Inactivo`).
@@ -1114,3 +1133,468 @@ Probar: expande varias carpetas, marca/desmarca **Ver -Deleted**: el árbol sigu
 8. Nombre de lote más ancho (48). 9. Barra de scroll del catálogo. 10. Clic derecho en una carpeta → **Copiar ruta**. 11. **Normalizar** oculto (la función sigue en el código).
 
 Probar: `python -m pytest tests/gui/test_feat_uc2_25.py`; después abrir la GUI y repasar los puntos 1–11.
+
+## Feat 26 · Iconos nuevos, botón único Ejecutar/Pausar, Pull y Copiar (v4.0.0, primer feat de v4)
+
+1. **Ejecutar/Pausar:** el botón ▶ de la barra pasa a ⏸ al ejecutar un lote; al pausar vuelve a ▶ (reanudar). Prueba: carga un lote, ▶, observa el cambio; ⏸ y de nuevo ▶.
+2. **Renombrar** (campo con cursor), **Stories** (anillo degradado) y **Pull** (flecha a bandeja, abre *Traer carpetas*). *Renombrar manual* solo en el menú *Lote*.
+3. **Copiar:** junto a cada *Pegar* del editor (username, Owner Id, fecha, ruta).
+4. **Volver a los iconos anteriores:** copia los PNG de `src/ig_orchestrator/gui/shared/static/icons/_old/` sobre la carpeta `icons/`. Para regenerar o retocar los nuevos: `python tools/gen_icons.py src/ig_orchestrator/gui/shared/static/icons`.
+
+Probar: `python -m pytest tests/gui/test_feat_gui_26.py`.
+
+## Feat 27 · Ajustes de tamaño y textos de la GUI (v4.1.0)
+
+* Casillas del catálogo: **Deleted** / **Inactive** (antes «Ver -Deleted» / «Ver -Inactive»); mismo comportamiento.
+* Editor: sin etiqueta «URLs» junto al cuadro de URLs.
+* Cuadro del nombre del lote más corto (38) y cuadro de OwnerId junto al username algo más estrecho (16).
+
+Probar: abrir la GUI y comprobar los cuatro puntos; `python -m pytest`.
+
+## Feat 28 · Orden de ejecución del lote (v4.2.0)
+
+Con *Priorizar stories (dos barridas)* activo (por defecto):
+
+1. **Primero las stories** de todas las cuentas con el check de stories: las que tienen *prioridad* (1, 2…) y después las demás por orden de alta en el lote. Cada story admite como máximo **2 reintentos** (antes usaba el máximo global, 5).
+2. **Después posts, reels y highlights**, de la cuenta con menos URLs pendientes a la que más. Desempates: más reels → menos posts → cuenta ya existente (no nueva) → orden del lote.
+
+Así una cuenta con 100 posts que también tenía stories ya no se adelanta a cuentas pequeñas.
+
+Probar: `python -m pytest tests/orchestration/test_processing_policy.py tests/orchestration/test_retry_policy.py`. Con un lote real, revisa en `logs/app.log` el orden de las líneas «Processing batch account … scope=».
+
+## Feat 37 · Stories de 1-2 items y Reiniciar lote (v4.11.0)
+
+* **Stories:** el bot contesta con un mensaje de miniaturas y, si la story tiene 1 o 2 items, con un segundo mensaje con los adjuntos reales; con 3 o más solo miniaturas. La app ahora espera esos adjuntos (hasta *Espera de adjuntos de story*, 20 s de silencio) y descarta las miniaturas, así lo descargado ya no se cruza con la URL siguiente. Con 3+ items se guardan las miniaturas como antes.
+* **Reiniciar desde cero:** *Lote > Reiniciar desde cero…* (con el lote parado o pausado). Pide confirmación, deja todas las URLs y cuentas en pendiente con reintentos y errores a cero y ejecuta el lote otra vez. Los archivos ya descargados no se borran: si se bajan de nuevo se guardan con sufijo `_1`, `_2`…
+* **Desde el modal de lotes (v4.12.0):** *Lotes / ejecuciones…* → selecciona el lote (p. ej. uno PARTIAL tras cerrar la app) → **Reiniciar…** (o clic derecho). Muestra una advertencia y, al aceptar, reinicia y ejecuta.
+* **Probar:** `python -m pytest tests/telegram/test_completion.py tests/gui/test_restart_batch.py`. Con bot real: lanza una story de 1 item y otra de 2 y mira en la telemetría `SELECT exit_reason, expected_items, files_count FROM url_job_attempts ORDER BY id DESC LIMIT 5;` (debe ser `COUNT_REACHED` con `files_count` = items).
+
+## Feat 36 · Informe de ejecución (v4.10.0)
+
+Convierte la telemetría en un informe legible del lote.
+
+* **Abrirlo:** *Lote > Informe de ejecución…* (lote actual, o el último medido), o *Lotes / ejecuciones…* → clic derecho en un lote → *Informe de ejecución…*.
+* **Pestañas:** *Resumen* (duración, URLs/h, % por fase: bot, descarga, fin de espera, FloodWait, espera de reintento, movimiento, otros); *Más lentos* (top 20 con el motivo: fase dominante + motivo de salida); *Por tipo y tamaño* (p50/p90/máx de primera respuesta y total, para calibrar plazos); *Errores*; *Reintentos* (éxito por nº de intento); *Recomendaciones* (reglas fijas: instalar `cryptg`, subir un plazo si la primera respuesta llega al 80 % del límite, FloodWait > 5 %, fin de espera > 15 %, esperas de reintento > 15 %, bot sin responder > 10 %, silencio breve que corta álbumes).
+* **Exportar:** botones *Exportar Markdown* y *Exportar CSV* (un intento por fila).
+* **Purgar:** *Configuración > Ejecución > Purgar telemetría…*. Además se purga sola a los 90 días.
+* **Tests:** `python -m pytest tests/telemetry/test_report.py`.
+
+## Feat 35 · Cola global de reintentos (v4.9.0)
+
+Antes, una URL con error temporal se reintentaba dentro de su cuenta, con esperas de 90 a 900 s que bloqueaban al resto del lote. Ahora:
+
+* **Cola global:** cada cuenta procesa sus URLs una vez; las que fallan quedan en `RETRY_PENDING` con su hora de reintento (`next_retry_at`). Al terminar todas las cuentas, se reintentan juntas, la más antigua primero. Solo se espera lo que falte hasta que venza el primer reintento.
+* **Sin respuesta del bot:** `NO_BOT_RESPONSE` se reintenta como máximo 3 veces (ajustable), y nunca más que el máximo general.
+* **Ajustes:** *Configuración > Ejecución > Reintentos*: *Cola global de reintentos* (desmarcar vuelve al modo anterior) y *Máximo sin respuesta del bot*.
+* **Probar:** lanza un lote con un par de cuentas y alguna URL que falle (por ejemplo, un reel eliminado o con el bot parado un momento). En el log verás `URL job scheduled for retry` durante el lote y `Retry round:` al final. En la base: `SELECT id, status, retries, next_retry_at, last_error_type FROM url_jobs WHERE status IN ('RETRY_PENDING','FAILED_FINAL');`.
+* **Tests:** `python -m pytest tests/orchestration/test_global_retry_queue.py`.
+
+## Feat 34 · Fin de la espera por conteo y plazos por tipo (v4.8.0)
+
+Antes la app esperaba 10 s de silencio tras el último fichero de cada URL. Ahora cierra la URL en cuanto sabe que ya está todo:
+
+* **Conteo:** el primer mensaje del bot anuncia cuántos items hay (álbum de N o un único mensaje). Cuando se han bajado N ficheros distintos, termina (`COUNT_REACHED`).
+* **Descripción:** si llega la descripción del post tras algún fichero, termina (`DESCRIPTION`).
+* **Silencio breve:** si no llega nada más durante 2,5 s, termina (`GRACE`); por ejemplo, stories con fotos sin nombre.
+* **Primera respuesta por tipo:** reel/post/error 30 s, story 30 s, carrusel o enlace `/p/` 75 s, highlights 75 s. Si el bot no contesta en ese tiempo, la URL va a reintento (`NO_BOT_RESPONSE`). Una vez que contesta, cada mensaje nuevo renueva un plazo de 120 s.
+* **Ajustes:** *Configuración > Ejecución > Bot y descargas*: los cuatro plazos, *Cómo dar por terminada una URL* (`EXPECTED_COUNT` o `STABLE`, el modo antiguo) y *Silencio breve (ms)*.
+* **Probar:** lanza un lote con un reel, un carrusel, una story y un highlight. En la telemetría: `SELECT publication_type, exit_reason, expected_items, files_count, t_end_wait_ms, t_total_ms FROM url_job_attempts ORDER BY id DESC LIMIT 20;`. Debe verse `files_count = expected_items` y `t_end_wait_ms` de pocos cientos de ms. Si falta algún fichero de un álbum, sube *Silencio breve* o pasa a `STABLE`.
+* **Tests:** `python -m pytest tests/telegram/test_completion.py`.
+
+## Feat 33 · Pestaña «Ejecución» y ajustes `run.*` (v4.7.0)
+
+*Configuración > Ejecución* reúne todos los ajustes de la descarga. Antes estaban en `.env` (hay que reiniciar y editar un fichero) o fijos en el código.
+
+* **Dónde:** menú *Configuración* > pestaña **Ejecución**. Pasa el ratón sobre un ajuste para ver su ayuda.
+* **Cuándo se aplica:** a la próxima ejecución (el proceso hijo lee los valores al arrancar).
+* **Prioridad:** pestaña > `.env` > valor por defecto. Solo se guardan los valores que cambias; *Restablecer valores* vuelve a `.env`.
+* **Ejemplo:** pon *Descargas simultáneas* a 2 y *Nivel* de telemetría a `ATTEMPTS`, guarda, ejecuta un lote y comprueba en el log «parallel_downloads» (en `url_job_attempts.settings_json`) o en la telemetría.
+* **Validación:** un valor fuera de rango (p. ej. 0 descargas simultáneas) se rechaza con un mensaje y no se guarda nada.
+* **Base v1 (rollback):** sin pestaña; sigue usando solo `.env`.
+* **Tests:** `python -m pytest tests/orchestration/test_run_settings.py tests/gui/test_run_tab.py`.
+* Los plazos por tipo de URL, el fin por conteo, la cola global de reintentos y sus ajustes llegan con los feats siguientes; los valores por defecto de plazos y silencio siguen siendo los de siempre (300 s / 10 s) hasta entonces.
+
+## Feat 45 · Completar por http y Ver URLs pendientes (v4.21.0)
+
+1. **Cuentas del lote actual > clic derecho en una cuenta incompleta > Completar por http…** (con el lote parado). Elige *Descargar todas* o *Solo las primeras N* y la espera en segundos; **Descargar**.
+2. Mira la barra de estado inferior: `HTTP @cuenta: 3/40 · …`. Al terminar sale el resumen (descargadas / con problemas / omitidas) y la tabla de cuentas se actualiza.
+3. **Ver URLs pendientes…** lista las que faltan (no completadas) con las mismas opciones que las otras modales.
+4. Si cierras la app, los valores de la modal se pierden; el ajuste de Ejecución no cambia.
+5. **Tests:** `python -m pytest tests/http_fallback/test_manual.py tests/gui/test_resume.py -q`.
+
+## Feat 44 · Descarga de respaldo por HTTP y bot caído (v4.20.0)
+
+1. **Sesión:** *Configuración > Ejecución > Sesión HTTP*: pega `sessionid` (Chrome, F12 > Application > Cookies) y pulsa **Probar sesión** (descarga la info del post de prueba; un 401/403 explica qué hacer).
+2. **Probar con un lote real:** ejecuta un lote con URLs que el bot no contesta. En el log y en la barra de estado verás: 2.º intento al bot → *«Descargado por HTTP…»* → siguiente petición en ~30 s → tras 3 seguidas *«el bot no responde en esta cuenta; se pasa a la siguiente…»*. Al final: *«Modo final…»*. Los archivos quedan en la carpeta de la cuenta con el id del elemento (`<pk>.jpg`).
+3. **Manual:** *Cuentas del lote actual > clic derecho > Ver URLs en reintento…*, selecciona filas (Ctrl/Mayús), **Descargar por HTTP**. Una URL cada 30 s; las completadas salen de la tabla.
+4. **Franja nocturna:** cambia *Inicio/Fin* para que incluyan la hora actual y la pausa pasa a 300 s (baja *Pausa entre peticiones HTTP en la franja* para probar).
+5. **Bot caído:** silencia el chat del bot o pon una URL de prueba que no exista; con 2 URLs mudas seguidas verás *«El bot no responde ni a la URL de prueba»* y descargas cada 2 min. Baja *Duración de cada bloque* y *Bloques máximos* para ver el paso a FAILED.
+6. **Tests:** `python -m pytest tests/http_fallback tests/orchestration -q`.
+
+## Feat 41 · Pausa entre URLs y modo espera con el bot sin respuesta (v4.16.0)
+
+1. **Pausa entre URLs:** *Configuración > Ejecución > Bot y descargas > Pausa entre URLs (s)* (2 s por defecto). Ejecuta una cuenta con varias URLs y mira el chat de Telegram: cada URL se envía ~2 s después de terminar la anterior. Sube el valor si el bot sigue saturándose.
+2. **Bot sin respuesta (escenario):** el bot se congela. La URL A no recibe respuesta (30 s) → va a reintentos. La app espera 10 s y envía la URL B. Si B tampoco recibe respuesta (30 s) → **modo espera**: la barra de estado dice *«Bot sin respuesta: en espera…»* y no se envía nada más. Cuando el bot despierta y contesta (en el orden que sea), la app descarga A y B, mueve los archivos, marca ambas `COMPLETED` y sigue.
+3. Si B sí recibe respuesta: no hay modo espera; A se reintentará al final del lote como siempre.
+4. Si no quedan más URLs: en la ronda de reintentos se vuelve a enviar la misma URL a los 10 s (no tras el *backoff* de 90 s+).
+5. **Ajustes:** *Pausa entre URLs (s)*, *Detectar bot sin respuesta* (activa/inactiva) y *Espera antes de probar de nuevo (s)*. Valores por defecto 2 / sí / 10.
+6. **Probar sin esperar horas:** `python -m pytest tests/telegram/test_stall_guard.py tests/orchestration/test_stall_guard_flow.py`. En real: baja los plazos de primera respuesta a 5-10 s y silencia el chat del bot (o desconecta la red unos segundos durante una cuenta con 3-4 URLs); en `logs/app.log` aparecen «Bot did not answer; the next URL will probe it», «Bot stalled…» y «Late bot answer collected».
+
+## Feat 42 · Renew: volver a empezar el renombrado de una cuenta (v4.17.0)
+
+Para una cuenta que **ya está en el catálogo y en `G:`** pero cuyos ficheros no tienen el formato de renombrado (solo `<media_id>.jpg|jpeg|mp4`).
+
+1. En el editor del lote escribe la cuenta, añade sus URLs y marca **Renew** (entre *Update* y *Priority*). Aparece solo **Fecha del primer post**; rellénala (`YYYY-MM-DD`) y pulsa Agregar. Owner Id y ruta no se piden: se usan los del catálogo. La cuenta sale como *Renew* en la tabla.
+2. Ejecuta el lote. Al renombrar (con `G:` conectado), la vista previa marca la cuenta como **Renew**. Por cada carpeta (raíz, `reels`, `story`…) se juntan los ficheros solo-id de `G:` con los descargados y se reparten las fechas entre la fecha del primer post y la fecha del lote, como en una cuenta nueva.
+3. Al ejecutar: los de `G:` se renombran **donde están**, los descargados se renombran y la carpeta se mueve a `G:`. Un descargado cuyo id ya existe en `G:` queda `<id>_duplicated.ext`.
+4. **Se ignora** todo nombre que no sea solo el media id (también lo ya renombrado: la vista previa avisa con `!`). La cuenta guarda la fecha del primer post; ruta y Owner Id no cambian.
+5. **Omitida** si: la cuenta no tiene carpeta registrada, la carpeta de `G:` no está accesible o falta su Owner Id en el catálogo.
+6. **Probar:** `python -m pytest tests/renaming/test_renew_rename.py tests/gui/test_renew_batch.py`. En real, **primero con una copia** de una cuenta (renombrar en `G:` no se puede deshacer): `SELECT username, start_init_date, rel_path FROM catalog_accounts WHERE username='cuenta';` antes y después.
+
+## Feat 40 · Biblioteca completa recordada y carpetas existentes (v4.15.0)
+
+1. **Ver > Mostrar biblioteca completa (archivadas)** arranca marcada y se recuerda al cambiarla.
+2. Para que una carpeta vacía de `G:` (p. ej. `01.ACTIVE`) aparezca en el catálogo: clic derecho en su carpeta padre > *Nueva carpeta aquí…* > escribe su nombre. La app dice que ya existe y pregunta si agregarla; al aceptar aparece en el árbol sin tocar el disco. No hay opción de reemplazar (borraría la carpeta).
+3. **Probar:** `SELECT value FROM app_settings WHERE key='ui.catalog_show_archived';` y `SELECT rel_path FROM catalog_folders WHERE rel_path LIKE '%01.ACTIVE';`.
+
+## Feat 39 · No repetir cuentas analizadas recientemente (v4.14.0)
+
+1. Analizas `Inactive`, mueves 54 cuentas ✘ a `Deleted`.
+2. Clic derecho en `Deleted` > *Comprobar estado de las cuentas…* (o *Nuevo análisis*): las 54 salen con su resultado anterior y su fecha en *Analizada* con `(#n)`; el aviso dice cuántas se reutilizaron. *Iniciar* solo consulta las demás.
+3. **Ajuste:** *Configuración > Catálogo > Estado de cuentas: reutilizar análisis de las últimas N horas* (48 por defecto; 0 desactiva). Una respuesta más antigua que la ventana se vuelve a pedir.
+4. **Forzar:** marca *Re-analizar las ya analizadas en otros análisis* y pulsa *Iniciar/Reanudar*.
+5. **Probar:** `SELECT username, status, checked_at, source_run_id FROM account_check_results WHERE run_id = (SELECT MAX(id) FROM account_check_runs);` (`source_run_id` no nulo = respuesta reutilizada).
+
+## Feat 38 · Estado de las cuentas de una carpeta (v4.13.0)
+
+1. En el catálogo (vista árbol) haz clic derecho en una carpeta contenedora, p. ej. `09.DELETED` > **Comprobar estado de las cuentas…**. Se crea un análisis con todas las cuentas de la carpeta.
+2. **Iniciar**: cada cuenta se consulta con `GET https://www.instagram.com/<cuenta>/`; si el HTML contiene `profile_id` → ✔, si no → ✘. Entre cuentas se espera `run.accountcheck.interval_seconds` (30 s por defecto; en *Configuración > Ejecución*).
+3. Con un 429 se detiene solo; con **Detener** se para a mano. **Reanudar** continúa donde se quedó.
+4. Selecciona filas (filtra por ✘ y *Seleccionar todas*) > **Mover seleccionadas…** > elige `01.ACTIVE` u otra carpeta (o crea una) > confirma la vista previa.
+5. **Clic derecho** en una fila: *Abrir en el navegador* abre `instagram.com/<cuenta>/` y *Abrir en el explorador* abre su carpeta (v4.13.1). **Doble clic** en una fila abre directamente el perfil en el navegador (v4.14.1).
+6. **Mover rápido (v4.13.2):** *Mover no existentes* mueve todas las ✘ de golpe. Las movidas pasan a `MOVED` (rojo) con su *Ruta destino* y quedan fuera de cualquier selección. El contador *Seleccionadas: N* muestra cuántas llevas. **Catálogo > Revisar análisis de estado…** reabre cualquier análisis guardado.
+7. **Probar:** `SELECT state, total FROM account_check_runs;` y `SELECT username, status, http_status FROM account_check_results WHERE run_id = 1;` en `data/orchestrator_gui.sqlite`. Para no esperar, baja la espera a 5 s y prueba con una carpeta de pocas cuentas.
+
+## Feat 32 · Telemetría de ejecución (v4.6.0)
+
+Cada intento de descarga deja una fila en `url_job_attempts` (base `data/orchestrator_gui.sqlite`) con cuánto tardó cada fase, y un registro por mensaje del bot en `bot_message_events`. No cambia ninguna regla de descarga.
+
+* **Ajustes (`.env`):** `TELEMETRY_LEVEL=FULL|ATTEMPTS|OFF` y `TELEMETRY_RETENTION_DAYS=90`.
+* **Privacidad:** de las descripciones solo se guarda su clase y longitud.
+* **Probar:** lanza un lote pequeño y consulta, por ejemplo:
+  * `SELECT publication_type, COUNT(*), AVG(t_total_ms) FROM url_job_attempts GROUP BY 1;`
+  * `SELECT url_job_id, t_total_ms, t_first_response_ms, t_end_wait_ms, t_download_ms, flood_wait_ms, exit_reason, aes_backend FROM url_job_attempts ORDER BY t_total_ms DESC LIMIT 20;`
+* Con esta tabla se puede pedir a la IA que analice dónde están los cuellos de botella (el informe en la GUI llega en un feat posterior).
+
+## Feat 31 · Reels grandes por enlace (v4.5.0)
+
+Cuando un reel pesa más de ~50 MB el bot no lo envía: responde `error_file_too_large_link` y un enlace. La app lo detecta y descarga ese enlace directamente (unos 3 s), con nombre `<media_id>.mp4` (el `media_id` se calcula del shortcode de la URL), y sigue el flujo normal (`reels\`).
+
+* Si el enlace falla (caducado, cortado), la URL queda `RETRY_PENDING` con error `FILE_TOO_LARGE_DOWNLOAD_FAILED` y se reintenta pidiendo un enlace nuevo.
+* Solo posts y reels. Límites actuales fijos: 10 s de conexión, 120 s de lectura, 500 MB.
+* **Probar:** `python -m pytest tests/telegram/test_large_file.py`; en un lote real con un reel grande, busca en `logs/app.log` «Downloading large file from bot link».
+
+## Feat 29 · Posts eliminados: no reintentar (v4.3.0)
+
+Cuando el bot responde «Media not found or unavailable» para un post o reel, el orquestador pide la página pública del post a Instagram (sin login):
+
+* **Página de error** (`PolarisErrorRoot` + `httpErrorPage`): el post ya no existe → la URL queda `FAILED_FINAL` con error `MEDIA_REMOVED`, sin reintentos.
+* **Página normal** o **no concluyente** (muro de login, 429, sin red): se reintenta, ahora **3 veces como máximo** (antes 1).
+
+Solo aplica a posts y reels; las stories y highlights no se comprueban. Una petición por URL fallida, con 2 s mínimo entre peticiones.
+
+Probar: `python -m pytest tests/orchestration/test_post_availability.py tests/orchestration/test_url_job_processor.py`. En un lote real, busca en `logs/app.log` «Post availability: … result=».
+
+## Feat 30 · `cryptg` y eventos de Telegram (v4.4.0)
+
+* **Qué cambia:** las descargas de Telegram usan cifrado nativo (`cryptg`) y las respuestas del bot llegan por eventos en vez de preguntar cada 0,5 s. Resultado esperado: reels ~4× más rápidos de bajar y sin las paradas ocultas de 11 s.
+* **Instalar:** `pip install -r requirements.txt` (en cada instancia, Windows 10 y 11).
+* **Probar:** lanza un lote pequeño y abre `logs/app.log`: debe aparecer «Telegram download acceleration (cryptg): yes» y no «cryptg module not installed». Compara la duración de un reel con la de antes (~38 s de mediana).
+* **Tests:** `python -m pytest tests/telegram`.
+
+### v4.4.1 · Descargas únicas, en paralelo y carpeta propia
+
+* **Una descarga por fichero:** el adjunto repetido de un reel se baja una vez, y las miniaturas sin nombre no se bajan si ya llegan los originales con nombre. Los nombres (`media_id`) no cambian.
+* **En paralelo:** hasta `TELEGRAM_PARALLEL_DOWNLOADS` (4) a la vez; útil en carruseles y highlights.
+* **Carpeta propia (opcional):** pon `TELEGRAM_DOWNLOAD_TEMP_FOLDER=<carpeta>` en `.env` para no mezclar con la de Telegram Desktop (vacío = la de siempre). Reinicia la app tras cambiarlo.
+* **Vigilante off:** con `TELEGRAM_WATCHER_FALLBACK=false` (por defecto) no se mira la carpeta de Telegram Desktop; si la descarga directa falla, la URL se reintenta.
+* **Probar:** lote pequeño con un reel, un carrusel y un highlight; en `logs/app.log` busca «Duplicate bot attachment skipped» y «previews not downloaded»; comprueba tiempos y que los nombres de fichero no cambian.
+
+## Feat 43 · inst_sync: replicar el código en otra instancia (v4.18.0; dos partes en v4.18.1)
+
+**Parte 1, en el PC principal** (no hace falta compartir la carpeta del código):
+
+1. Una vez, escribe en `inst_sync\destino.txt` la ruta de la carpeta del proyecto de la instancia vista desde este PC (p. ej. `\\DESKTOP-OM856P7\ig_orchestrator`). La instancia solo necesita tener ya la carpeta `inst_sync` la primera vez; después el empuje la actualiza.
+2. Detén el batch de la instancia.
+3. Doble clic en `inst_sync\empujar.bat` (o `--simular` desde una consola para ver qué copiaría).
+4. Lee el aviso final: «PARTE 2 NECESARIA…» o «No hace falta ejecutar nada en la instancia». Si no hay nada que copiar dice «Instancia sincronizada con el PC».
+
+**Parte 2, en la instancia (solo si la parte 1 lo pide):** doble clic en `inst_sync\sincronizar.bat`: instala `requirements.txt`, aplica los `sql/*.sql` pendientes y abre la base para migrarla. Comprobación: `cryptg ... OK` y `Migraciones de la base: OK`.
+
+Cuando un feat necesite un paso manual, se añade una entrada a `inst_sync\CAMBIOS.md` (la parte 1 imprime las posteriores a la versión de la instancia); un cambio de datos puntual va en `inst_sync\sql\NNN_nombre.sql` (se aplica una vez, en la parte 2).
+
+## Feat gui-29/30 y run-33 · Cargar, botonera y Sacar completadas (v4.22.0)
+
+1. *Lote > Lotes guardados y ejecuciones…*: selecciona un lote PARTIAL y pulsa **Cargar**: se abre en la ventana principal sin ejecutarse.
+2. Ejecuta un lote y pulsa Stop (queda PARTIAL). Abre el modal, selecciona el lote y pulsa **Sacar completadas…**; acepta o cambia el nombre `<lote>_LISTAS`.
+3. Aparece un lote POR RENOMBRAR con las cuentas terminadas (con su Nueva/Update/Renew) y el original conserva las incompletas. Renómbralo o publícalo para otra instancia.
+4. **Importar / Exportar / Ejecutado en otra instancia** están ahora en la fila de *Nuevo lote*.
+
+## Feat run-34 · Tiempo estimado en Completar por http (v4.23.0)
+
+Clic derecho en una cuenta → **Completar por http…**. Cambia la espera (p. ej. 30) y, con *Solo las primeras N*, el número de URLs: la línea en negrita muestra al instante la duración y la hora de fin (235 URLs × 30 s = 1 h 57 min 30 s).
+
+## Feat gui-32 · Cuenta en descarga resaltada (v4.27.0)
+
+1. Ejecuta un lote o varias cuentas con clic derecho.
+2. La fila de la cuenta en curso se pinta del color de la barra de progreso y cambia con ella; al pasar a la siguiente cuenta, el resaltado se mueve.
+3. Puedes seguir seleccionando otras filas: el resaltado es solo visual.
+
+## Feat uc2-30 · Preview del último post / reel de una cuenta (v4.32.0, navegación v4.33.0)
+
+**Dónde:** catálogo > clic derecho en una cuenta > **Preview** > *Preview last post* / *Preview last reel*.
+
+**Cómo probarlo:** elige una cuenta con archivos en `G:` (o una copia). *Last post* busca en la carpeta de la cuenta; *last reel* en su subcarpeta `reels`. Debe mostrarse el archivo con la fecha del nombre más reciente, y la caja **Fecha** copiable. Cuenta sin nombres con fecha: usa la fecha de modificación y lo indica. Vídeo: fotograma + ▶ Play. *Abrir carpeta contenedora* abre el Explorador con el archivo seleccionado.
+
+**Navegar (v4.33.0):** botones **<** / **>** junto a la imagen o teclas ←/→. Abre en el último; **<** retrocede por orden de filename (más antiguo), **>** avanza. Prueba con una cuenta con varios archivos: el contador (`n / total`) y la caja **Fecha** (solo `YYYY-MM-DD`) cambian con cada paso; al llegar al último, **>** se desactiva.
+
+**Requisitos:** `pillow` y `opencv-python-headless` (`pip install -r requirements.txt`); si faltan, la modal muestra el aviso y los datos siguen visibles.
+
+## Feat run-41 · Barra de estado con progreso y log depurado (v4.26.0)
+
+1. Ejecuta un lote o, con clic derecho, una cuenta: la barra inferior pasa a `cuenta - N restantes - Bot[x] Http[y] | Tiempo restante batch: … - Porcentaje descargado: …%` y una línea fina encima se va pintando.
+2. Verde mientras todo va bien; amarillo cuando hay URLs que se reintentan; rojo cuando alguna queda fallida en esta pasada.
+3. *Configuración > Ejecución > Barra de progreso*: cambia los tres colores (valen para la siguiente ejecución); *Restablecer valores* los devuelve.
+4. *Ver > Estado de ejecución…*: primera línea (batch o cuenta), línea de configuración y tiempo estimado (orientativo; se actualiza cuando el bot se para o hay esperas), y al final el resumen.
+
+Probar: ejecuta una cuenta con 10 URLs y comprueba que la línea llega a la mitad en la URL 5; la línea y la cuenta en curso son siempre verde claro (v4.29.1), también si hay fallos.
+
+## Feat run-40 · Ejecutar, Parar y Renombrar cuentas desde el clic derecho (v4.25.0)
+
+Requisito: instancia local con rol MAIN (Intercambio > Instancias) y un lote guardado cargado.
+
+1. Selecciona una o más cuentas > clic derecho > **Ejecutar**. Confirma: se descargan solo las no completadas.
+2. **Parar** detiene esa ejecución; vuelve a **Ejecutar** (o ejecuta el lote) y continúan.
+3. Con cuentas completadas > **Renombrar** > vista previa > ejecutar. La cuenta pasa a *Renombrada x/y*.
+4. Al terminar el lote y pulsar Renombrar, las ya renombradas se saltan.
+
+Probar: en WORKER las tres entradas están desactivadas; con una selección mixta (completada + pendiente) Renombrar avisa y no hace nada.
+
+## Feat gui-31 · Avisos por bot de Telegram (v4.24.0)
+
+Por qué: un mensaje que envías tú a «me» o a tu @usuario nunca suena. Con un bot propio, el remitente es el bot y el móvil notifica.
+
+1. En Telegram, @BotFather → `/newbot` → copia el token.
+2. Abre tu bot y pulsa Start.
+3. Abre `https://api.telegram.org/bot<TOKEN>/getUpdates` y copia `message.chat.id`.
+4. Configuración > Notificaciones: pega *Token del bot* y *Chat ID*, activa los avisos y pulsa *Enviar prueba* (debe sonar). Guardar.
+
+Para volver al comportamiento anterior, vacía los dos campos.
+
+## Feat gui-38 · Agregar lo completado a un package ya publicado (v4.41.0)
+
+Caso: en INST1 un lote ya se publicó (pull automático o manual) y una cuenta quedó con URLs fallidas. Después las completas y quieres que MAIN reciba esos ficheros **sin crear otro package**.
+
+1. En INST1 carga el lote > clic derecho en la cuenta > **Completar por bot…** o **Completar por http…**.
+2. Al terminar con descargas nuevas aparece «¿Agregar lo descargado ahora de @X al package Y?». Responde **Sí**.
+3. INST1 copia a ese package solo los ficheros que aún no tenía (`data/<cuenta>/…`), reescribe `manifest.json` al final con `revision` + 1 y confirma «La cuenta @X ha sido agregada al package Y». Con *MOVE* los ficheros salen de la carpeta de trabajo; con *COPY* se quedan.
+4. En MAIN abre **Traer descargas…**: el package sale como **Actualizado (rev 2)** aunque ya lo importaste (y aunque hayas activado *Solo nuevos*). **Importar paquetes** trae solo esa cuenta, actualiza sus URLs en el lote importado, la deja en *Por renombrar* y muestra «Actualizado el package Y (rev 2): cuenta(s) @X agregada(s)…».
+5. Si respondes **No**, no se publica nada y los ficheros siguen en la carpeta de trabajo de INST1.
+
+Probar: publica un lote con `COPY`, importa en MAIN, completa una cuenta en INST1 y responde Sí; en MAIN comprueba «Actualizado (rev 2)», que se importan solo los ficheros nuevos y que una segunda importación dice que ya estaba importado. Con una copia de `exchange_imports` sin `revision` (BD antigua) se asume revisión 1. **MAIN e INST1 deben tener v4.41.0**: un MAIN anterior ignora la actualización. No se probó con la carpeta compartida ni con Telegram reales.
+
+## Feat uc2-33 · Cuarentena de cuentas (v4.46.0)
+
+Detalle de cada opción: manual de usuario §5.7. Ajustes: *Configuración > Ejecución > Cuarentena de cuentas*.
+
+**Ejemplo (lote 320, `diafromnyc`, cuenta nueva sin descargas y 309 fallidas):**
+1. *Lote → Lotes guardados* → **Cargar** el lote 320 (*Por renombrar*).
+2. Clic derecho sobre `diafromnyc` → **Poner en cuarentena…**. Verifica y pregunta; al aceptar, la cuenta queda *En cuarentena* y el catálogo (vista árbol) muestra **07.QUARANTINE (1)**.
+3. **Renombrar**: la confirmación dice que se moverá sin renombrar. Al aceptar se crea `G:\4K Stogram\07.QUARANTINE\diafromnyc` (vacía) y las demás cuentas se renombran como siempre.
+4. Más tarde, clic derecho en la cuenta → **Verificar existencia**. Cuando esté disponible: **Continuar descarga…** → lote nuevo → ejecutarlo → **Renombrar** (la cuenta sale de cuarentena).
+
+**Para probar sin esperar a una cuenta caída:** pon en una copia de la base una cuenta de prueba con un username inexistente en un lote y ejecútalo: con más de 30 URLs se comprueba antes de la primera; con menos, tras el tercer «Media not found».
+
+## Feat gui-41 · Cuentas repetidas en el lote y campo username (v4.47.0)
+
+Antes se podían tener dos filas de la misma cuenta y el error solo salía al guardar el lote. Ahora, al **Agregar** una cuenta que ya está en *Accounts in current batch*, la app pregunta si unir sus URLs / stories con la fila existente.
+
+1. Agrega `alpha` con una URL. Agrega otra vez `Alpha` con la misma URL y otra distinta, con *Stories* marcado.
+2. La modal indica 1 URL nueva, 1 repetida y que se activan las stories. **Sí**: una sola fila con 2 URLs. **No**: la tabla no cambia y el editor conserva lo escrito.
+
+Los campos **Username** del Editor y de búsqueda del **Catálogo** solo admiten letras, números, `.`, `_` (máx. 30, `@` inicial opcional). Probar: pega `https://www.instagram.com/alpha/` en ambos (con Ctrl+V, clic derecho y el botón pegar): no entra y sale *Username no válido*; pega `  alpha ` y entra como `alpha`. El Owner Id se sigue pudiendo pegar en el Catálogo.
+
+## Feat gui-40 · Tiempo estimado del lote (v4.45.0)
+
+En la cabecera de *Accounts in current batch*, a la izquierda de *URLs*. Por cada URL suma la duración media reciente de su tipo (reel, post, story…; sin historial, un valor según *Configuración → Ejecución*) y la pausa entre URLs; añade la espera entre cuentas. El filtro de la tabla no lo cambia. En un lote cargado solo cuenta lo que falta (las fallidas definitivas y las cuentas renombradas no cuentan). No prevé reintentos ni esperas del bot.
+
+Probar: con el lote vacío muestra `--`; agrega una cuenta y luego otra y comprueba que sube; elimina una y baja; cambia la pausa entre URLs en la Configuración y guarda.
+
+## Feat gui-39 · Modo fácil (v4.42.0; restringido y configurable en v4.43.0)
+
+Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: márcala; en el catálogo en árbol haz un clic en una carpeta (se despliega, otro clic la pliega) y un clic en una cuenta (abre su perfil); pasa el cursor sobre *Pegar/Agregar*, *Agregar/Actualizar* o la casilla *Stories* y reaccionan (los demás botones/casillas no, salvo los que actives en *Configuración → Modo fácil*, guardado en `ui.easy_mode_items`); los campos de texto solo toman foco al hacer clic. Código: `gui/shared/easy_mode.py` y `gui/catalog/panel.py`.
+
+## Escaneo automático desde Chrome: cómo funciona de principio a fin (feats gui-42 a gui-45)
+
+Antes, crear un batch era manual: abrir cada perfil en Instagram, buscar por dónde te quedaste, copiar las URLs nuevas y pegarlas en la app. Ahora la app y Chrome se reparten ese trabajo y el batch se crea solo. Este apartado explica el reparto; las secciones «Feat gui-42/43/44/45» de debajo tienen el detalle de cada pieza.
+
+### Quién hace qué
+
+| | **GUI (esta app)** | **Chrome (script de Tampermonkey)** |
+|---|---|---|
+| Sabe | Qué tienes en disco: para cada cuenta, el **media id más reciente** que ya descargaste (`media_index`). | Qué hay publicado ahora en Instagram (con tu sesión abierta). |
+| No sabe | Qué hay nuevo en Instagram. | Qué tienes en disco. Solo conoce el «corte» que le manda la app. |
+| Hace | Elige las cuentas, calcula el corte, genera el job, recibe el resultado, descarta lo que ya tienes y **crea y guarda el batch**. | Recorre las cuentas, baja las stories, hace scroll por posts y reels hasta pasar el corte y devuelve las URLs nuevas. |
+
+La idea clave es el **corte**: cada post tiene un media id que crece con el tiempo. Si el id más reciente que tienes de una cuenta es X, todo lo que en Instagram tenga un id mayor que X es nuevo. Chrome solo tiene que bajar por el perfil hasta ver un post (no fijado) con id ≤ X y parar.
+
+### El recorrido completo
+
+```
+ GUI                                                     Chrome (instagram.com)
+ ───                                                     ──────────────────────
+ 1. Clic derecho en carpeta/cuenta/favoritos
+    > Preparar escaneo en Chrome…
+ 2. Elige cuentas ACTIVAS con ficheros en disco,
+    calcula el corte de cada una y guarda el job
+    en data/chrome_jobs/<job_id>.json
+ 3. «Start and wait for Chrome»  ──código puerto:token──►  4. 🔌 Conectar (pegas el código)    
+    abre el puente (solo 127.0.0.1)  ◄────── GET /job ───────  pide el job
+                                                           5. Por cada cuenta, en esta misma pestaña:
+                                                              a. carga el perfil y comprueba el owner id
+                                                              b. baja las stories (si está activado)
+                                                              c. scroll por posts hasta pasar el corte
+                                                              d. lo mismo en Reels
+                                                              e. (opcional) verifica los N últimos
+                                                              f. (opcional) da like a las URLs nuevas
+                                                              g. espera 20–60 s y pasa a la siguiente
+    ventana «Esperando a Chrome»  ◄── POST /progress ───────  (tras cada cuenta)
+    cuenta N/M, URLs, stories
+ 6. Al terminar:                  ◄── POST /result ─────────  6. envía el resultado (ig-scan-result/1)
+    - descarta lo que ya está en media_index
+    - pliega carruseles (?img_index)
+    - separa las cuentas con problemas
+    - crea un batch NUEVO «Chrome_<fecha>_<carpeta>»
+      con stories desactivadas y lo GUARDA
+ 7. Tú abres el batch y pulsas RUN (el flujo de siempre)
+```
+
+Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 son copiar y pegar a mano (job al portapapeles y ▶ Escanear job en Chrome; resultado desde el modal «Copiar» a *Archivo > Importar resultado de Chrome…*). Sirve de plan B.
+
+### Qué hace Chrome con cada cuenta (paso 5)
+
+1. **Perfil y owner id.** Carga `instagram.com/<usuario>/`. Si el job traía el owner id y el de la página es distinto, la cuenta cambió de nombre o es otra: queda como `OWNER_MISMATCH` y no entra al batch. Si el catálogo no tenía owner id, Chrome lo devuelve y el GUI te ofrece guardarlo.
+2. **Stories primero**, nada más abrir la cuenta (caducan). Usa los tiempos de «⚙ Story» que ya existían.
+3. **Posts y reels.** Hace scroll con pausas aleatorias hasta ver un post no fijado con id ≤ corte. Los **fijados** se ignoran para decidir cuándo parar (son antiguos y están arriba) pero se devuelven; el GUI descarta los que ya tienes. Si llega al tope de páginas (`max_pages`, 8) sin alcanzar el corte, la cuenta queda como `CUTOFF_NOT_REACHED` y **no** se asume que todo sea nuevo.
+4. **Verificar recientes (opcional, 24/48).** Además de lo nuevo, revisa los N últimos posts no fijados y devuelve en `gaps` los que Instagram muestra y tú no tienes en disco (posts archivados y desarchivados después).
+5. **Like (opcional, desmarcado por defecto).** Abre cada URL nueva de **esa** cuenta y da like (máximo 30 por cuenta).
+6. **Espera larga** (20–60 s, aleatoria) y siguiente cuenta. El job puede tardar horas a propósito: la prioridad es no levantar sospechas, no la rapidez.
+
+### Cómo se mantiene fiable
+
+* **Una sola pestaña**, con carga completa de cada perfil. El estado del job vive en Tampermonkey (`GM_setValue`), no en la página: si pulsas F5, se cuelga la pestaña o cierras Chrome, **Reanudar job** continúa por la cuenta en curso.
+* **Parada**: 🛑 (o mantener Escape 1,5 s) detiene limpiamente y **no** envía nada al GUI; el puente sigue abierto y al reanudar y terminar se envía el resultado.
+* **Aborto**: ante 429, 401, 403, checkpoint o petición de login, el job se **detiene entero** sin reintentos y entrega lo recogido hasta ese momento (el GUI importa lo recibido y te avisa de las cuentas sin escanear).
+* **Si el GUI no responde** al final, el resultado no se pierde: Chrome lo deja en el modal «Copiar» y lo importas a mano.
+* **Ventana visible**: Chrome frena los timers de las pestañas ocultas. El script pide a Windows que no apague la pantalla mientras corre y avisa si la ventana se oculta.
+
+### Qué hace el GUI con el resultado (paso 6)
+
+* Compara cada URL contra `media_index` en SQLite (**no** contra `G:`), por media id, no por texto de URL. Un **carrusel** se reconoce aunque el id del post no coincida: sus ficheros llevan el id de cada diapositiva, que está unos segundos por debajo del del post, así que se considera descargado si hay un post/reel de la cuenta hasta 3 minutos por debajo (v4.51.1).
+* Cuentas con estado distinto de OK (`OWNER_MISMATCH`, `NOT_FOUND`, `PRIVATE_NO_ACCESS`, `CUTOFF_NOT_REACHED`, `ERROR`) **no entran** al batch; se listan para que decidas.
+* El batch nuevo se llama `Chrome_<fecha>_<carpeta>`, lleva `download_stories` **siempre desactivado** (Chrome ya las bajó), y las cuentas repetidas se unen. Queda guardado y listo para RUN.
+* Por defecto te pregunta antes de guardar, con la vista previa por cuenta (*Configuración > General*).
+* Una cuenta sin nada nuevo no genera fila. Si no hay URLs nuevas en todo el job, no se crea batch.
+
+### Seguridad del puente
+
+* Escucha **solo en 127.0.0.1** (nunca visible en la red), en un puerto aleatorio, y cada job tiene su propio **token** (el código `puerto:token`). Sin token, 401.
+* Es solo de datos: el GUI valida el tamaño (≤ 5 MB) y el formato y **nunca ejecuta** nada de lo que recibe. Se apaga con el resultado final, con Cancelar o a las 12 h.
+* Chrome **no llama a la API de Instagram** salvo para las stories (que ya lo hacían). Todo lo demás lee la propia página. No se envían cookies ni tokens de Instagram al GUI: el job y el resultado solo llevan usernames, ids y URLs.
+* Instagram bloquea `fetch` desde su página hacia `127.0.0.1`, por eso el script usa `GM_xmlhttpRequest`, que Tampermonkey ejecuta fuera de la página (y por eso pide permiso la primera vez).
+
+### Límites actuales
+
+* Máximo 50 cuentas por job; las cuentas sin ficheros en disco no entran (no hay corte desde el que partir).
+* Si el índice de disco de una cuenta está desfasado (más de 7 días), el corte es antiguo y saldrán URLs que ya tienes (se descartan al importar, pero el escaneo es más largo). El diálogo avisa y ofrece «Sincronizar con disco».
+* Un job a la vez. El DOM de Instagram cambia: si deja de detectar el grid de un perfil, la cuenta sale como error, no como «sin novedades».
+
+## Feat gui-42 · Escaneo de cuentas desde Chrome, fase 1 (v4.48.0)
+
+**Dónde:** clic derecho en una cuenta o carpeta del catálogo → *Preparar escaneo en Chrome…*; menú Catálogo (también «favoritos»); Archivo → *Importar resultado de Chrome…*.
+
+**Flujo:** 1) elige carpeta/cuentas y pulsa *Preparar escaneo*; ajusta tope, like, stories y «verificar últimos N»; *Generar y copiar job*. 2) En Chrome, el script de Tampermonkey (fase 2) recibe el job y devuelve un `ig-scan-result/1`. 3) *Importar resultado de Chrome…*: pega, *Vista previa*, *Crear lote*.
+
+**Corte:** `max(max_media_id kind 0, kind 1)` de la cuenta; ids siempre como string. Con un resultado a mano (fixture) se crea un lote guardado sin duplicados contra disco y con stories desactivadas. Prueba: `python -m pytest tests/chrome_scan -q`.
+
+## Feat gui-43 · Runner de job en el userscript (v4.49.0)
+
+**Dónde:** `userscript/tampermonkey-save-url.js` (Tampermonkey), botonera A: «▶ Escanear job» y «Reanudar job».
+**Qué hace por cuenta:** carga `/<user>/`; espera el grid (`NOT_FOUND`/`PRIVATE_NO_ACCESS` según el texto); compara `profile_id` con `owner_id` del job (`OWNER_MISMATCH`); descarga stories si `options.stories` (con los tiempos de «⚙ Story» y sembrando el user_id para no llamar a la API); hace scroll hasta ver un post **no fijado** con id <= `cutoff_media_id` (tope `max_pages` → `CUTOFF_NOT_REACHED`); repite en `/reels/`; une y ordena por id; like opcional a las URLs nuevas (máx. 30); espera aleatoria `delay_between_accounts_s`.
+**Notas:** se para al primer post **no fijado** con id <= corte (no hace falta que exista el post del corte: una cuenta que borró lo anterior no impide el corte). **Todos los fijados entran en las URLs** (nuevos o antiguos); el GUI descarta al importar los que ya están en `media_index` (consulta SQLite, sin tocar `G:`). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
+**Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
+
+## Feat gui-47 · Modos de velocidad (v4.53.0)
+
+* **Dónde:** *Configuración > Chrome* (tiempos de los tres modos y modo por defecto) y selector **Velocidad** en *Preparar escaneo en Chrome…*.
+* **Cómo funciona:** el GUI copia en el job los dos rangos del modo elegido (`delay_between_accounts_s`, `delay_between_steps_ms`) y su nombre (`speed_mode`). El script ya sorteaba cada espera dentro de esos rangos y mantiene sus suelos de seguridad (10 s entre cuentas, 1 s entre pasos). Los likes usan la pausa entre pasos.
+* **Stories:** en un job se ignora el «Cooldown entre cuentas» de ⚙ Story; el resto de tiempos de stories sigue viniendo de ⚙ Story.
+* **Probar:** cambia el mínimo de Intenso en *Configuración > Chrome*, guarda, lanza un job de 2 cuentas con Intenso y comprueba en el texto bajo los botones de Chrome que la cuenta atrás entre cuentas cae en ese rango. Con un valor inválido (p. ej. 5 s entre cuentas) Guardar debe avisar y no cerrar el diálogo.
+
+## Feat gui-46 · Interruptor «Automatic» del script (v4.52.0)
+
+* **Qué es:** el panel de la esquina superior derecha mezclaba los botones manuales (URLs, stories) con los del escáner de jobs. Ahora el interruptor **Automatic** elige uno u otro grupo; el elegido se coloca bajo el interruptor y, en automático, la botonera de iconos inferior se oculta.
+* **Botones del grupo automático:** ▶ Escanear (job pegado), 🔌 Conectar (código `puerto:token`), ↻ Reanudar, 🛑 Parar. En los pasos de este tutorial, «🔌 Conectar» es ahora **🔌 Conectar** (con Automatic activado).
+* **Probar:** actualiza el script a v3.3.0 (pega el contenido de `userscript/tampermonkey-save-url.js`), recarga instagram.com y alterna el interruptor: con él activado deben verse solo los 4 botones y desaparecer los iconos de abajo; desactivado, al revés. Recarga la página: debe recordar el modo. Comprueba que todos los textos se leen (fondos oscuros).
+
+## Feat gui-45 · Verificar recientes (v4.51.0)
+
+* **Dónde:** casilla «Verificar los últimos N…» del diálogo de escaneo, o menú de cuenta > *Verificar últimos 48 en Chrome…*.
+* **Qué hace:** el job lleva `known_recent_ids` (ids de disco más recientes, strings); el script devuelve `gaps` = URLs de los N primeros no fijados (posts y Reels) con id `<=` corte y fuera de esa lista.
+* **Probar a mano:** borra de disco un post reciente de una cuenta (copia, no `G:` real), reindexa, lanza el escaneo con 24: debe volver en `gaps` y aparecer «recuperada» en la vista previa. Automático: `node userscript/tests/test_pure_core.js`.
+
+## Feat gui-44 · Puente HTTP local con Chrome (v4.50.0)
+
+* **Dónde:** *Preparar escaneo en Chrome…* > **Iniciar y esperar a Chrome**; en Chrome (con **Automatic** activado), **🔌 Conectar**.
+* **Cómo funciona:** `ScanBridge` escucha en `127.0.0.1:<puerto aleatorio>`; el script (con `GM_xmlhttpRequest`, porque la CSP de Instagram bloquea `fetch`) envía `X-Token`. `GET /job` entrega el `ig-scan-job/1`; `POST /progress` tras cada cuenta; `POST /result` con el `ig-scan-result/1` final, que dispara la importación de la fase 1.
+* **Probarlo (a mano):** 1) completa antes la prueba del POC (`tasks/spikes/poc_bridge/`, debe dar `GET 200 / POST 200`). 2) Job de 1 cuenta con corte reciente: debe terminar con `urls: []` y el GUI avisar «No hay URLs nuevas». 3) Job con corte antiguo: lote guardado. 4) Cierra el GUI a mitad: al terminar, el resultado sale en el modal Copiar.
+* **Pruebas automáticas:** `python -m pytest tests/chrome_scan/test_bridge.py` (401, 413, 400, resultado a la cola, TTL).
+
+## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
+
+Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:
+
+1. Carga el lote (no finalizado) > clic derecho en la cuenta > **Completar por bot…** (funciona en MAIN y en WORKER).
+2. Elige *Descargar todas* o *Solo las primeras N* y **Parar tras N fallos seguidos** (3; pon 0 para no parar solo). Pulsa **Iniciar**.
+3. Mira la barra de estado: `Bot @cuenta: URL 7/35 · ok 4 · media not found 3 · otros 0 · último: media not found`. Si el bot sigue dando «media not found», pulsa **clic derecho > Parar ejecución cuenta** (o espera al límite de fallos).
+4. Al terminar o parar, lo no alcanzado vuelve a quedar fallido. Para esas URLs usa **Completar por http…** (que ahora también se puede parar con **Parar ejecución cuenta**).
+5. Si la cuenta estaba renombrada y se descargó algo, vuelve a *Por renombrar* (la consola lo avisa).
+
+Probar: con una cuenta con URLs fallidas, lanza *Completar por bot…* con *Parar tras 2*; comprueba que el CLI imprime `[GUI_URL_RESULT]` y que la ejecución se corta tras dos fallos seguidos (`[GUI_RUN_STOP] 2`). Prueba también *Parar ejecución cuenta* durante un *Completar por http…* y comprueba que termina la URL en curso y no sigue. No se probó contra Telegram ni Instagram reales.
+
+## Feat gui-33 · Tabla de lotes ordenable con tiempo estimado (v4.36.0)
+
+En *Lote > Lotes guardados y ejecuciones…*: columnas Batch ID, Nombre, Estado, URLs, Tiempo Estimado, Fecha, Cuentas.
+
+1. Pulsa el título **Nombre**: ordena A→Z (▲); otro clic, Z→A (▼). Igual en las demás; *Tiempo Estimado* ordena por duración real, no por texto.
+2. La fecha sale como `2026-11-15 10:20.30`.
+3. *Tiempo Estimado* usa la media de tus últimos intentos completados (telemetría) más *Pausa entre URLs* (*Configuración > Ejecución*). Cambia esa pausa y reabre la modal: el estimado cambia. Sin telemetría o sin URLs pendientes muestra `—`.
+
+Probar: crea dos lotes guardados con nombres distintos, ordena por Nombre y comprueba el cambio de orden y la flecha.
+
+## Feat 31 · Modos de carpetas -Deleted / -Inactive (v4.34.0)
+
+Las dos casillas del catálogo (Feat 23) se sustituyen por un botón de menú **Carpetas: Normal ▾**, encima del buscador (vista árbol).
+
+| Modo | Qué se ve |
+|---|---|
+| Normal | Sin carpetas `-Deleted` ni `-Inactive` (por defecto) |
+| + Deleted / + Inactive / + Ambas | Lo normal más esas carpetas |
+| Solo Deleted / Solo Inactive / Solo Deleted + Inactive | **Únicamente** esas carpetas, con sus cuentas (para repasarlas) |
+
+1. Pulsa el botón y elige *Solo Deleted*: el árbol enseña solo las carpetas `-Deleted`. El botón se pone rojo y en negrita mientras el modo no sea Normal.
+2. El mismo menú está en el clic derecho de cualquier carpeta, submenú **Carpetas**.
+3. Escribir en el buscador ignora el modo y busca en todo.
+4. El modo se guarda (`ui.catalog_suffix_mode`); quien tenía las casillas antiguas conserva su elección.
+
+Probar: elige *Solo Deleted + Inactive*, comprueba que solo quedan esas carpetas; vuelve a *Normal*.

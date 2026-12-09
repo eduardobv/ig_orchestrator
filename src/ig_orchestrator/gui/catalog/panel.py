@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
+import time
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import colorchooser, filedialog, messagebox, ttk
@@ -67,6 +68,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
+from ig_orchestrator.gui.quarantine.mixin import ENTRY_PREFIX, FOLDER_IID
 from ig_orchestrator.gui.process_runner import (
     build_manual_rename_command,
     build_run_continue_command,
@@ -116,6 +118,11 @@ from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
 )
+from ig_orchestrator.gui.shared.username_entry import (
+    attach_username_validation,
+    is_allowed_username_input,
+    warn_invalid_username,
+)
 
 
 class CatalogPanelMixin:
@@ -137,18 +144,23 @@ class CatalogPanelMixin:
         self.catalog_view_button.pack(side=tk.RIGHT)
         self.catalog_suffix_row = ttk.Frame(parent)
         self.catalog_suffix_row.grid(row=1, column=0, sticky="ew", pady=(4, 0))
-        ttk.Checkbutton(
-            self.catalog_suffix_row,
-            text=t("catalog.show_deleted"),
-            variable=self.catalog_show_deleted_var,
-            command=self._on_catalog_suffix_toggle,
-        ).pack(side=tk.LEFT)
-        ttk.Checkbutton(
-            self.catalog_suffix_row,
-            text=t("catalog.show_inactive"),
-            variable=self.catalog_show_inactive_var,
-            command=self._on_catalog_suffix_toggle,
-        ).pack(side=tk.LEFT, padx=(8, 0))
+        style = ttk.Style(self.root)
+        style.configure("CatalogMode.TMenubutton", padding=(6, 1))
+        style.configure(
+            "CatalogModeActive.TMenubutton",
+            padding=(6, 1),
+            foreground="#b3261e",
+            font=("Segoe UI", 9, "bold"),
+        )
+        self.catalog_suffix_button = ttk.Menubutton(
+            self.catalog_suffix_row, style="CatalogMode.TMenubutton"
+        )
+        suffix_menu = tk.Menu(self.catalog_suffix_button, tearoff=False)
+        self._fill_catalog_suffix_menu(suffix_menu)
+        self.catalog_suffix_button.configure(menu=suffix_menu)
+        self.catalog_suffix_button.pack(side=tk.LEFT)
+        Tooltip(self.catalog_suffix_button, t("catalog.suffix_tooltip"))
+        self._update_catalog_suffix_button()
         filter_row = ttk.Frame(parent)
         filter_row.grid(row=2, column=0, sticky="ew", pady=(6, 6))
         filter_row.columnconfigure(0, weight=1)
@@ -156,9 +168,10 @@ class CatalogPanelMixin:
             filter_row, textvariable=self.catalog_filter_var
         )
         self.catalog_filter_entry.grid(row=0, column=0, sticky="ew")
+        attach_username_validation(self.catalog_filter_entry, self.catalog_filter_var)
         bind_edit_context_menu(
             self.catalog_filter_entry,
-            after_change=self._on_catalog_filter_pasted,
+            after_change=lambda: self.root.after_idle(self._on_catalog_filter_pasted),
         )
         for sequence in ("<Control-v>", "<Control-V>", "<<Paste>>"):
             self.catalog_filter_entry.bind(
@@ -193,12 +206,8 @@ class CatalogPanelMixin:
         )
         self.catalog_list_scroll.grid(row=3, column=1, sticky="ns")
         self.catalog_list.configure(yscrollcommand=self.catalog_list_scroll.set)
-        self.catalog_list.bind(
-            "<ButtonRelease-1>", lambda _event: self._load_catalog()
-        )
-        self.catalog_list.bind(
-            "<Double-Button-1>", lambda _event: self._open_and_load_catalog_account()
-        )
+        self.catalog_list.bind("<ButtonRelease-1>", self._on_catalog_list_release)
+        self.catalog_list.bind("<Double-Button-1>", self._on_catalog_double_click)
         self.catalog_list.bind("<Button-3>", self._show_catalog_menu)
         self.catalog_tree = ttk.Treeview(
             parent, show="tree", selectmode="extended"
@@ -215,11 +224,11 @@ class CatalogPanelMixin:
         self.catalog_tree.bind(
             "<<TreeviewSelect>>", lambda _event: self._load_catalog()
         )
-        self.catalog_tree.bind(
-            "<Double-Button-1>", lambda _event: self._open_and_load_catalog_account()
-        )
+        self.catalog_tree.bind("<Double-Button-1>", self._on_catalog_double_click)
         self.catalog_tree.bind("<Button-3>", self._show_catalog_menu)
         self._setup_catalog_drag_and_drop()
+        # After the drag-and-drop release handler (it returns "break" while dragging).
+        self.catalog_tree.bind("<ButtonRelease-1>", self._on_catalog_tree_release, add="+")
         self._apply_catalog_view_visibility()
         self.catalog_menu = tk.Menu(self.root, tearoff=False)
         menu = self.catalog_menu
@@ -248,19 +257,29 @@ class CatalogPanelMixin:
         menu.add_command(label=t("menu.catalog.delete"), command=self._disable_catalog_account)
         menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
         menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
+        menu.add_command(label=t("quar.menu.add"), command=self._catalog_quarantine_account)
         menu.add_separator()
         # 4. Its folder on disk
         menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
         menu.add_command(label=t("card.copy_path"), command=self._catalog_copy_path)
+        preview_menu = tk.Menu(menu, tearoff=False)
+        preview_menu.add_command(label=t("preview.last_post"), command=lambda: self._catalog_preview("post"))
+        preview_menu.add_command(label=t("preview.last_reel"), command=lambda: self._catalog_preview("reel"))
+        menu.add_cascade(label=t("preview.menu"), menu=preview_menu)
         menu.add_command(label=t("fsops.move_account"), command=self._catalog_move_selected)
         self._catalog_move_menu_index = menu.index("end")
         menu.add_separator()
         # 5. Maintenance
         menu.add_command(label=t("scan.account"), command=self._sync_account)
+        menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        menu.add_command(
+            label=t("chrome.verify_recent"), command=lambda: self._chrome_scan_prepare(recent_check=48)
+        )
         menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         menu.add_separator()
         # 6. Destructive, on its own
         menu.add_command(label=t("trash.delete"), command=self._catalog_delete_to_trash)
+        menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
 
 
     def _clear_catalog_filter(self) -> None:
@@ -278,6 +297,9 @@ class CatalogPanelMixin:
             if len(found) == 1:
                 self.username_var.set(found[0].username)
                 self._apply_username_identity(found[0].username)
+            return
+        if not is_allowed_username_input(pasted):
+            warn_invalid_username(self.root, pasted)  # neither box takes a link
             return
         self.catalog_filter_var.set(pasted)
         self.username_var.set(pasted)
@@ -356,31 +378,82 @@ class CatalogPanelMixin:
             self.catalog_suffix_row.grid_remove()
 
 
+    _CATALOG_SUFFIX_MODES = (
+        "normal", "deleted", "inactive", "both",
+        None,
+        "only_deleted", "only_inactive", "only_both",
+    )
+
+    def _fill_catalog_suffix_menu(self, menu: tk.Menu) -> None:
+        """Radio entries of the folder-suffix mode (shared by the button and the folder context menu)."""
+
+        for mode in self._CATALOG_SUFFIX_MODES:
+            if mode is None:
+                menu.add_separator()
+                continue
+            menu.add_radiobutton(
+                label=t(f"catalog.mode.{mode}"),
+                variable=self.catalog_suffix_mode_var,
+                value=mode,
+                command=self._on_catalog_suffix_toggle,
+            )
+
+    def _catalog_suffix_filter(self) -> tuple[bool, bool, str | tuple[str, ...] | None]:
+        """``(hide_deleted, hide_inactive, only_suffix)`` for the current mode."""
+
+        mode = self.catalog_suffix_mode_var.get()
+        if mode == "only_both":
+            return False, False, ("deleted", "inactive")
+        if mode == "only_deleted":
+            return False, False, "deleted"
+        if mode == "only_inactive":
+            return False, False, "inactive"
+        return (
+            mode not in ("deleted", "both"),
+            mode not in ("inactive", "both"),
+            None,
+        )
+
+    def _update_catalog_suffix_button(self) -> None:
+        mode = self.catalog_suffix_mode_var.get()
+        self.catalog_suffix_button.configure(
+            text=f"{t('catalog.suffix_button')}: {t(f'catalog.mode.{mode}')}",
+            style="CatalogMode.TMenubutton" if mode == "normal" else "CatalogModeActive.TMenubutton",
+        )
+
+
     def _on_catalog_suffix_toggle(self) -> None:
-        """Persist the "show -Deleted / -Inactive folders" checkboxes and redraw the tree."""
+        """Persist the folder-suffix mode, refresh the button and redraw the tree."""
 
         if is_gui_schema(self.connection):
-            for key, var in (
-                ("ui.catalog_show_deleted", self.catalog_show_deleted_var),
-                ("ui.catalog_show_inactive", self.catalog_show_inactive_var),
-            ):
-                self.connection.execute(
-                    """
-                    INSERT INTO app_settings (key, value, value_type, updated_at)
-                    VALUES (?, ?, 'BOOLEAN', datetime('now'))
-                    ON CONFLICT(key) DO UPDATE SET
-                        value = excluded.value,
-                        updated_at = excluded.updated_at
-                    """,
-                    (key, "1" if var.get() else "0"),
-                )
+            self.connection.execute(
+                """
+                INSERT INTO app_settings (key, value, value_type, updated_at)
+                VALUES ('ui.catalog_suffix_mode', ?, 'TEXT', datetime('now'))
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at
+                """,
+                (self.catalog_suffix_mode_var.get(),),
+            )
             self.connection.commit()
+        self._update_catalog_suffix_button()
         self._refresh_catalog()
 
 
     def _toggle_full_library(self) -> None:
         """Show/hide ARCHIVED accounts (on disk only, never downloaded by the app)."""
         self.catalog_service.include_archived = bool(self.show_library_var.get())
+        if is_gui_schema(self.connection):  # remembered for the next start
+            self.connection.execute(
+                """
+                INSERT INTO app_settings (key, value, value_type, updated_at)
+                VALUES ('ui.catalog_show_archived', ?, 'BOOLEAN', datetime('now'))
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                """,
+                ("1" if self.catalog_service.include_archived else "0",),
+            )
+            self.connection.commit()
         self._reload_catalog()
 
 
@@ -414,6 +487,8 @@ class CatalogPanelMixin:
                 )
         self.catalog_list.delete(0, tk.END)
         palette = getattr(self, "catalog_colors", _CATALOG_COLORS)
+        quarantine = self._quarantine_entries()
+        quarantined = {e.username.casefold() for e in quarantine}
         for entry in filtered:
             self.catalog_list.insert(tk.END, entry.username)
             colors = _catalog_entry_colors(
@@ -422,6 +497,8 @@ class CatalogPanelMixin:
                 today=entry.username.casefold() in today,
                 palette=palette,
             )
+            if entry.username.casefold() in quarantined:  # feat-uc2-33: its own colour
+                colors = {**colors, "background": palette.get("quarantine") or "#f9cb9c"}
             if colors:
                 self.catalog_list.itemconfig(tk.END, **colors)
             visible.append(entry.username)
@@ -431,6 +508,7 @@ class CatalogPanelMixin:
             in_batch=in_batch,
             today=today,
             focus_username=focus_username,
+            quarantine=quarantine,
         )
 
         scrolled_to_match = False
@@ -458,6 +536,7 @@ class CatalogPanelMixin:
         in_batch: set[str],
         today: set[str],
         focus_username: str | None = None,
+        quarantine=(),
     ) -> None:
         tree = getattr(self, "catalog_tree", None)
         if tree is None:
@@ -465,18 +544,22 @@ class CatalogPanelMixin:
         # Rebuilding collapses everything: remember what was open and where the view was.
         open_folders = self._open_catalog_folders(tree)
         tree_yview = tree.yview()[0]
+        quarantine_open = tree.exists(FOLDER_IID) and bool(tree.item(FOLDER_IID, "open"))
+        hidden_new = self._quarantine_hidden_usernames(list(quarantine))  # only inside 07.QUARANTINE
+        quarantined = {e.username.casefold() for e in quarantine}
         tree.delete(*tree.get_children())
         for key, color in self.catalog_colors.items():
             if color and key != "private_fg":
                 tree.tag_configure(key, background=color)
         tree.tag_configure("private", foreground=self.catalog_colors.get("private_fg") or "#7b1fa2")
         roots = build_catalog_tree(
-            list(entries),
+            [e for e in entries if e.username.casefold() not in hidden_new],
             unrouted_label=t("label.unrouted"),
             extra_folder_paths=None if query.strip() else self.catalog_service.list_empty_folder_paths(),
             # A search always looks everywhere; the checkboxes only declutter the browsing tree.
-            hide_deleted=not query.strip() and not self.catalog_show_deleted_var.get(),
-            hide_inactive=not query.strip() and not self.catalog_show_inactive_var.get(),
+            hide_deleted=False if query.strip() else self._catalog_suffix_filter()[0],
+            hide_inactive=False if query.strip() else self._catalog_suffix_filter()[1],
+            only_suffix=None if query.strip() else self._catalog_suffix_filter()[2],
         )
         match = query.strip().casefold()
 
@@ -504,13 +587,17 @@ class CatalogPanelMixin:
                             tags.append("inactive")
                         elif colors.get("background") == self.catalog_colors.get("favorite"):
                             tags.append("favorite")
+                    label = node.username
+                    if node.username.casefold() in quarantined:  # existing account also in quarantine
+                        tags = ["quarantine"]
+                        label = f"{node.username}  [{t('quar.flag.in_quarantine')}]"
                     if entry is not None and entry.is_private:
                         tags.append("private")
                     tree.insert(
                         parent,
                         tk.END,
                         iid=f"user:{node.username}",
-                        text=node.username,
+                        text=label,
                         tags=tuple(tags),
                     )
                     continue
@@ -521,6 +608,8 @@ class CatalogPanelMixin:
                     tree.item(folder_id, open=True)
 
         insert_nodes("", roots)
+        if quarantine:
+            self._insert_quarantine_nodes(tree, list(quarantine), query=query, was_open=quarantine_open)
         for folder_id in open_folders:
             if tree.exists(folder_id):
                 tree.item(folder_id, open=True)
@@ -570,6 +659,13 @@ class CatalogPanelMixin:
     def _show_catalog_menu(self, event: tk.Event) -> None:
         if self.catalog_view_mode == "tree":
             row = self.catalog_tree.identify_row(event.y)
+            if row == FOLDER_IID:
+                self._popup_quarantine_folder_menu(event)
+                return
+            if row.startswith(ENTRY_PREFIX):
+                self.catalog_tree.selection_set(row)
+                self._popup_quarantine_menu(event, int(row[len(ENTRY_PREFIX):]))
+                return
             if row.startswith("folder:"):
                 self._popup_folder_menu(event, row)
                 return
@@ -618,6 +714,66 @@ class CatalogPanelMixin:
         username = self._selected_catalog_username()
         if username is not None:
             _open_chrome_tab(_instagram_profile_url(username))
+
+
+    def _catalog_easy_on(self) -> bool:
+        check = getattr(self, "_easy_mode_on", None)
+        return bool(check()) if callable(check) else False
+
+
+    def _catalog_easy_repeat(self, key: str) -> bool:
+        """True when ``key`` was handled <350 ms ago (second click of a double click)."""
+        now = time.monotonic()
+        last = getattr(self, "_catalog_easy_last", ("", 0.0))
+        self._catalog_easy_last = (key, now)
+        return last[0] == key and now - last[1] < 0.35
+
+
+    def _on_catalog_double_click(self, _event: tk.Event | None = None) -> str | None:
+        entry_id = self._selected_quarantine_entry_id()
+        if entry_id is not None:
+            self._show_quarantine_info(entry_id)
+            return "break"
+        if self._catalog_easy_on():
+            return "break"  # easy mode already acted on the single click
+        self._open_and_load_catalog_account()
+        return None
+
+
+    def _on_catalog_list_release(self, event: tk.Event) -> None:
+        self._load_catalog()
+        if not self._catalog_easy_on() or event.state & 0x0005:
+            return
+        index = self.catalog_list.nearest(event.y)
+        box = self.catalog_list.bbox(index) if index >= 0 else None
+        if box is None or not (box[1] <= event.y <= box[1] + box[3]):
+            return  # click on the empty area under the last row
+        if self._catalog_easy_repeat(f"list:{index}"):
+            return
+        self._open_catalog_account()
+
+
+    def _on_catalog_tree_release(self, event: tk.Event) -> None:
+        """Easy mode: one click opens an account or folds/unfolds a container."""
+        if not self._catalog_easy_on() or event.state & 0x0005:  # Shift / Ctrl: multi-select
+            return
+        tree = self.catalog_tree
+        row = tree.identify_row(event.y)
+        if not row or self._catalog_easy_repeat(f"tree:{row}"):
+            return
+        if row.startswith(ENTRY_PREFIX):
+            return  # double click shows its information
+        if row.startswith("user:"):
+            self._load_catalog()
+            self._open_catalog_account()
+            return
+        try:
+            on_indicator = "indicator" in str(tree.identify("element", event.x, event.y))
+        except tk.TclError:
+            on_indicator = False
+        if on_indicator:
+            return  # the +/- arrow already toggled it
+        tree.item(row, open=not bool(tree.item(row, "open")))
 
 
     def _open_and_load_catalog_account(self) -> None:

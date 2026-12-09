@@ -21,7 +21,7 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 ## Operaciones de disco (feat 4)
 
 - `fsops.py` — `FsOperationService`: toda modificación de carpetas de la biblioteca pasa por aquí. `plan_*` (sin efectos) → `execute(plan)`:
-  por paso, fila en `fs_operations` (`PLANNED`) → `os.rename` → `DISK_DONE` → actualizar `catalog_folders`/`catalog_accounts` (prefijo) → `COMMITTED`.
+  `existing_unregistered_folder`/`adopt_folder` (v4.15.0) registran en el catálogo una carpeta que ya existe en disco sin tocarla. Por paso, fila en `fs_operations` (`PLANNED`) → `os.rename` → `DISK_DONE` → actualizar `catalog_folders`/`catalog_accounts` (prefijo) → `COMMITTED`.
   `recover()` resuelve pasos interrumpidos mirando el disco; `undo(op_group)` crea las operaciones inversas.
 - `fsops_plan.py` — `Plan`/`Step`/`Conflict` (códigos: `OFFLINE`, `OUTSIDE_ROOT`, `SRC_MISSING`, `DEST_EXISTS`, `DEST_IN_CATALOG`, `INVALID_NAME`, `INTO_ITSELF`, `IS_ROOT`, `NO_CHANGE`, `NO_PATH`, `ACCOUNT_IN_ACTIVE_BATCH`).
 - `compat_lite.py` — `mirror_to_lite`: solo actualiza `accounts_dir.path` donde difiere (idempotente); `compat.lite.enabled` lo desactiva.
@@ -40,7 +40,8 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 - `account_rename.py` — `plan_rename(account_id, new_username, survivor=auto|old|new, confirm_unverified=)` → `RenamePlan` (`RENAME` simple, `MERGE`, `STATUS_ONLY`).
   Simple: `RENAME_DIR` + misma fila de `catalog_accounts` + alias en `account_usernames` + reescritura de URLs de stories en lotes borrador.
   Fusión: ambos ids de Instagram deben coincidir (o confirmación explícita si falta uno); se conserva la ubicación aún en uso (no `09.DELETED`/`-Deleted`), luego la de más contenido;
-  `MERGE_DIR` (fichero a fichero con `merge.py`) + `RENAME_DIR`; en BD se re-apuntan lotes (filas del mismo lote se unen), alias e índice de ficheros y se elimina la fila sobrante.
+  `MERGE_DIR` (fichero a fichero con `merge.py`) + `RENAME_DIR`; en BD se re-apuntan lotes (filas del mismo lote se unen), alias e índice de ficheros y se elimina la fila sobrante. En filas del mismo lote, de cada URL repetida queda la más avanzada (`URL_RANK`). Si la BD falla, `_revert_disk` deshace el disco y repone `rel_path` (v4.44.2).
+  `plan_remove_leftover(id)` (v4.44.2): resto de una fusión; exige carpeta ausente y un `MERGE_DIR` `COMMITTED` suyo; bloqueos `FOLDER_ON_DISK`, `NOT_MERGED`, `NO_SURVIVOR`.
   Deshacer: `FsOperationService.undo` + `restore_after_undo` (snapshot en `account_lifecycle.payload`); `undo_blocker` explica por qué no se puede (p. ej. filas del mismo lote fusionadas).
 - `merge.py` — `plan_merge` / `execute_merge` / `can_undo` / `undo_merge`: `IDENTICAL`, `SUFFIXED` (`_1`), `DUPLICATE` (mismo `media_id` → `_duplicates/`), `MOVED`.
 - `owner_groups.py` — `find_owner_groups` (pistas `RENAME_PROBABLE`, `SAME_CATEGORY`, `CROSS_CATEGORY`, `ALL_DELETED`), `ignore_group`.
@@ -87,3 +88,10 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 
 ## v3.25 (feat-uc2-25)
 - `account_card.py`: `ensure_private_column`, `list_private_usernames`, `set_account_private`, `card_summary_text`; `CardData.is_private`; `save_card(private=)`.
+
+## Preview (feat uc2-30)
+
+- `last_media.py` — `list_media(account_dir, kind)` → lista ordenada (antiguo→nuevo; solo archivos con fecha en el nombre, o todos por mtime si ninguno la tiene) y `find_last_media(account_dir, kind)` → `LastMedia | None` (el último; solo lectura). Post = raíz de la cuenta; reel = subcarpeta `reels`. Gana la mayor fecha del nombre (`parse_instagram_filename`); sin nombres válidos, la mayor mtime.
+
+## Cuarentena (v4.46.0, feat-uc2-33)
+`rules.quarantine_folder_rel`; el escáner no entra en esa carpeta; `trash.add_quarantine_folder` (restaurar reabre la entrada) y `remove_from_catalog` conserva las cuentas con carpeta; `account_rename.plan_rename(allow_owner_mismatch=)` (solo *Unificar*), bloqueo `BOTH_QUARANTINED` y la entrada sigue a la cuenta (deshacer la devuelve).

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 from sqlite3 import IntegrityError
@@ -39,10 +40,12 @@ from ig_orchestrator.gui.batch_queue_service import (
     remove_queue_item,
     start_or_resume_queue,
 )
+from ig_orchestrator.gui.batches.restart import restart_batch
 from ig_orchestrator.gui.batch_resume_service import (
     AccountRuntimeProgress,
     ProblemUrlKind,
     activate_draft_batch,
+    awaiting_rename_run_message,
     complete_account_manually,
     delete_draft_batch,
     fail_account_manually,
@@ -65,6 +68,8 @@ from ig_orchestrator.gui.batch_transfer_service import (
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
+from ig_orchestrator.gui.run.run_monitor import RunMonitor, format_duration, run_config_lines
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.gui.process_runner import (
     build_manual_rename_command,
     build_run_continue_command,
@@ -77,6 +82,10 @@ from ig_orchestrator.gui.rename_folder_status import (
 from ig_orchestrator.gui.shared.helpers import (
     _ACCOUNT_PROGRESS_RE,
     _BATCH_COLUMNS,
+    _BOT_STATUS_RE,
+    _HTTP_STATUS_RE,
+    _RUN_STOP_RE,
+    _URL_RESULT_RE,
     _CATALOG_COLORS,
     _ITEM_PROGRESS_RE,
     _account_display_status,
@@ -108,6 +117,7 @@ from ig_orchestrator.gui.text_edit import (
     read_clipboard,
 )
 from ig_orchestrator.gui.theme import (
+    STATUS_TONE_BUSY,
     STATUS_TONE_IDLE,
     Tooltip,
     compact_icon_button,
@@ -120,6 +130,17 @@ from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
 )
+
+
+_RUN_NOISE_RE = re.compile(r"^(SQLite database:|Run continue processed|- .+: \w+ \d+/\d+ URLs)")
+
+
+def _log_eta_update(app) -> None:
+    """Log the refreshed estimate after a wait (bot stalled / HTTP pause)."""
+
+    monitor = getattr(app, "run_monitor", None)
+    if monitor is not None:
+        app._write_console(f"Tiempo estimado actualizado: {format_duration(monitor.estimate_seconds())}\n")
 
 
 class RunControllerMixin:
@@ -270,6 +291,13 @@ class RunControllerMixin:
             return
         if self.process_runner.is_running():
             return
+        if self.saved_batch_id is None and self.active_batch_id is not None:
+            message = awaiting_rename_run_message(
+                self.connection, self.active_batch_id, self.batch_name_var.get()
+            )
+            if message is not None:
+                messagebox.showinfo(t("run.awaiting_rename.title"), message)
+                return
 
         draft = BatchDraft(
             batch_name=self.batch_name_var.get(),
@@ -312,8 +340,22 @@ class RunControllerMixin:
         self._start_batch(batch_id)
 
 
-    def _start_batch(self, batch_id: int) -> None:
+    def _start_batch(
+        self,
+        batch_id: int,
+        *,
+        account_ids: frozenset[int] | None = None,
+        stop_after_failures: int = 0,
+    ) -> None:
+        """Run the batch; with ``account_ids`` only those accounts (right-click Run).
+
+        ``stop_after_failures`` (feat-gui-37, «Completar por bot») stops the run after that many
+        failed URLs in a row; 0 = never.
+        """
         if self.process_runner.is_running():
+            return
+        if self._quarantine_busy:  # feat-uc2-33: folders may be moving
+            messagebox.showinfo(t("quar.title"), t("quar.busy"), parent=self.root)
             return
 
         try:
@@ -350,11 +392,15 @@ class RunControllerMixin:
         self._update_batch_context()
         self.cancel_requested = False
         self.active_process_kind = "batch"
+        self.account_run_ids = account_ids
         self.rename_button.configure(state="disabled")
-        command = build_run_continue_command(batch_id, dry_run=self.last_run_was_dry_run)
-        self._write_console(
-            f"Ejecutando lote {batch_id}: {' '.join(command)}\n"
+        command = build_run_continue_command(
+            batch_id,
+            dry_run=self.last_run_was_dry_run,
+            account_ids=account_ids,
+            stop_after_failures=stop_after_failures,
         )
+        self._begin_run_monitor(batch_id, command, account_ids)
         self.account_progress_var.set("Cuentas: iniciando...")
         self.item_progress_var.set("Items: iniciando...")
         self._set_process_running(True)
@@ -377,13 +423,87 @@ class RunControllerMixin:
             messagebox.showerror("Ejecucion", str(exc))
 
 
+    def _begin_run_monitor(self, batch_id: int, command: list[str], account_ids) -> None:
+        """Log header (what runs, settings, ETA) and start the live status bar."""
+
+        self._last_logged_account = ""
+        self._run_notice = ""
+        self.run_monitor = None
+        names = ""
+        if account_ids:
+            marks = ",".join("?" for _ in account_ids)
+            rows = self.connection.execute(
+                f"SELECT username FROM accounts WHERE id IN ({marks}) ORDER BY id", sorted(account_ids)
+            ).fetchall()
+            names = ", ".join(str(r[0]) for r in rows)
+        what = f"Ejecutando {names} del batch {batch_id}" if account_ids else f"Ejecutando batch {batch_id}"
+        self._write_console(f"{what}: {' '.join(command)}\n")
+        try:
+            run_settings = load_run_settings(self.connection, self.settings)
+            monitor = RunMonitor(self.connection, batch_id, run_settings, account_ids=account_ids)
+        except Exception:  # noqa: BLE001 - the run must start even if the estimate fails
+            return
+        self._write_console("Configuración:\n")
+        self._write_console("".join(f"{line}\n" for line in run_config_lines(run_settings)), stamp=False)
+        self._write_console(f"Tiempo estimado: {format_duration(monitor.estimate_seconds())} (orientativo)\n")
+        self._progress_colors = None
+        self.run_monitor = monitor
+
+
+    def _log_eta_update(self) -> None:
+        monitor = getattr(self, "run_monitor", None)
+        if monitor is not None:
+            self._write_console(
+                f"Tiempo estimado actualizado: {format_duration(monitor.estimate_seconds())}\n"
+            )
+
+
     def _handle_process_output(self, line: str) -> None:
+        result_match = _URL_RESULT_RE.search(line)
+        if result_match:
+            self._handle_url_result(result_match)  # status bar only; the log does not repeat it
+            return
+        stop_match = _RUN_STOP_RE.search(line)
+        if stop_match:
+            self._handle_run_stop(int(stop_match.group("count")))
+            return
+        bot_match = _BOT_STATUS_RE.search(line)
+        if bot_match:
+            # The bot stopped answering: the run waits (no more URLs are sent).
+            stalled = bot_match.group("state") == "STALLED"
+            message = t("run.bot_stalled") if stalled else t("run.bot_resumed")
+            self._set_status_tone(STATUS_TONE_BUSY if stalled else STATUS_TONE_IDLE)
+            self._run_notice = message if stalled else ""
+            self._set_status(message)
+            self._write_console(message + "\n")
+            _log_eta_update(self)
+            return
+        http_match = _HTTP_STATUS_RE.search(line)
+        if http_match:
+            message = t("run.http_status", text=http_match.group("text").strip())
+            self._set_status_tone(STATUS_TONE_BUSY)
+            self._run_notice = message
+            self._set_status(message)
+            self._write_console(message + "\n")
+            _log_eta_update(self)
+            return
+        monitor = getattr(self, "run_monitor", None)
         account_match = _ACCOUNT_PROGRESS_RE.search(line)
         if account_match:
             self.account_progress_var.set(
                 f"Cuentas: {account_match.group('percentage')}% "
                 f"({account_match.group('current')}/{account_match.group('total')})"
             )
+            name = line.split("Processing account:", 1)[-1].strip()
+            if monitor is not None:
+                monitor.set_current(name)
+                self._run_notice = ""
+            if name != getattr(self, "_last_logged_account", ""):  # the CLI prints it twice
+                self._last_logged_account = name
+                self._write_console(
+                    f"Cuenta {account_match.group('current')}/{account_match.group('total')}: @{name}\n"
+                )
+            return
 
         item_match = _ITEM_PROGRESS_RE.search(line)
         if item_match:
@@ -393,15 +513,32 @@ class RunControllerMixin:
                 f"({item_match.group('current')}/{item_match.group('total')})"
             )
             self.item_progress_var.set(item_status)
-            self._set_status(item_status)
-            line = item_status + (" reintento" if item_match.group("retry") else "") + "\n"
+            if monitor is not None:
+                monitor.set_current(item_match.group("username").strip())
+                self._apply_run_snapshot()
+            else:
+                self._set_status(item_status)
+            return  # the status bar shows it; the log does not repeat it
+        if _RUN_NOISE_RE.match(line):
+            return
         self._write_console(line)
 
 
     def _handle_process_complete(self, batch_id: int, exit_code: int) -> None:
         self._stop_progress_poll()
+        account_run = self.account_run_ids is not None
+        self.account_run_ids = None
+        monitor = getattr(self, "run_monitor", None)
+        if monitor is not None:
+            try:
+                for summary_line in monitor.final_summary():
+                    self._write_console(summary_line + "\n")
+            except Exception:  # noqa: BLE001 - summary is informative only
+                pass
+        self._end_run_monitor()
         if self.cancel_requested:
             mark_batch_interrupted(self.connection, batch_id)
+        self._finish_bot_complete()  # feat-gui-37: no-op unless «Completar por bot» ran
         self._refresh_runtime_progress()
         self._reload_catalog()
         self.batch_ready_for_rename = (
@@ -415,7 +552,14 @@ class RunControllerMixin:
         self._set_process_running(False)
         if not cancelled and exit_code == 0 and not self.last_run_was_dry_run:
             self._auto_publish_after_run([batch_id])
-        if cancelled and self.paused_batch_id == batch_id:
+        if account_run:
+            text = getattr(self, "_bot_complete_summary", "") or t(
+                "acct.run.stopped" if cancelled else "acct.run.done", batch=batch_id
+            )
+            self._bot_complete_summary = ""
+            self._set_status(text)
+            self._write_console(text + "\n")
+        elif cancelled and self.paused_batch_id == batch_id:
             self.pause_button.configure(state="normal")
             self._set_pause_button_mode(True)
             self._set_status(f"Lote {batch_id} en pausa")
@@ -469,6 +613,25 @@ class RunControllerMixin:
         tip = getattr(self.pause_button, "tooltip", None)
         if tip is not None:
             tip.text = t("tooltip.resume" if resume else "tooltip.pause")
+        self._sync_run_pause_buttons()
+
+    def _sync_run_pause_buttons(self) -> None:
+        """Show one button in the Run cell: Run when idle, Pause/Resume otherwise."""
+        runner = getattr(self, "process_runner", None)
+        running_batch = bool(
+            runner is not None
+            and runner.is_running()
+            and getattr(self, "active_process_kind", None) == "batch"
+        )
+        show_pause = running_batch or getattr(self, "paused_batch_id", None) is not None
+        if not hasattr(self.pause_button, "grid_remove"):  # fakes in unit tests
+            return
+        if show_pause:
+            self.execute_button.grid_remove()
+            self.pause_button.grid()
+        else:
+            self.pause_button.grid_remove()
+            self.execute_button.grid()
 
     def _pause_single_batch(self) -> None:
         """Pause a batch run: stop the process, keep it resumable."""
@@ -487,6 +650,47 @@ class RunControllerMixin:
         self._set_pause_button_mode(False)
         if batch_id is not None:
             self._start_batch(batch_id)
+
+    def _restart_batch(self) -> None:
+        """Reset the current batch to PENDING and run it again from scratch."""
+
+        if self.process_runner.is_running():
+            messagebox.showwarning(
+                t("warning"), t("batch.restart.running"), parent=self.root
+            )
+            return
+        batch_id = self.paused_batch_id or self.active_batch_id
+        row = (
+            self.connection.execute(
+                "SELECT status FROM input_batches WHERE id = ?", (batch_id,)
+            ).fetchone()
+            if batch_id is not None
+            else None
+        )
+        if row is None or str(row["status"]) == "DRAFT":
+            messagebox.showwarning(
+                t("warning"), t("batch.restart.none"), parent=self.root
+            )
+            return
+        if not messagebox.askyesno(
+            t("batch.restart.title"), t("batch.restart.confirm"), parent=self.root
+        ):
+            return
+        try:
+            result = restart_batch(self.connection, batch_id)
+        except ValueError as exc:
+            messagebox.showerror(t("batch.restart.title"), str(exc), parent=self.root)
+            return
+        self.paused_batch_id = None
+        self._set_pause_button_mode(False)
+        self._set_status_tone(STATUS_TONE_IDLE)
+        self._write_console(
+            f"Lote {batch_id} reiniciado: {result.urls_reset} URLs y "
+            f"{result.accounts_reset} cuentas en PENDING "
+            f"({result.download_records_discarded} registros de descarga descartados; "
+            "los archivos del disco no se tocan).\n"
+        )
+        self._start_batch(batch_id)
 
     def _toggle_pause_resume(self) -> None:
         if self.paused_batch_id is not None and not self.process_runner.is_running():

@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v3.26.0** — cierre de la serie v3 (tags `v3.2.0` … `v3.26.0`). Los cambios nuevos van en la serie v4 (rama `v4/main`) |
+| Versión | **v4.53.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -28,6 +28,7 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | **sc2** | `ManualRenameFiles` (renombrado externo). Sustituido por `renaming/` (feat 9); sigue disponible como motor `legacy_sc2`. |
 | **bdsc1** | `accounts_lite.sqlite` / `accounts_complete.sqlite` en `G:`. Solo se importan una vez (feat 3) y, si `compat.lite.enabled`, se mantiene un espejo de `accounts_lite`. |
 | **inst1** | Laptop 24/7 que descarga lotes; **pc1** = PC principal. Se registran en `instances`. |
+| **Estado de cuentas** | `account_status/`: `profile_id` en el HTML anónimo de `instagram.com/<cuenta>/` (UA `curl`) = existe; 200 sin él o 404 = no existe; red/otro HTTP = `UNKNOWN`. Una página de login o un cambio de HTML de Instagram daría falsos «no existe»: revisar antes de mover cuentas en masa. Un 429 detiene el análisis (un 429 real no se ha probado). |
 | **Almacén (staging)** | Carpeta local opcional con cuentas renombradas pendientes de volcar a `G:`. |
 | **Papelera** | `LIBRARY\.trash`. |
 | **Índice** | `media_index`: por cada fichero de la biblioteca guarda `(account_id, kind, media_id, taken_at, owner_id, ext, suffix)`; permite renombrar sin `G:`. |
@@ -42,8 +43,10 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | `settings.py` | Lectura de `.env`. | |
 | `input/` | Parser/importador de lotes JSON y clasificador de URLs. | |
 | `db/` | Conexión, esquema v2, **migraciones aditivas** (`gui_migrations.py`), repositorios (`instances_repository.py`…), adaptadores v2. | `_patch_gui_schema`, `_patch_library_schema`, `_add_column_if_missing` |
-| `orchestration/` | Orquestadores de descarga, reintentos, política (`processing_policy`). | |
-| `telegram/` | Telethon y parser de respuestas del bot. | |
+| `orchestration/` | Orquestadores de descarga, reintentos, política (`processing_policy`), comprobación anónima de existencia de posts (`post_availability`, v4.3.0: `Media not found` + página de error de Instagram → `MEDIA_REMOVED` sin reintentos; si no, máx. 3). | |
+| `http_fallback/` | Respaldo HTTP (v4.20.0): `client.py` (API `/media/<id>/info/`), `coordinator.py` (reglas de cuenta, aparcado, modo final, bot caído, 401/403/429), `schedule.py` (franja nocturna, variación), `probe.py` (URL de prueba), `manual.py` (hilo de la GUI: *Descargar por HTTP* de las modales y *Completar por http…*, v4.21.0), `store.py` (tabla `http_downloads`). Enganche: `AccountOrchestrator`/`BatchOrchestrator` reciben `fallback=`; `UrlJobProcessor.process_http`. | |
+| `telegram/` | Telethon y parser de respuestas del bot. Desde v4.16.0: pausa entre URLs (`between_urls_seconds`) y guarda de bot sin respuesta (`stall_guard_enabled`): `BotConversationService` recuerda la URL muda (`_unanswered`), la siguiente espera `stall_probe_delay_seconds`; si también es muda entra en modo espera (`_wait_for_bot_recovery`, `status_callback` → marcador `[GUI_BOT_STATUS]`), recoge la respuesta tardía de la anterior (`_collect_late_answer` → `BotConversationResult.late_results`, que cierra `UrlJobProcessor`) y la de la actual; atribución por `reply_to`. Desde v4.4.0 las respuestas llegan por eventos `NewMessage` (con sondeo de respaldo cada 1,5 s) y Telethon usa `cryptg`. Desde v4.10.0: `telemetry/report.py` genera el informe de ejecución de un lote (SQL sobre `url_job_attempts` + reglas de recomendación) y `gui/batches/execution_report.py` lo muestra (menú *Lote* y clic derecho en el modal de lotes). Desde v4.9.0: con `run.retry.global_queue` las URLs fallidas quedan `RETRY_PENDING` con `next_retry_at` y el lote las reintenta al final en una ronda global (`BatchOrchestrator._process_retry_round`, `AccountOrchestrator.process_account(only_job_id=)`); `NO_BOT_RESPONSE` tiene tope propio. Desde v4.8.0: una URL termina por conteo de items / descripción / silencio breve (`completion_mode`), con plazos de primera respuesta por tipo y plazo total renovable, y se ignoran los mensajes del bot con id menor que el enviado (rezagados de la URL anterior). Desde v4.7.0: ajustes `run.*` (ver «Claves de `app_settings`»). Desde v4.6.0: telemetría (`telemetry/`, tablas `url_job_attempts`, `bot_message_events`, `run_wait_events` en la base de la GUI; `TELEMETRY_LEVEL`, `TELEMETRY_RETENTION_DAYS`). Desde v4.5.0: reels > 50 MB por enlace directo (`large_file.py`, error `FILE_TOO_LARGE_DOWNLOAD_FAILED`). Desde v4.4.1: un fichero por `(nombre, tamaño)`, miniaturas sin nombre solo como respaldo, descargas en paralelo, carpeta propia (`TELEGRAM_DOWNLOAD_TEMP_FOLDER`) y vigilante opcional (`TELEGRAM_WATCHER_FALLBACK`, off). | |
+| `quarantine/` | Cuarentena de cuentas (v4.46.0): `verify` (existe / no existe / dudoso con cuenta de control), `guard` (comprobación en la ejecución), `service` (registro y URLs), `disk` (carpeta `07.QUARANTINE`), `actions` (continuar, renombrado, paso previo a renombrar), `exchange` (package). GUI en `gui/quarantine/`. | |
 | `filesystem/` | Watcher, clasificación y movimiento de descargas, `story_inbox`. | |
 | `reports/` | Reporte Markdown. | |
 | `library/` | **Catálogo = disco**: rutas, escáner, operaciones de disco con diario, ciclo de vida, renombre de usernames, fusión, papelera, ficha, auditoría, importación bdsc1, espejo lite. | ver §3 |
@@ -64,7 +67,7 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 | `rules.py` | Reglas de sc1 configurables (`library.*`): carpetas no-cuenta (incluye `.trash`), subcarpetas de medios, extensiones, profundidad. |
 | `filenames.py` | Parser de nombres `AAAA-MM-DD HH.MM.SS {media_id}_{owner}{sufijo}.{ext}`. |
 | `account_lifecycle.py` | «Eliminada en Instagram»: mover a carpeta `-Deleted`/eliminadas con destino editable; restaurar; sugerir; etiquetar. **El estado sigue a la carpeta** tras un `MOVE_DIR` hecho desde la app: `location_kind` (deleted/inactive/normal), `_transition` (reglas: a `-Deleted` → DELETED; a `-Inactive` → INACTIVE; de `-Deleted`/`-Inactive` a normal → estado previo, según el **origen**), `preview_status_changes` (vista previa), `sync_with_location` (aplica; filas `DELETE`/`INACTIVATE`/`RESTORE` en `account_lifecycle`), `affected_accounts(grupo)`; se llama desde `gui/library/fsops_actions._run_plan` y tras deshacer. |
-| `account_rename.py` | «Cambió de username»: renombrar la cuenta (misma PK) o fusionarla con otra; reasigna `media_index`. |
+| `account_rename.py` | «Cambió de username»: renombrar la cuenta (misma PK) o fusionarla con otra; reasigna `media_index`; une las filas de un mismo lote (gana la URL completada); si la base falla, deshace el cambio en disco. `plan_remove_leftover` quita del catálogo una cuenta ya fusionada en disco cuya fila quedó. |
 | `merge.py` | Fusión de carpetas sin sobrescribir (idéntico → omitir; mismo `media_id` → `_duplicates`; mismo nombre distinto tamaño → sufijo) con manifiesto para deshacer. |
 | `owner_groups.py` | Detección y resolución de ids de Instagram repetidos. |
 | `folder_suggestions.py` | Sugerencias de carpeta destino (inversas `X ↔ X-Deleted/-Inactive`, hasta 3; crea la hermana si falta) y búsqueda de carpetas por nombre. Usado por `gui/library/folder_picker.pick_folder`. |
@@ -90,6 +93,9 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 
 ---
 
+- **`chrome_scan/` (feat-gui-42, v4.48.0):** `job.py` construye el job `ig-scan-job/1` (sin Tk) y `result.py` valida `ig-scan-result/1` y lo convierte en un `BatchDraft`; `gui/chrome_scan/mixin.py` solo dibuja los diálogos. Contrato y límites en `chrome_scan/MODULE.md`.
+- **`userscript/` (feat-gui-43, v4.49.0):** el userscript de Tampermonkey vive en el repo (`userscript/tampermonkey-save-url.js`, reglas en `userscript/CLAUDE.md`). Incluye el **runner de job** (fase 2): máquina de estados en `GM_setValue`, una sola pestaña con carga completa por cuenta, stories primero, posts+reels con corte por media id (BigInt), aborta todo el job ante 429/401/403/checkpoint. Entrada del job y salida del resultado por pegado, o por el **puente HTTP local** (feat-gui-44, v4.50.0): `chrome_scan/bridge.py` (`ThreadingHTTPServer` solo en 127.0.0.1, puerto efímero, token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos, se apaga con el resultado final / Cancelar / a las 12 h; el hilo solo encola eventos y la ventana los lee con `after()`) y el botón «🔌 Conectar» del script (grupo «Automatic» del panel, feat-gui-46) (`GM_xmlhttpRequest` a 127.0.0.1, código de enlace `puerto:token`). **Verificar recientes (feat-gui-45, v4.51.0):** con `recent_check` 24/48 el script sigue escaneando hasta ver N no fijados por grid (posts y Reels) y devuelve en `gaps` los que están en el grid, son `<=` corte y no están en `known_recent_ids`; el importador los trata como URLs (marcadas «recuperadas»). **Modos de velocidad (feat-gui-47, v4.53.0):** `chrome_scan/speed.py` (Intenso/Medio/Moderado; rangos de espera entre cuentas y entre pasos/likes editables en *Configuración > Chrome*, claves `chrome.speed.<modo>.*` y `chrome.speed.default` en `app_settings`); el modo elegido en el diálogo viaja en el job (`options.speed_mode` + los dos rangos). Chrome no configura nada; en un job el script ignora el enfriamiento de stories de «⚙ Story». Ajuste `chrome.confirm_before_save` (Configuración > Chrome, por defecto sí). Núcleo puro probado con `node userscript/tests/test_pure_core.js`.
+
 ## 3. Modelo de datos (bdapp)
 
 Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **aditivos e idempotentes**):
@@ -97,7 +103,9 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 | Grupo | Tablas |
 |---|---|
 | Lotes y descargas (v2) | `batches`, `batch_accounts`, `batch_urls`, `batch_runs`, `batch_queues`, `batch_queue_items`, `downloaded_files`, `bot_errors`, `duplicate_urls`, tablas de estados (`*_statuses`), `url_sources`, `media_types`, `publication_types` |
+| Estado de cuentas (v4.13) | `account_check_runs` (`folder_id`, `folder_rel`, `state` RUNNING/STOPPED/RATE_LIMITED/COMPLETED, `stop_reason`, `total`), `account_check_results` (`run_id`, `account_id`, `username`, `rel_path`, `status` PENDING/AVAILABLE/UNAVAILABLE/UNKNOWN, `http_status`, `detail`, `checked_at`, `source_run_id` = respuesta copiada de otro análisis reciente, ver `accountcheck.reuse_hours` en `app_settings`, 48 h por defecto); creadas por `account_status/schema.py`; `rel_path` es donde estaba la cuenta al analizar y «movida» se deduce de la ruta actual del catálogo |
 | Catálogo | `catalog_accounts` (`username`, `instagram_user_id`, `folder_id`, `status_id`, `is_favorite`, `start_init_date`, `rel_path`, contadores, `last_media_at`, `disk_state`, `scan_state`, `dir_mtime_*`, `notes`, `is_private` (cuenta privada de Instagram; columna añadida en caliente como `notes`), `previous_rel_path`, `deleted_at`, `legacy_lite_id`), `catalog_folders` (`rel_path`, `kind`), `catalog_account_statuses` (ENABLED, INACTIVE, DISABLED, CHANGED, ARCHIVED, DELETED), `account_usernames`, `account_lifecycle`, `owner_dup_ignored`, `path_roots` (`LIBRARY`, `WORKING`, `TELEGRAM_DESKTOP`, `FINAL_BASE`) |
+| Cuarentena (v4.46.0) | `quarantine_entries` (una `ACTIVE` por cuenta; estados ACTIVE/RELEASED/DELETED/HANDED_OVER; `disk_state` PENDING_MOVE/IN_QUARANTINE/RETURNED/TRASHED; caso A sin descargas, B con descargas), `quarantine_urls`, `quarantine_events`; estado de cuenta de lote `QUARANTINED`, error interno `ACCOUNT_QUARANTINED`, `trash_items.quarantine_entry_id`. Esquema en `quarantine/schema.py` |
 | Disco | `fs_operations` (diario), `scan_runs`, `scan_findings`, `library_import_issues`, `trash_items` |
 | Índice | `media_index`, `media_index_state` |
 | Renombrado | `rename_runs`, `rename_run_accounts` (incluye columnas de pendiente: `manual_path`, `destination`, `account_id`, `spec`, `resolved`) |
@@ -108,27 +116,35 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 `disk_state`: `PRESENT`, `MISSING`, `TRASHED`, `UNKNOWN`. `media_index.kind`: 0 raíz, 1 reels, 2 story, 3 highlights; `ext`: 0 jpg, 1 jpeg, 2 mp4; `taken_at`: fecha del nombre como segundos naive.
 Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NOT EXISTS` / `_add_column_if_missing`) y comprueba que una base antigua se actualiza. Se hace copia de seguridad antes de la migración de biblioteca v3.
 
+### Intercambio: revisiones del paquete (v4.41.0, feat-gui-38)
+
+Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1, 2…), cada entrada de `files[]` añadida después lleva `rev` y cada cuenta actualizada `updated_revision`. `publish_update.update_published_package` copia primero los ficheros y reescribe el manifiesto **al final** (atómico), así MAIN nunca ve un manifiesto sin sus ficheros. `exchange_publications.revision` y `exchange_imports.revision/batch_ids` (columnas aditivas, `_patch_library_schema`) dicen qué revisión hay en cada lado; `import_package` con `revision > importada` aplica solo la diferencia (verifica y copia solo las cuentas con `updated_revision` nuevo, actualiza las URLs de esas cuentas en el lote importado, las deja en *Por renombrar* y no repite los ficheros de revisiones previas). Un paquete sin `revision` vale 1. Limitaciones: la actualización se aplica al lote que se importó (necesita `exchange_imports.batch_ids` o el `imported.json`); no se puede actualizar un paquete borrado de la compartida ni uno que MAIN importó bajo otro nombre sin esos datos.
+
 ### Claves de `app_settings`
 
 | Clave | Para qué |
 |---|---|
 | `ui.*` | Idioma, tema, vista del catálogo, colores, posición de ventana, paneles visibles |
-| `processing.stories_first` | Barridas de stories |
-| `notify.*` | Aviso por Telegram al terminar lote |
+| `processing.stories_first` | Barridas de stories. Orden (v4.3.0): stories por prioridad y luego orden del lote (máx. 2 reintentos por story, `STORY_MAX_RETRIES`); resto de menor a mayor número de URLs pendientes (empate: más reels, menos posts, cuenta no nueva, orden del lote). Lógica en `processing_policy.stories_sweep_accounts` / `non_story_sweep_accounts`; prioridad y «cuenta nueva» se leen de `batch_accounts` (`load_account_order_info`) |
+| `run.*` (v4.7.0) | Ajustes de ejecución (`orchestration/run_settings.py`, pestaña *Ejecución*): reintentos, bot/descargas, vigilante, enlace grande, comprobación de Instagram, Telethon, telemetría. Precedencia GUI > `.env` > defecto; solo se guardan las diferencias; `RunSettings.apply_to(Settings)` los aplica al arrancar `run_continue`/`--run`. La base v1 los ignora |
+| `notify.*` | Aviso al terminar lote / error del bot. `notify.bot_token` + `notify.bot_chat_id` (v4.27.0): si ambos están rellenos se envía por la Bot API (suena en el móvil); si no, por Telethon al `notify.target` (a «me» nunca suena). El token vive solo en SQLite `data/` (no se commitea ni se loguea). |
 | `stories.inbox_path`, `stories.accounts_db_path` | Stories Inbox y ruta de `accounts_lite` (usada por el espejo) |
 | `retention.downloaded_files` | Retención de la tabla de ficheros |
 | `compat.lite.enabled` | Mantener actualizado `accounts_lite` (1/0) |
 | `library.deleted_folder_rel`, `library.deleted_keep_group`, `library.*` (reglas) | Carpeta de eliminadas y reglas del escáner |
 | `renaming.engine` (`integrated`/`legacy_sc2`), `renaming.preview` | Motor y vista previa |
 | `trash.retention_days` | Días de retención de la papelera (0 = sin límite) |
+| `run.quarantine.*`, `library.quarantine_folder_rel` | Cuarentena: automática, URLs para comprobar antes (30), errores seguidos (3), lista de errores, cuenta de control; carpeta (`07.QUARANTINE`, sin ajuste en la GUI) |
 | `staging.root`, `staging.after_rename` (`ASK`/`STAGING`/`LIBRARY`) | Almacén |
 
 ---
 
 ## 4. Invariantes y reglas de diseño (no romper)
 
+- **Regla de renombrado (v4.30.0):** ningún archivo descargado que solo tenga media id (`{id}.ext`) pasa al destino (`G:`/almacén) sin que el usuario lo haya aceptado o permitido. La app ofrece modales (fecha de inicio por carpeta, «solo mover» con confirmación) para decidir; si no hay decisión, la carpeta no se mueve (`NEEDS_DECISION`).
+
 1. **bdapp es la fuente de verdad.** Nada se lee de `accounts_lite` para decidir; el espejo es solo de salida y se puede apagar.
-2. **Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService`** (plan → vista previa → ejecutar, con diario y deshacer). Excepciones documentadas: renombrado/mover de descargas (`renaming/`), volcado (`staging/`) y papelera (`trash.py`), que tienen su propia lógica de seguridad.
+2. **Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService`** (plan → vista previa → ejecutar, con diario y deshacer). Excepciones documentadas: renombrado/mover de descargas (`renaming/`), volcado (`staging/`) papelera (`trash.py`) y las carpetas de cuarentena (`quarantine/disk.py`: nunca sobrescribe y el escáner no entra en `07.QUARANTINE`), que tienen su propia lógica de seguridad.
 3. **Nunca sobrescribir.** Choques de nombre → conflicto o sufijo, nunca reemplazo.
 4. **Rutas relativas** a `LIBRARY` en la base. La letra de unidad cambia sin migrar nada.
 5. **Una cuenta = una PK.** Renombrar el username no cambia el id; el índice usa `account_id`.
@@ -150,7 +166,8 @@ Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NO
 | **Almacén** | `destination=staging` → `staged_accounts` → `Pendiente de volcar a G:…` → `StagingService.dump`. |
 | **Sincronizar** | `LibraryScanner` → hallazgos → *Aceptar/Ignorar*. |
 | **Mover/renombrar carpetas, arrastrar** | `FsOperationService.plan_*` → `confirm_plan` (modal) → `execute` → `_after_fsops_change` (espejo lite, recarga del catálogo). |
-| **Instancias** | `exchange`: `publish` (paquete + manifiesto en la compartida) → `pull`/`result_import` en el PC principal. |
+| **Preview** | `library/last_media.py` (`list_media` ordena por fecha del nombre, si no hay por mtime; `find_last_media` = el último; navegación `<`/`>`/←/→ desde v4.33.0) + `gui/library/media_preview.py` (modal; disco y decodificación en hilos). Dependencias nuevas: `pillow`, `opencv-python-headless`. v4.32.0. |
+| **Instancias** | `exchange`: `publish` (paquete + manifiesto en la compartida) → `pull`/`result_import` en el PC principal. Desde v4.31.0 la auto-publicación exige `pendientes ≤ exchange.auto_publish_max_pending` (def. 10; pendiente = URL que no está `COMPLETED` ni `FAILED_FINAL`; `publish.split_by_pending`). Un lote ya `PUBLISHED` no se republica (`unpublished_batches`); para reabrirlo, SQL en `inst_sync/sql/`. |
 
 ---
 
@@ -188,6 +205,11 @@ Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NO
 |---|---|
 | PR `v3/integration` → `master` | Abierto al cerrar la serie (v3.26.0). |
 | «Eliminar carpeta vacía» | Hecho en v3.16 (`plan_delete_empty_folder`). |
+| inst_sync (v4.18.0; dos partes desde v4.18.1) | `inst_sync/` (fuera del paquete). Parte 1 `empujar.bat` (en el PC principal, `sync.py --empujar`, destino en `destino.txt`): espeja por red `src`, `tools`, `inst_sync`, `pyproject.toml` y `requirements.txt` hacia la instancia y avisa si hace falta la parte 2 (sin tocar su Python ni su base). Parte 2 `sincronizar.bat` (en la instancia): `pip`, `sql/*.sql` y migraciones; los SQL no se ejecutan por red porque la base usa WAL. Nunca toca `.env`, `data`, `logs`, `reports`, `config`, `.venv` ni sesiones. El estado (hash de requirements, SQL aplicados, versión) vive en `inst_sync/estado.json` de la instancia. No probado en `inst1` real; el batch debe estar detenido (se pregunta, no se detecta). |
+| Renew (v4.17.0) | Solo probado con bibliotecas temporales. Renombra **en sitio** ficheros de `G:` (irreversible; probar con una copia). Necesita `G:` accesible (no usa el índice) y el Owner Id en el catálogo. Los ficheros ya renombrados de la carpeta no se usan como referencia: los solo-id se reparten entre el primer post y la fecha del lote. Se guarda sin columna nueva (`is_new_account=0` + `rename_start_init_date`, sin owner/ruta) y se infiere al recargar. |
+| Cuarentena (v4.46.0) | La existencia se deduce de la página pública del perfil sin sesión: Instagram puede cambiarla o limitarla (entonces el resultado es dudoso y no se actúa). El cambio de username no se detecta solo. La revisión es manual. El tratamiento específico de los casos A y B queda para otro feat (el dato ya se guarda). La base v1/CLI no tiene cuarentena. Los movimientos de carpetas de cuarentena no están en el diario de `fs_operations` (no tienen *Deshacer*; se revierten con *Sacar de cuarentena* o la papelera). No probado con Instagram, `G:` ni dos instancias reales. |
+| Descarga HTTP / bot caído (v4.20.0) | `http_fallback/` (ver su `CLAUDE.md`). Usa un endpoint privado de Instagram: puede cambiar sin aviso, la cuenta de la sesión puede limitarse y la cookie se guarda en claro en `app_settings` (base local). Solo posts y reels. Los contadores viven en memoria (se pierden al reanudar). **Estado del bot (v4.30.1):** `http_fallback/bot_health.py` (UP/SUSPECT/DOWN) y compuerta en `UrlJobProcessor.process` (DOWN no envía; solo la comprobación del coordinador, `health.checking()`). En la BD v2, `url_jobs.last_error_type` es FK a `bot_errors`: todo código que escribe el código debe tener fila (códigos internos con `is_active=0`; `lookups.optional_id_for` avisa si falta; test que recorre los `last_error_type="…"`). Solo probado contra Instagram real en la POC; bot caído, franja nocturna y 429 solo con simulados. Un 403 en el CDN se trata como URL caducada (se pide la info otra vez). |
+| Bot sin respuesta (v4.16.0) | Solo probado con un bot simulado. La atribución de respuestas desordenadas usa `reply_to`; sin él, los mensajes se asignan a la URL más antigua. El modo espera no tiene límite de tiempo (se sale con Pausar/Detener); una URL muda de hace más de 5 min ya no cuenta como sospecha. |
 | Probar con `G:` real | Renombrado sin `G:`, almacén/volcado, publicar/importar con inst1 y papelera **solo probados con copias/datos sintéticos**. |
 | Fusión genérica carpeta↔carpeta | **Descartada** por riesgo (reasignar cuentas de grupos fusionados); solo existe la fusión de cuentas (feat 7). |
 | Papelera | Hecho en v3.16: retención configurable (avisa, nunca borra sola) y «quitar también del catálogo». |
@@ -207,5 +229,5 @@ Cambiar el esquema: añade el parche en `gui_migrations.py` (`CREATE TABLE IF NO
 | ¿Qué cambió y cuándo? ¿Qué se probó? | `CHANGELOG.md` |
 | ¿Por qué se diseñó así / qué se decidió y qué no se hizo? | `tasks/done/v3/feat-*.md` (sección «Resultado de la implementación») y `docs/v3-status.md`, `docs/plan-v3-features.md` |
 | ¿Cómo está organizado el código y la base? | este documento + `MODULE.md` de cada paquete + `docs/modularizacion_v2.md` |
-| Reglas de trabajo y comandos | `CLAUDE.md`, `Agents.md` |
+| Reglas de trabajo y comandos | `CLAUDE.md` (globales) y `CLAUDE.md` del paquete (por área); `Agents.md` para otras IAs |
 | Plan inicial del proyecto | `tasks/done/PLAN.md` (histórico) |

@@ -7,7 +7,7 @@ Panel izquierdo: lista/árbol de cuentas históricas.
 - `panel.py` — mixin widgets + handlers
 - `service.py` — lectura/escritura SQLite (sin Tk)
 - `colors.py` — paleta
-- `tree.py` — `build_catalog_tree` (`hide_deleted`/`hide_inactive` ocultan carpetas `-Deleted`/`-Inactive` solo en el árbol; `folder_suffix_kind`, `path_is_hidden`). `_refresh_catalog_tree` conserva carpetas expandidas y scroll (`_open_catalog_folders`). Casillas (desmarcadas por defecto) en `panel.py` (`_on_catalog_suffix_toggle`), ajustes `ui.catalog_show_deleted`/`ui.catalog_show_inactive`.
+- `tree.py` — `build_catalog_tree` (`hide_deleted`/`hide_inactive` ocultan carpetas `-Deleted`/`-Inactive` solo en el árbol; `folder_suffix_kind`, `path_is_hidden`). `_refresh_catalog_tree` conserva carpetas expandidas y scroll (`_open_catalog_folders`). `only_suffix` (str o tupla) deja solo las carpetas con ese sufijo; `path_has_suffix`. Botón de menú «Carpetas» (reemplaza las dos casillas desde v4.34.0) en `panel.py`: `_fill_catalog_suffix_menu` (compartido con el clic derecho de carpeta), `_catalog_suffix_filter`, `_on_catalog_suffix_toggle`; ajuste `ui.catalog_suffix_mode` (`normal|deleted|inactive|both|only_deleted|only_inactive|only_both`; si no existe, se deriva de los antiguos `ui.catalog_show_deleted`/`ui.catalog_show_inactive`).
 
 ## Estado que lee / escribe (en App)
 Lee: `connection`, `catalog_entries`, `catalog_view_mode`, `catalog_colors`, `accounts`

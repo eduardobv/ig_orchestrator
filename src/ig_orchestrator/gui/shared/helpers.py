@@ -41,6 +41,13 @@ _BATCH_COLUMNS = (
 _ACCOUNT_PROGRESS_RE = re.compile(
     r"\[(?P<current>\d+)/(?P<total>\d+)\s*\|\s*(?P<percentage>\d+)%\]"
 )
+_BOT_STATUS_RE = re.compile(r"\[GUI_BOT_STATUS\]\s+(?P<state>STALLED|RESUMED)")
+_HTTP_STATUS_RE = re.compile(r"\[GUI_HTTP_STATUS\]\s+(?P<text>.+)")
+_URL_RESULT_RE = re.compile(
+    r"\[GUI_URL_RESULT\]\s+(?P<username>[^:]+):\s+(?P<result>OK|FAIL)"
+    r"(?:\s+(?P<detail>[A-Za-z0-9_]+))?(?P<retry>\s+retry)?"
+)
+_RUN_STOP_RE = re.compile(r"\[GUI_RUN_STOP\]\s+(?P<count>\d+)")
 _ITEM_PROGRESS_RE = re.compile(
     r"\[GUI_ITEM_PROGRESS\]\s+(?P<username>[^:]+):\s+"
     r"(?P<percentage>\d+)%\s+\((?P<current>\d+)/(?P<total>\d+)\)"
@@ -63,12 +70,27 @@ def _gui_setting(connection: Connection, key: str, default: str) -> str:
     return str(row["value"])
 
 
-async def _send_test_telegram(settings: Settings, target: str) -> None:
-    from ig_orchestrator.telegram.notify_service import send_ephemeral_notification
+async def _send_test_telegram(
+    settings: Settings,
+    target: str,
+    *,
+    bot_token: str = "",
+    bot_chat_id: str = "",
+) -> None:
+    import asyncio
 
-    await send_ephemeral_notification(
-        settings, "Instagram Orchestrator: prueba de notificación", target=target
+    from ig_orchestrator.telegram.notify_service import (
+        send_bot_api_message,
+        send_ephemeral_notification,
     )
+
+    text = "Instagram Orchestrator: prueba de notificación"
+    if bot_token.strip() and bot_chat_id.strip():
+        await asyncio.to_thread(
+            send_bot_api_message, bot_token.strip(), bot_chat_id.strip(), text
+        )
+        return
+    await send_ephemeral_notification(settings, text, target=target)
 
 
 def _suggest_batch_name() -> str:
@@ -353,6 +375,7 @@ def _draft_signature(draft: BatchDraft) -> tuple[object, ...]:
                 account.start_now_date,
                 account.is_new_account,
                 account.is_catalog_update,
+                account.is_renew,
                 account.owner_id,
                 account.start_init_date,
                 account.destination_path,
@@ -372,9 +395,10 @@ def _new_account_rename_parameters(
             owner_id=account.owner_id,
             start_init_date=account.start_init_date,
             destination_path=account.destination_path,
+            renew=account.is_renew,
         )
         for account in accounts
-        if account.is_new_account
+        if account.is_new_account or account.is_renew
     )
 
 
@@ -387,11 +411,20 @@ def _account_display_status(
             return "Nueva", "pending"
         if account.is_catalog_update:
             return "Catálogo", "pending"
+        if account.is_renew:
+            return "Renew", "pending"
         if account.download_stories or account.urls:
             return "Preparada", "pending"
         return "Vacia", "failed"
+    if runtime.renamed:
+        return t("acct.status.renamed", done=runtime.completed_items, total=runtime.total_items), "completed"
+    if runtime.status == "QUARANTINED":
+        return t("acct.status.quarantined", done=runtime.completed_items, total=runtime.total_items), "quarantine"
     if runtime.status == "COMPLETED":
-        return f"Completada {runtime.completed_items}/{runtime.total_items}", "completed"
+        text = f"Completada {runtime.completed_items}/{runtime.total_items}"
+        if runtime.failed_items:
+            text += " · " + t("acct.status.failed_urls", count=runtime.failed_items)
+        return text, "completed"
     if runtime.status == "INCOMPLETE":
         return (
             f"Incompleta {runtime.completed_items}/{runtime.total_items}",
@@ -513,7 +546,11 @@ __all__ = [
     "_ACCOUNT_PROGRESS_RE",
     "_BATCH_COLUMNS",
     "_CATALOG_COLORS",
+    "_BOT_STATUS_RE",
+    "_HTTP_STATUS_RE",
     "_ITEM_PROGRESS_RE",
+    "_RUN_STOP_RE",
+    "_URL_RESULT_RE",
     "_account_display_status",
     "_batch_column_samples",
     "_batch_mode_details",

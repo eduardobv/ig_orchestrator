@@ -15,7 +15,10 @@ from ig_orchestrator.gui.account_catalog_service import (
     filter_catalog_entries,
     list_usernames_active_on_date,
 )
+from ig_orchestrator.gui.batch_accounts.estimate import estimate_batch_seconds
 from ig_orchestrator.gui.batch_draft import AccountDraft, BatchDraft
+from ig_orchestrator.gui.run.run_monitor import format_duration, telemetry_averages
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.gui.batch_draft_service import (
     BatchDraftValidationError,
     inspect_account_draft,
@@ -130,6 +133,10 @@ class BatchAccountsPanelMixin:
         header.columnconfigure(0, weight=1)
         ttk.Label(header, text=t("label.batch_accounts")).pack(side=tk.LEFT)
         ttk.Label(header, textvariable=self.batch_count_var).pack(side=tk.RIGHT)
+        ttk.Label(header, textvariable=self.batch_urls_var).pack(side=tk.RIGHT, padx=(0, 12))
+        eta_label = ttk.Label(header, textvariable=self.batch_eta_var)
+        eta_label.pack(side=tk.RIGHT, padx=(0, 12))
+        Tooltip(eta_label, t("tooltip.batch_eta"))
         filter_row = ttk.Frame(parent)
         filter_row.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.batch_filter_entry = ttk.Entry(
@@ -185,13 +192,31 @@ class BatchAccountsPanelMixin:
         self.tree.configure(yscrollcommand=batch_scroll.set)
         self.tree.bind("<<TreeviewSelect>>", lambda _event: self._load_selected_row())
         self.tree.bind("<Button-3>", self._show_batch_menu)
-        self.tree.bind(
-            "<Double-Button-1>",
-            lambda _event: self._open_selected_problem_urls(),
-        )
+        self.tree.bind("<Double-Button-1>", self._on_batch_double_click)
         self.batch_menu = tk.Menu(self.root, tearoff=False)
         self.batch_menu.add_command(
+            label="Abrir en Chrome", command=self._open_selected_account_in_chrome
+        )
+        self.batch_menu.add_separator()
+        # feat-run-40: Run / Stop / Rename together (MAIN instance only).
+        self.batch_menu.add_command(
+            label=t("acct.menu.run"), command=self._run_selected_accounts
+        )
+        self.batch_menu.add_command(
+            label=t("acct.menu.stop"), command=self._stop_selected_accounts_run
+        )
+        self.batch_menu.add_command(
+            label=t("acct.menu.rename"), command=self._rename_selected_accounts
+        )
+        self.batch_menu.add_separator()
+        self.batch_menu.add_command(
             label="Completar", command=self._complete_selected_account
+        )
+        self.batch_menu.add_command(
+            label=t("botc.menu"), command=self._complete_selected_by_bot
+        )
+        self.batch_menu.add_command(
+            label="Completar por http…", command=self._complete_selected_by_http
         )
         self.batch_menu.add_command(
             label="Pausar (mover a lote guardado)…",
@@ -202,6 +227,10 @@ class BatchAccountsPanelMixin:
             command=self._move_selected_accounts_to_new_batch,
         )
         self.batch_menu.add_separator()
+        self.batch_menu.add_command(
+            label="Ver URLs pendientes…",
+            command=lambda: self._open_account_problem_urls("pending"),
+        )
         self.batch_menu.add_command(
             label="Ver URLs completadas…",
             command=lambda: self._open_account_problem_urls("completed"),
@@ -216,6 +245,13 @@ class BatchAccountsPanelMixin:
         )
         self.batch_menu.add_separator()
         self.batch_menu.add_command(
+            label=t("quar.menu.add"), command=self._quarantine_selected_account_manually
+        )
+        self.batch_menu.add_command(
+            label=t("quar.menu.batch_info"), command=self._open_batch_quarantine_info
+        )
+        self.batch_menu.add_separator()
+        self.batch_menu.add_command(
             label="Abrir carpeta",
             command=self._open_selected_account_folder,
         )
@@ -224,6 +260,7 @@ class BatchAccountsPanelMixin:
         self.tree.tag_configure("processing", foreground="#0969da")
         self.tree.tag_configure("pending", foreground="#57606a")
         self.tree.tag_configure("failed", foreground="#cf222e")
+        self.tree.tag_configure("quarantine", foreground="#8a4b08")
         # v1.26.5: Subir, Bajar y Duplicar se conservan en los metodos, pero sus
         # botones se ocultan porque el orden visible pasa a ser el de procesamiento.
         self.delete_button = ttk.Button(
@@ -268,6 +305,7 @@ class BatchAccountsPanelMixin:
         for display_order, (index, account) in enumerate(visible):
             runtime = self.runtime_progress.get(account.username.casefold())
             status, tag = _account_display_status(account, runtime)
+            tags = (tag, "run_current") if account.username.casefold() == getattr(self, "_run_hl_user", "") else (tag,)
             iid = str(index)
             values = (
                 account.username,
@@ -278,10 +316,10 @@ class BatchAccountsPanelMixin:
                 account.start_now_date or self.default_date_var.get(),
             )
             if self.tree.exists(iid):
-                self.tree.item(iid, values=values, tags=(tag,))
+                self.tree.item(iid, values=values, tags=tags)
                 self.tree.move(iid, "", display_order)
             else:
-                self.tree.insert("", tk.END, iid=iid, values=values, tags=(tag,))
+                self.tree.insert("", tk.END, iid=iid, values=values, tags=tags)
         self.tree.selection_remove(*self.tree.selection())
         for index, account in visible:
             if account.username.casefold() in selected_usernames:
@@ -293,6 +331,13 @@ class BatchAccountsPanelMixin:
 
     def _update_batch_count(self) -> None:
         total = len(self.accounts)
+        self.batch_urls_var.set(
+            t(
+                "label.batch_urls",
+                count=sum(len([u for u in a.urls if u.strip()]) for a in self.accounts),
+            )
+        )
+        self._update_batch_eta()
         visible = len(self.tree.get_children()) if getattr(self, "tree", None) else total
         query = ""
         if getattr(self, "batch_filter_var", None) is not None:
@@ -303,6 +348,21 @@ class BatchAccountsPanelMixin:
             )
             return
         self.batch_count_var.set(t("label.batch_count", count=total))
+
+
+    def _update_batch_eta(self) -> None:
+        if getattr(self, "batch_eta_var", None) is None:
+            return
+        try:
+            seconds = estimate_batch_seconds(
+                self.accounts,
+                self.runtime_progress,
+                load_run_settings(self.connection, self.settings),
+                telemetry_averages(self.connection),
+            )
+        except Exception:  # noqa: BLE001 - the table must refresh even if the estimate fails
+            seconds = None
+        self.batch_eta_var.set(t("label.batch_eta", time=format_duration(seconds)))
 
 
     def _reveal_batch_row(self, index: int) -> None:
@@ -379,6 +439,7 @@ class BatchAccountsPanelMixin:
         self.catalog_update_var.set(
             account.is_catalog_update and not account.is_new_account
         )
+        self._set_renew(account.is_renew and not account.is_new_account)
         self.owner_id_var.set(account.owner_id)
         self.start_init_date_var.set(account.start_init_date)
         self.destination_path_var.set(account.destination_path)
@@ -419,6 +480,7 @@ class BatchAccountsPanelMixin:
                 start_now_date=account.start_now_date,
                 is_new_account=account.is_new_account,
                 is_catalog_update=account.is_catalog_update,
+                is_renew=account.is_renew,
                 owner_id=account.owner_id,
                 start_init_date=account.start_init_date,
                 destination_path=account.destination_path,

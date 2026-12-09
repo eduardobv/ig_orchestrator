@@ -30,6 +30,7 @@ from ig_orchestrator.exchange.manifest import (
     write_manifest,
 )
 from ig_orchestrator.exchange.pull import _copy_verified, _prune_empty_dirs
+from ig_orchestrator.quarantine.exchange import hand_over_published
 
 PUBLISHABLE_STATUSES = ("AWAITING_RENAME", "COMPLETED", "PARTIAL")
 ProgressCallback = Callable[[int, int], None]
@@ -94,6 +95,63 @@ def write_publish_settings(conn: sqlite3.Connection, auto: bool, mode: str) -> N
             (key, value, kind),
         )
     conn.commit()
+
+
+MAX_PENDING_SETTING = "exchange.auto_publish_max_pending"
+DEFAULT_MAX_PENDING = 10
+# A URL in any other status can still be downloaded, so the batch is not finished.
+FINAL_URL_STATUSES = ("COMPLETED", "FAILED_FINAL")
+
+
+def read_max_pending(conn: sqlite3.Connection) -> int:
+    """Most pending URLs a batch may have to be published automatically (0 = only finished batches)."""
+
+    row = conn.execute("SELECT value FROM app_settings WHERE key = ?", (MAX_PENDING_SETTING,)).fetchone()
+    try:
+        return max(0, int(str(row[0]).strip())) if row is not None else DEFAULT_MAX_PENDING
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_PENDING
+
+
+def write_max_pending(conn: sqlite3.Connection, value: int) -> None:
+    conn.execute(
+        "INSERT INTO app_settings (key, value, value_type, updated_at) VALUES (?, ?, 'INTEGER', datetime('now'))"
+        " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        (MAX_PENDING_SETTING, str(max(0, int(value)))),
+    )
+    conn.commit()
+
+
+def pending_url_counts(conn: sqlite3.Connection, batch_ids: list[int]) -> dict[int, int]:
+    """URLs per batch that are not ``COMPLETED`` or ``FAILED_FINAL`` (still to be downloaded)."""
+
+    counts = {int(b): 0 for b in batch_ids}
+    if not counts:
+        return counts
+    marks = ",".join("?" for _ in counts)
+    finals = ",".join("?" for _ in FINAL_URL_STATUSES)
+    rows = conn.execute(
+        f"SELECT ba.batch_id, COUNT(*) FROM batch_urls bu"
+        f" JOIN batch_accounts ba ON ba.id = bu.batch_account_id"
+        f" JOIN batch_url_statuses s ON s.id = bu.status_id"
+        f" WHERE ba.batch_id IN ({marks}) AND s.code NOT IN ({finals}) GROUP BY ba.batch_id",
+        (*counts, *FINAL_URL_STATUSES),
+    )
+    for batch_id, total in rows:
+        counts[int(batch_id)] = int(total)
+    return counts
+
+
+def split_by_pending(
+    conn: sqlite3.Connection, batch_ids: list[int]
+) -> tuple[list[int], dict[int, int], int]:
+    """``(publishable, blocked {batch_id: pending}, limit)`` for the automatic publication."""
+
+    limit = read_max_pending(conn)
+    counts = pending_url_counts(conn, batch_ids)
+    allowed = [b for b in batch_ids if counts.get(int(b), 0) <= limit]
+    blocked = {int(b): counts[int(b)] for b in batch_ids if counts.get(int(b), 0) > limit}
+    return allowed, blocked, limit
 
 
 def unpublished_batches(conn: sqlite3.Connection) -> list[tuple[int, str, str]]:
@@ -272,4 +330,5 @@ def publish_batches(
     result.files = done
     result.bytes = total_bytes
     _record(conn, result.package_id, batch_ids, "PUBLISHED", path=str(final_dir), files=done, size=total_bytes)
+    hand_over_published(conn, batch_ids, final_dir.name)  # feat-uc2-33: MAIN takes over the quarantine
     return result

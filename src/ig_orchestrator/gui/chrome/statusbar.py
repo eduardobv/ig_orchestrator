@@ -107,6 +107,7 @@ from ig_orchestrator.gui.text_edit import (
     first_clipboard_line,
     read_clipboard,
 )
+from ig_orchestrator.gui.run.run_monitor import build_status_text, load_progress_colors
 from ig_orchestrator.gui.theme import (
     STATUS_TONE_BUSY,
     STATUS_TONE_COLORS,
@@ -124,11 +125,14 @@ from ig_orchestrator.orchestration.processing_policy import (
 )
 
 
+RUN_HIGHLIGHT_TAG = "run_current"
+
+
 class StatusBarMixin:
     """Mixin: console, status bar, enable/disable while running."""
 
-    def _write_console(self, text: str) -> None:
-        stamped = _timestamp_console_text(text)
+    def _write_console(self, text: str, *, stamp: bool = True) -> None:
+        stamped = _timestamp_console_text(text) if stamp else text
         log = getattr(self, "log_window", None)
         if log is not None:
             log.append(stamped)
@@ -188,8 +192,81 @@ class StatusBarMixin:
             pass
 
 
+    # -- run progress line + live status text (feat-run-41) -----------------
+    def _paint_progress(self) -> None:
+        canvas = getattr(self, "progress_canvas", None)
+        if canvas is None:
+            return
+        fraction = getattr(self, "_progress_fraction", 0.0)
+        color = getattr(self, "_progress_color", "")
+        try:
+            canvas.delete("all")
+            width, height = canvas.winfo_width(), canvas.winfo_height()
+            if color and fraction > 0:
+                canvas.create_rectangle(0, 0, int(width * min(1.0, fraction)), height, fill=color, width=0)
+        except tk.TclError:
+            pass
+
+
+    def _apply_run_snapshot(self) -> None:
+        monitor = getattr(self, "run_monitor", None)
+        if monitor is None:
+            return
+        try:
+            snap = monitor.snapshot()
+        except Exception:  # noqa: BLE001 - never break the run because of the bar
+            return
+        colors = getattr(self, "_progress_colors", None) or load_progress_colors(self.connection)
+        self._progress_colors = colors
+        self._progress_fraction = snap.account_fraction
+        self._progress_color = colors["ok"]  # one colour only: the tone no longer changes it
+        self._update_run_highlight(snap.username, self._progress_color)
+        text = build_status_text(snap)
+        notice = getattr(self, "_run_notice", "")
+        self.status_bar_var.set(f"{text}  ·  {notice}" if notice else text)
+        self._paint_progress()
+
+
+    def _update_run_highlight(self, username: str, color: str | None) -> None:
+        """Paint the account being processed in the bar colour (visual mark, not selection)."""
+
+        tree = getattr(self, "tree", None)
+        if tree is None:
+            return
+        key = username.casefold() if color else ""
+        changed = key != getattr(self, "_run_hl_user", "")
+        self._run_hl_user = key
+        try:
+            if color:
+                red, green, blue = (int(color[i : i + 2], 16) for i in (1, 3, 5))
+                dark_text = (0.299 * red + 0.587 * green + 0.114 * blue) > 150
+                tree.tag_configure(RUN_HIGHLIGHT_TAG, background=color, foreground="#000000" if dark_text else "#ffffff")
+            target = None
+            for iid in tree.get_children():
+                tags = tuple(tag for tag in tree.item(iid, "tags") if tag != RUN_HIGHLIGHT_TAG)
+                if key and str(tree.item(iid, "values")[0]).casefold() == key:
+                    tags = tags + (RUN_HIGHLIGHT_TAG,)
+                    target = iid
+                tree.item(iid, tags=tags)
+            if changed and target is not None:
+                tree.see(target)
+        except (tk.TclError, ValueError, IndexError):
+            pass
+
+
+    def _end_run_monitor(self) -> None:
+        self._update_run_highlight("", None)
+        self.run_monitor = None
+        self._run_notice = ""
+        self._progress_fraction = 0.0
+        self._progress_color = ""
+        self._paint_progress()
+
+
     def _set_status(self, text: str) -> None:
         self.status_var.set(text)
+        if getattr(self, "run_monitor", None) is not None:
+            return  # the live run text owns the bar while a run is monitored
         bar = getattr(self, "status_bar_var", None)
         if bar is not None:
             accounts = getattr(self, "account_progress_var", None)
@@ -224,6 +301,9 @@ class StatusBarMixin:
         self.cancel_button.configure(state=button_states.get("stop", "disabled"))
         self.rename_button.configure(state=button_states.get("rename", "disabled"))
         self.rename_manual_button.configure(state=button_states.get("rename_manual", "disabled"))
+        sync = getattr(self, "_sync_run_pause_buttons", None)
+        if sync is not None:
+            sync()
 
         # The lots dialog stays reachable during a batch/sequence so pending
         # queue items can be removed before they start.

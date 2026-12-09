@@ -64,6 +64,7 @@ SELECT
     bas.code AS status,
     ba.sort_order,
     ba.priority,
+    ba.renamed_at,
     ba.created_at,
     ba.updated_at
 FROM batch_accounts ba
@@ -80,6 +81,7 @@ BEGIN
         rename_owner_id = NEW.rename_owner_id,
         rename_start_init_date = NEW.rename_start_init_date,
         rename_destination_path = NEW.rename_destination_path,
+        renamed_at = NEW.renamed_at,
         working_folder_rel = NEW.working_folder,
         status_id = COALESCE(
             (SELECT id FROM batch_account_statuses WHERE code = NEW.status),

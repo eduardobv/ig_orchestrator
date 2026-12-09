@@ -39,6 +39,20 @@ from ig_orchestrator.gui.batch_queue_service import (
     remove_queue_item,
     start_or_resume_queue,
 )
+from ig_orchestrator.gui.batches.extract import (
+    ExtractCompletedError,
+    extract_completed_accounts,
+    list_completed_usernames,
+    suggest_extract_name,
+)
+from ig_orchestrator.gui.batches.eta import (
+    average_seconds_per_url,
+    estimate_seconds,
+    format_batch_date,
+    format_duration,
+    pending_url_counts,
+)
+from ig_orchestrator.gui.batches.restart import restart_batch
 from ig_orchestrator.gui.batch_resume_service import (
     AccountRuntimeProgress,
     ProblemUrlKind,
@@ -57,6 +71,8 @@ from ig_orchestrator.gui.batch_resume_service import (
     mark_batch_interrupted,
     resolve_account_download_folder,
 )
+from ig_orchestrator.gui.batches.execution_report import open_execution_report
+from ig_orchestrator.telemetry.report import has_report_data
 from ig_orchestrator.gui.batches.manage import (
     BatchManageError,
     create_empty_draft_batch,
@@ -124,9 +140,10 @@ from ig_orchestrator.gui.text_edit import (
     read_clipboard,
 )
 from ig_orchestrator.gui.theme import Tooltip, compact_icon_button, icon_button
-from ig_orchestrator.gui.treeview_sort import bind_treeview_sort
+from ig_orchestrator.gui.shared.treeview_sort import _sort_key, bind_treeview_sort
 from ig_orchestrator.input.batch_creation_service import DuplicateBatchNameError
 from ig_orchestrator.models import AccountHistoryStatus
+from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.orchestration.processing_policy import (
     read_stories_first_enabled,
     write_stories_first_enabled,
@@ -135,6 +152,14 @@ from ig_orchestrator.orchestration.processing_policy import (
 
 class BatchesDialogMixin:
     """Mixin: saved/executed batches dialog (list, accounts detail, batch management)."""
+
+    def _open_current_execution_report(self) -> None:
+        """Lote > Informe de ejecución: current batch, else the latest measured one."""
+
+        batch_id = self.active_batch_id or self.saved_batch_id
+        if batch_id is not None and not has_report_data(self.connection, batch_id):
+            batch_id = None
+        open_execution_report(self.root, self.connection, batch_id)
 
     def _open_pending_batches(self) -> None:
         dialog = tk.Toplevel(self.root)
@@ -175,15 +200,33 @@ class BatchesDialogMixin:
             tab.columnconfigure(0, weight=1)
             tab.rowconfigure(0, weight=1)
 
-        columns = ("date", "name", "id", "status", "urls", "progress")
+        columns = ("id", "name", "status", "urls", "eta", "date", "progress")
         column_defs = (
-            ("date", "Fecha", 170, "w"),
-            ("name", "Nombre", 240, "w"),
             ("id", "Batch ID", 75, "w"),
+            ("name", "Nombre", 240, "w"),
             ("status", "Estado", 120, "w"),
             ("urls", "URLs", 70, "e"),
+            ("eta", "Tiempo Estimado", 120, "e"),
+            ("date", "Fecha", 170, "w"),
             ("progress", "Cuentas", 250, "w"),
         )
+        column_titles = {column: title for column, title, _w, _a in column_defs}
+        eta_seconds: dict[str, float | None] = {}
+        tree_resorters: dict[int, object] = {}
+        cell_font = tkfont.nametofont("TkDefaultFont")
+
+        def fit_columns(tree: ttk.Treeview) -> None:
+            """Size every column to its widest content (heading included)."""
+            padding = 24
+            for column in columns:
+                widest = cell_font.measure(column_titles[column]) + 18  # sort arrow
+                for item in tree.get_children(""):
+                    widest = max(widest, cell_font.measure(str(tree.set(item, column))))
+                tree.column(column, width=widest + padding, stretch=column == "progress")
+
+        def _eta_key(iid: str):
+            seconds = eta_seconds.get(iid)
+            return (0, seconds) if seconds is not None else (1, 0)
 
         def make_tree(parent: ttk.Frame, *, selectmode: str = "browse") -> ttk.Treeview:
             tree = ttk.Treeview(
@@ -195,6 +238,14 @@ class BatchesDialogMixin:
             for column, title, width, anchor in column_defs:
                 tree.heading(column, text=title)
                 tree.column(column, width=width, anchor=anchor)
+            tree_resorters[id(tree)] = bind_treeview_sort(
+                tree,
+                columns,
+                title_for=lambda column: column_titles[column],
+                key_for=lambda iid, column, tr=tree: (
+                    _eta_key(iid) if column == "eta" else _sort_key(tr.set(iid, column))
+                ),
+            )
             tree.grid(row=0, column=0, sticky="nsew")
             scroll = ttk.Scrollbar(
                 parent,
@@ -243,20 +294,35 @@ class BatchesDialogMixin:
         def fill_tree(tree: ttk.Treeview, rows, empty_label: ttk.Label) -> None:
             for item in tree.get_children():
                 tree.delete(item)
+            pending = pending_url_counts(self.connection)
+            average = average_seconds_per_url(self.connection)
+            try:
+                between = float(
+                    load_run_settings(self.connection, self.settings).between_urls_seconds
+                )
+            except Exception:
+                between = 2.0
             for summary in rows:
+                seconds = estimate_seconds(
+                    pending.get(summary.batch_id, 0), average, between
+                )
+                eta_seconds[str(summary.batch_id)] = seconds
                 tree.insert(
                     "",
                     tk.END,
                     iid=str(summary.batch_id),
                     values=(
-                        summary.batch_date,
-                        summary.batch_name,
                         summary.batch_id,
+                        summary.batch_name,
                         summary.display_status,
                         summary.url_count,
+                        format_duration(seconds),
+                        format_batch_date(summary.batch_date),
                         progress_text(summary),
                     ),
                 )
+            tree_resorters[id(tree)]()
+            fit_columns(tree)
             if rows:
                 empty_label.place_forget()
             else:
@@ -338,6 +404,81 @@ class BatchesDialogMixin:
                 f"Lote guardado {summary.batch_id} abierto para modificacion.\n"
             )
 
+        def load_selected() -> None:
+            """Cargar: open the batch in the main window without running it."""
+            summary = selected_active_summary()
+            if summary is None:
+                return
+            if self.process_runner.is_running():
+                messagebox.showwarning(
+                    t("batches.btn.load"), t("batch.restart.running"), parent=dialog
+                )
+                return
+            batch_id = summary.batch_id
+            try:
+                draft = load_batch_draft(self.connection, batch_id)
+            except ValueError as exc:
+                messagebox.showerror(t("batches.btn.load"), str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            self._load_persisted_draft(batch_id, draft)
+            if summary.is_awaiting_rename:
+                self.saved_batch_id = None
+                self.saved_draft_signature = None
+                self.active_batch_id = batch_id
+                self.batch_ready_for_rename = True
+                self._update_batch_context()
+                self.rename_button.configure(state="normal")
+            self._write_console(t("batches.load.done", id=batch_id))
+
+        def extract_completed_action() -> None:
+            summary = selected_active_summary()
+            if summary is None:
+                return
+            title = t("batches.extract.title")
+            if self.process_runner.is_running():
+                messagebox.showwarning(title, t("batches.extract.running"), parent=dialog)
+                return
+            completed = list_completed_usernames(self.connection, summary.batch_id)
+            if not completed:
+                messagebox.showwarning(title, t("batches.extract.none"), parent=dialog)
+                return
+            name = simpledialog.askstring(
+                title,
+                t("batches.extract.prompt", count=len(completed)),
+                initialvalue=suggest_extract_name(self.connection, summary.batch_id),
+                parent=dialog,
+            )
+            if name is None:
+                return
+            try:
+                result = extract_completed_accounts(
+                    self.connection, batch_id=summary.batch_id, target_name=name
+                )
+            except ExtractCompletedError as exc:
+                messagebox.showerror(title, str(exc), parent=dialog)
+                return
+            self._write_console(
+                t(
+                    "batches.extract.done",
+                    count=len(result.usernames),
+                    name=result.target_batch_name,
+                    id=result.target_batch_id,
+                )
+            )
+            after_change(changed={summary.batch_id})
+            select_batch(result.target_batch_id)
+            messagebox.showinfo(
+                title,
+                t(
+                    "batches.extract.done",
+                    count=len(result.usernames),
+                    name=result.target_batch_name,
+                    id=result.target_batch_id,
+                ),
+                parent=dialog,
+            )
+
         def resume_selected() -> None:
             summary = selected_active_summary()
             if summary is None:
@@ -356,6 +497,52 @@ class BatchesDialogMixin:
             except ValueError as exc:
                 messagebox.showerror("Ejecutar lote", str(exc), parent=dialog)
                 return
+            dialog.destroy()
+            self._load_persisted_draft(batch_id, draft)
+            self._start_batch(batch_id)
+
+        def restart_selected() -> None:
+            batch_id = selected_batch_id_from(
+                history_tree if current_is_history() else active_tree
+            )
+            if batch_id is None:
+                return
+            if self.process_runner.is_running():
+                messagebox.showwarning(
+                    t("warning"), t("batch.restart.running"), parent=dialog
+                )
+                return
+            row = self.connection.execute(
+                "SELECT status FROM input_batches WHERE id = ?", (batch_id,)
+            ).fetchone()
+            if row is None or str(row["status"]) == "DRAFT":
+                messagebox.showwarning(
+                    t("batch.restart.title"), t("batch.restart.none"), parent=dialog
+                )
+                return
+            if not messagebox.askyesno(
+                t("batch.restart.title"),
+                t("batch.restart.dialog_confirm").format(
+                    batch=batch_id, status=str(row["status"])
+                ),
+                icon="warning",
+                parent=dialog,
+            ):
+                return
+            try:
+                result = restart_batch(self.connection, batch_id)
+                draft = load_batch_draft(self.connection, batch_id)
+            except ValueError as exc:
+                messagebox.showerror(t("batch.restart.title"), str(exc), parent=dialog)
+                return
+            self._write_console(
+                f"Lote {batch_id} reiniciado: {result.urls_reset} URLs y "
+                f"{result.accounts_reset} cuentas en PENDING "
+                f"({result.download_records_discarded} registros de descarga descartados; "
+                "los archivos del disco no se tocan).\n"
+            )
+            self.paused_batch_id = None
+            self._set_pause_button_mode(False)
             dialog.destroy()
             self._load_persisted_draft(batch_id, draft)
             self._start_batch(batch_id)
@@ -751,6 +938,17 @@ class BatchesDialogMixin:
         ttk.Button(manage_row, text=t("batches.btn.delete"), command=delete_selected).pack(
             side=tk.LEFT, padx=(6, 0)
         )
+        ttk.Button(manage_row, text="Importar", command=import_batch).pack(
+            side=tk.LEFT, padx=(18, 0)
+        )
+        ttk.Button(manage_row, text="Exportar", command=export_selected_active).pack(
+            side=tk.LEFT, padx=(6, 0)
+        )
+        ttk.Button(
+            manage_row,
+            text="Ejecutado en otra instancia",
+            command=mark_elsewhere_selected,
+        ).pack(side=tk.LEFT, padx=(6, 0))
 
         detail_frame = ttk.LabelFrame(dialog, text=t("batches.detail"), padding=8)
         detail_frame.grid(row=2, column=0, sticky="nsew", padx=10, pady=(0, 4))
@@ -847,6 +1045,12 @@ class BatchesDialogMixin:
         ttk.Button(active_actions, text=t("batches.btn.edit"), command=recover_selected).pack(
             side=tk.RIGHT, padx=(0, 8)
         )
+        ttk.Button(active_actions, text=t("batches.btn.load"), command=load_selected).pack(
+            side=tk.RIGHT, padx=(0, 8)
+        )
+        ttk.Button(
+            active_actions, text=t("batches.btn.restart"), command=restart_selected
+        ).pack(side=tk.RIGHT, padx=(0, 8))
         ttk.Button(active_actions, text="Renombrar", command=rename_selected).pack(
             side=tk.RIGHT, padx=(0, 8)
         )
@@ -857,15 +1061,9 @@ class BatchesDialogMixin:
         ).pack(side=tk.RIGHT, padx=(0, 8))
         ttk.Button(
             active_actions,
-            text="Ejecutado en otra instancia",
-            command=mark_elsewhere_selected,
+            text=t("batches.btn.extract"),
+            command=extract_completed_action,
         ).pack(side=tk.RIGHT, padx=(0, 8))
-        ttk.Button(active_actions, text="Exportar", command=export_selected_active).pack(
-            side=tk.RIGHT, padx=(0, 8)
-        )
-        ttk.Button(active_actions, text="Importar", command=import_batch).pack(
-            side=tk.RIGHT, padx=(0, 8)
-        )
         ttk.Button(active_actions, text="Cerrar", command=dialog.destroy).pack(side=tk.LEFT)
 
         ttk.Button(
@@ -873,6 +1071,9 @@ class BatchesDialogMixin:
             text="Abrir (solo lectura)",
             command=open_history_selected,
         ).pack(side=tk.RIGHT)
+        ttk.Button(
+            history_actions, text=t("batches.btn.restart"), command=restart_selected
+        ).pack(side=tk.RIGHT, padx=(0, 8))
         ttk.Button(
             history_actions,
             text=t("batches.btn.restore"),
@@ -887,7 +1088,26 @@ class BatchesDialogMixin:
             side=tk.LEFT
         )
 
-        active_tree.bind("<Double-Button-1>", lambda _event: resume_selected())
+        def show_report_menu(tree: ttk.Treeview, event) -> None:
+            row = tree.identify_row(event.y)
+            if not row:
+                return
+            tree.selection_set(row)
+            menu = tk.Menu(dialog, tearoff=False)
+            menu.add_command(
+                label=t("report.menu"),
+                command=lambda: open_execution_report(dialog, self.connection, int(row)),
+            )
+            menu.add_command(label=t("batches.btn.restart"), command=restart_selected)
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+
+        for tree in (active_tree, history_tree):
+            tree.bind("<Button-3>", lambda event, tr=tree: show_report_menu(tr, event))
+        # v4.37.0: no double-click on an active batch (it launched Run by accident);
+        # execution only starts from the Run button.
         history_tree.bind("<Double-Button-1>", lambda _event: open_history_selected())
         notebook.bind("<<NotebookTabChanged>>", on_tab_changed)
 

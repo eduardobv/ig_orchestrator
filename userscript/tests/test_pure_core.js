@@ -1,0 +1,286 @@
+// Prueba el núcleo puro del runner de job (bloque PURE-CORE de tampermonkey-save-url.js).
+// Uso: node userscript/tests/test_pure_core.js   (sin dependencias; sale con código != 0 si falla)
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const fuente = fs.readFileSync(path.join(__dirname, '..', 'tampermonkey-save-url.js'), 'utf8');
+const inicio = fuente.indexOf('// <<PURE-CORE-INICIO>>');
+const fin = fuente.indexOf('// <<PURE-CORE-FIN>>');
+assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
+
+const nombres = [
+    'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+];
+const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
+const nucleo = vm.runInNewContext(codigo, {});
+// Los objetos vienen de otro realm de vm: se comparan vía JSON.
+const plano = (x) => JSON.parse(JSON.stringify(x));
+
+let pruebas = 0;
+const prueba = (nombre, fn) => {
+    fn();
+    pruebas += 1;
+    console.log(`ok - ${nombre}`);
+};
+
+const jobBase = (extra = {}) => ({
+    schema: 'ig-scan-job/1',
+    job_id: '20261209-1530-00.MODELS',
+    options: {},
+    accounts: [{ username: 'murbovision', owner_id: '11205704550', cutoff_media_id: '4043975787280418812' }],
+    ...extra,
+});
+
+prueba('media id desde shortcode (ejemplos del spike)', () => {
+    assert.strictEqual(nucleo.jobMediaIdDeCode('DJryedPJmGk').toString(), '3633219519706980772');
+    assert.strictEqual(nucleo.jobMediaIdDeCode('DgfFo15IUf8').toString(), '4043975787280418812');
+    assert.strictEqual(nucleo.jobMediaIdDeCode('abc$'), null);
+    assert.strictEqual(nucleo.jobMediaIdDeCode(''), null);
+});
+
+prueba('código largo: solo cuentan los 11 primeros caracteres', () => {
+    assert.strictEqual(
+        nucleo.jobMediaIdDeCode('DgfFo15IUf8AAAAAAAAAAAAAA').toString(),
+        '4043975787280418812'
+    );
+});
+
+prueba('job válido: valores por defecto y ids como string', () => {
+    const r = nucleo.jobNormalizar(jobBase());
+    assert(r.ok, r.error);
+    assert.strictEqual(r.job.options.stories, true);
+    assert.strictEqual(r.job.options.mark_like, false);
+    assert.strictEqual(r.job.options.max_pages, 8);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_accounts_s), [20, 60]);
+    assert.strictEqual(r.job.accounts[0].cutoff_media_id, '4043975787280418812');
+});
+
+prueba('job: esquema, job_id y cuentas obligatorios', () => {
+    assert(!nucleo.jobNormalizar(null).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ schema: 'otro' })).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ job_id: ' ' })).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ accounts: [] })).ok);
+});
+
+prueba('job: ids numéricos (number) rechazados, usernames inválidos rechazados', () => {
+    assert(!nucleo.jobNormalizar(jobBase({ accounts: [{ username: 'a', cutoff_media_id: 4043975787280418812 }] })).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ accounts: [{ username: 'a', owner_id: 123 }] })).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ accounts: [{ username: 'no válido' }] })).ok);
+    assert(!nucleo.jobNormalizar(jobBase({ accounts: [{ username: 'a/../b' }] })).ok);
+});
+
+prueba('job: corte ausente = "0"; owner_id vacío permitido; repetidas fuera', () => {
+    const r = nucleo.jobNormalizar(jobBase({ accounts: [{ username: 'A' }, { username: 'a', owner_id: '' }, { username: 'b' }] }));
+    assert(r.ok, r.error);
+    assert.strictEqual(r.job.accounts.length, 2);
+    assert.strictEqual(r.job.accounts[0].cutoff_media_id, '0');
+    assert.strictEqual(r.job.accounts[0].owner_id, '');
+});
+
+prueba('job: tope max_accounts y suelo de esperas', () => {
+    const cuentas = Array.from({ length: 60 }, (_, i) => ({ username: `user${i}` }));
+    const r = nucleo.jobNormalizar(jobBase({
+        accounts: cuentas,
+        options: { max_accounts: 3, delay_between_accounts_s: [1, 2], delay_between_steps_ms: [10, 20] },
+    }));
+    assert.strictEqual(r.job.accounts.length, 3);
+    assert.strictEqual(r.job.omitidas_por_tope, 57);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_accounts_s), [10, 10]);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_steps_ms), [1000, 1000]);
+    const grande = nucleo.jobNormalizar(jobBase({ accounts: cuentas, options: { max_accounts: 500 } }));
+    assert.strictEqual(grande.job.accounts.length, 50);
+});
+
+prueba('grid: corte al primer NO fijado con id <= corte; fijados antiguos no cortan', () => {
+    const corte = '4043975787280418812'; // DgfFo15IUf8
+    const items = [
+        { code: 'DAAAAAAAAAA', tipo: 'p', fijado: true }, // fijado antiguo
+        { code: 'DgfFo15IUf8', tipo: 'p', fijado: false }, // == corte
+    ];
+    const r = nucleo.jobClasificarGrid(items, corte);
+    assert.strictEqual(r.alcanzado, true);
+    // el fijado antiguo entra como candidato (el GUI lo filtra contra media_index); el post del corte no
+    assert.deepStrictEqual(plano(r.nuevos.map((x) => x.code)), ['DAAAAAAAAAA']);
+
+    const soloFijado = nucleo.jobClasificarGrid([items[0]], corte);
+    assert.strictEqual(soloFijado.alcanzado, false);
+    assert.strictEqual(soloFijado.nuevos.length, 1);
+});
+
+prueba('grid: cuenta de 800 posts que borró todo lo anterior al corte: no hay post == corte', () => {
+    const corte = '4043975787280418812'; // DgfFo15IUf8
+    const nuevo = (n) => ({ code: `DgfFo15IUg${'ABCDEFGHIJKL'[n]}`, tipo: 'p', fijado: false });
+    // 3 nuevos (> corte) y luego posts de hace meses; no existe ni el del corte ni nada entre medias
+    const items = [nuevo(2), nuevo(1), nuevo(0), { code: 'DJryedPJmGk', tipo: 'p', fijado: false }];
+    for (let i = 0; i < 100; i += 1) items.push({ code: 'DJryedPJmGk', tipo: 'p', fijado: false });
+    const r = nucleo.jobClasificarGrid(items, corte);
+    assert.strictEqual(r.alcanzado, true); // corta en el primero más antiguo que el corte
+    assert.strictEqual(r.nuevos.length, 3);
+    // cuenta que solo conserva posts antiguos: ninguna URL
+    const antiguos = nucleo.jobClasificarGrid(items.slice(3), corte);
+    assert.strictEqual(antiguos.alcanzado, true);
+    assert.strictEqual(antiguos.nuevos.length, 0);
+});
+
+prueba('grid: fijado antiguo no detectado en las primeras posiciones no corta el escaneo', () => {
+    const corte = '4043975787280418812';
+    const items = [
+        { code: 'DJryedPJmGk', tipo: 'p', fijado: false }, // fijado antiguo SIN icono detectado
+        { code: 'DgfFo15IUgA', tipo: 'p', fijado: false }, // nuevo
+        { code: 'DgfFo15IUf8', tipo: 'p', fijado: false }, // corte
+    ];
+    const r = nucleo.jobClasificarGrid(items, corte);
+    assert.strictEqual(r.alcanzado, true); // por el tercero
+    assert.deepStrictEqual(plano(r.nuevos.map((x) => x.code)), ['DgfFo15IUgA', 'DJryedPJmGk']);
+    const sinCorteReal = nucleo.jobClasificarGrid(items.slice(0, 2), corte);
+    assert.strictEqual(sinCorteReal.alcanzado, false); // el antiguo fuera de orden no cuenta como corte
+});
+
+prueba('grid: nuevos (id > corte) ordenados de más nuevo a más antiguo, sin repetidos', () => {
+    // 'Dgz...' > corte > 'DJryedPJmGk'
+    const nuevoA = 'DgfFo15IUf9'; // id corte + 1
+    const nuevoB = 'DgfFo15IUgA'; // mayor
+    const items = [
+        { code: nuevoA, tipo: 'p', fijado: false },
+        { code: nuevoB, tipo: 'reel', fijado: false },
+        { code: nuevoA, tipo: 'reel', fijado: false }, // repetido (grid + /reels/)
+        { code: 'DJryedPJmGk', tipo: 'p', fijado: false },
+    ];
+    const r = nucleo.jobClasificarGrid(items, '4043975787280418812');
+    assert.deepStrictEqual(plano(r.nuevos.map((x) => x.code)), [nuevoB, nuevoA]);
+    assert.strictEqual(r.nuevos[1].tipo, 'p'); // gana la primera aparición
+    assert.strictEqual(r.alcanzado, true);
+    assert.strictEqual(r.newest, nucleo.jobMediaIdDeCode(nuevoB).toString());
+    assert.strictEqual(typeof r.newest, 'string');
+});
+
+prueba('grid: fijado con id > corte es nuevo; corte "0" nunca alcanza', () => {
+    const r = nucleo.jobClasificarGrid([{ code: 'DgfFo15IUgA', tipo: 'p', fijado: true }], '4043975787280418812');
+    assert.strictEqual(r.nuevos.length, 1);
+    const cero = nucleo.jobClasificarGrid([{ code: 'DJryedPJmGk', tipo: 'p', fijado: false }], '0');
+    assert.strictEqual(cero.alcanzado, false);
+    assert.strictEqual(cero.nuevos.length, 1);
+});
+
+prueba('grid: códigos ilegibles se ignoran; vacío no rompe', () => {
+    const r = nucleo.jobClasificarGrid([{ code: '$$$', tipo: 'p', fijado: false }], '5');
+    assert.strictEqual(r.nuevos.length, 0);
+    assert.strictEqual(r.newest, null);
+    assert.strictEqual(nucleo.jobClasificarGrid([], '5').alcanzado, false);
+});
+
+prueba('URL de item: p / reel', () => {
+    assert.strictEqual(nucleo.jobUrlDeItem({ code: 'ABC', tipo: 'reel' }), 'https://www.instagram.com/reel/ABC/');
+    assert.strictEqual(nucleo.jobUrlDeItem({ code: 'ABC', tipo: 'p' }), 'https://www.instagram.com/p/ABC/');
+});
+
+prueba('texto de página: grid manda; no encontrada, privada, límite, vacía', () => {
+    assert.strictEqual(nucleo.jobClasificarTexto('Esta página no está disponible', true), 'GRID');
+    assert.strictEqual(nucleo.jobClasificarTexto('Esta página no está disponible.', false), 'NOT_FOUND');
+    assert.strictEqual(nucleo.jobClasificarTexto("Sorry, this page isn't available.", false), 'NOT_FOUND');
+    assert.strictEqual(nucleo.jobClasificarTexto('Esta cuenta es privada', false), 'PRIVATE');
+    assert.strictEqual(nucleo.jobClasificarTexto('Espera unos minutos antes de volver a intentarlo', false), 'RATE');
+    assert.strictEqual(nucleo.jobClasificarTexto('Aún no hay publicaciones', false), 'EMPTY');
+    assert.strictEqual(nucleo.jobClasificarTexto('cargando…', false), null);
+});
+
+prueba('fecha local ISO sin zona', () => {
+    assert.strictEqual(nucleo.jobFechaLocalISO(new Date(2026, 11, 9, 15, 30, 5)), '2026-12-09T15:30:05');
+});
+
+prueba('resultado: contrato ig-scan-result/1', () => {
+    const cuenta = {
+        username: 'murbovision', status: 'OK', owner_id_seen: '11205704550', urls: ['https://www.instagram.com/p/X/'],
+        newest_media_id: '4046000000000000000', pages_scanned: 2, stories: { downloaded: 4, skipped: 0, dir: 'murbovision/story' },
+        liked: false, notes: [], campo_interno: 1,
+    };
+    const resultado = nucleo.jobConstruirResultado(
+        { job_id: 'J1' }, [nucleo.jobCuentaAResultado(cuenta)], null, '2026-12-09T15:30:00', '2026-12-09T16:00:00'
+    );
+    assert.strictEqual(resultado.schema, 'ig-scan-result/1');
+    assert.strictEqual(resultado.aborted, null);
+    const a = resultado.accounts[0];
+    assert.deepStrictEqual(plano(Object.keys(a).sort()), [
+        'current_username', 'gaps', 'liked', 'newest_media_id', 'notes', 'owner_id_seen',
+        'pages_scanned', 'status', 'stories', 'urls', 'username',
+    ]);
+    assert.deepStrictEqual(plano(a.gaps), []);
+    assert.strictEqual(a.current_username, null);
+    assert.strictEqual(nucleo.jobCuentaAResultado({ username: 'x' }).status, 'ERROR');
+    assert.doesNotThrow(() => JSON.stringify(resultado)); // sin BigInt
+});
+
+prueba('puente: código de enlace puerto:token', () => {
+    assert.deepStrictEqual(plano(nucleo.bridgeParsearCodigo(' 51234:abcDEF123_-xyz ')), { puerto: 51234, token: 'abcDEF123_-xyz' });
+    assert.strictEqual(nucleo.bridgeParsearCodigo('80:abcdefghij'), null); // puerto privilegiado
+    assert.strictEqual(nucleo.bridgeParsearCodigo('51234:corto'), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo('http://127.0.0.1:51234'), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo(''), null);
+    assert.strictEqual(nucleo.bridgeParsearCodigo(null), null);
+});
+
+prueba('puente: cuerpo de progreso', () => {
+    const job = { job_id: 'J1', accounts: [{}, {}, {}] };
+    const res = [
+        { username: 'a', status: 'OK', urls: ['u1', 'u2'], stories: { downloaded: 3 } },
+        { username: 'b', status: 'OK', urls: ['u3'], stories: { downloaded: 0 } },
+    ];
+    const p = nucleo.bridgeProgreso(job, res);
+    assert.deepStrictEqual(plano(p), {
+        job_id: 'J1', index: 2, total: 3, username: 'b', status: 'OK', urls_total: 3, stories_total: 3, last_url: 'u3',
+    });
+    assert.strictEqual(nucleo.bridgeProgreso(job, []).username, '');
+});
+
+// ids reales: DgfFo15IUf8 = 4043975787280418812; los demás se generan restando al id.
+const codigoDeId = (id) => {
+    const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let n = BigInt(id);
+    let out = '';
+    while (out.length < 11) { out = alfabeto[Number(n % 64n)] + out; n /= 64n; }
+    return out;
+};
+
+prueba('fase 4: id intermedio ausente de disco aparece en gaps; presente no', () => {
+    const base = 4043975787280418812n;
+    const ids = [0n, 1n, 2n, 3n, 4n].map((k) => base - k * 1000000000n);
+    const items = ids.map((id) => ({ code: codigoDeId(id), tipo: 'post', fijado: false }));
+    const corte = ids[0].toString(); // todo <= corte
+    const conocidos = [ids[0], ids[1], ids[3], ids[4]].map(String); // falta ids[2]
+    const huecos = nucleo.jobCalcularGaps(items, corte, conocidos, 5);
+    assert.deepStrictEqual(plano(huecos.map((h) => h.code)), [items[2].code]);
+    assert.deepStrictEqual(plano(nucleo.jobCalcularGaps(items, corte, ids.map(String), 5)), []);
+});
+
+prueba('fase 4: solo los N primeros no fijados, fijados fuera y > corte no cuentan', () => {
+    const base = 4043975787280418812n;
+    const mk = (k, fijado = false) => ({ code: codigoDeId(base - BigInt(k) * 1000000000n), tipo: 'post', fijado });
+    const items = [mk(50, true), mk(0), mk(1), mk(2), mk(3)];
+    // N=2: solo mk(0) y mk(1) (el fijado no cuenta); corte = id de mk(1) -> mk(0) es > corte
+    const corte = (base - 1000000000n).toString();
+    const huecos = nucleo.jobCalcularGaps(items, corte, [], 2);
+    assert.deepStrictEqual(plano(huecos.map((h) => h.code)), [items[2].code]);
+    assert.deepStrictEqual(plano(nucleo.jobCalcularGaps(items, corte, [], 0)), []);
+    assert.strictEqual(nucleo.jobRecientesNoFijados(items, 3).length, 3);
+});
+
+prueba('fase 4: fijado antiguo sin icono en las 3 primeras posiciones no cuenta como reciente', () => {
+    const base = 4043975787280418812n;
+    const mk = (k) => ({ code: codigoDeId(base - BigInt(k) * 1000000000n), tipo: 'reel', fijado: false });
+    const items = [mk(900), mk(0), mk(1)];
+    const r = nucleo.jobRecientesNoFijados(items, 2);
+    assert.deepStrictEqual(plano(r.map((x) => x.code)), [items[1].code, items[2].code]);
+});
+
+prueba('interruptor Automatic: guardado y job activo', () => {
+    assert.strictEqual(nucleo.uiModoAutomatico(null, false), false); // por defecto, manual
+    assert.strictEqual(nucleo.uiModoAutomatico('0', false), false);
+    assert.strictEqual(nucleo.uiModoAutomatico('1', false), true);
+    assert.strictEqual(nucleo.uiModoAutomatico('0', true), true); // un job en curso fuerza el automático
+});
+
+console.log(`\n${pruebas} pruebas OK`);
