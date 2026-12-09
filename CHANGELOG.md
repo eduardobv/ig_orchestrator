@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.0.0 - release: v5, creación automática de batches desde Chrome (cierre de la serie v4)
+
+Fecha: 2026-12-09 · Rama: `master` (merge de `v4/main`)
+
+Sin cambios de código respecto a v4.53.0: es el cierre de la serie v4 y el cambio de versión mayor, decidido por el usuario tras probar el flujo completo.
+
+### Qué es v5
+Hasta v4, crear un batch era manual: abrir cada perfil en Instagram, buscar por dónde te quedaste, copiar las URLs nuevas y pegarlas. **Desde v5 la app automatiza esa parte**: el GUI calcula el corte de cada cuenta y genera un job; el script de Tampermonkey recorre las cuentas en Chrome (stories, posts, reels, likes opcionales) y devuelve el resultado; el GUI descarta lo ya descargado (incluidos carruseles) y crea y guarda el batch listo para RUN. Ver el apartado «Escaneo automático desde Chrome» de `docs/tutorial-v3.md`.
+
+### Incluye (serie v4, resumen de lo último)
+* v4.48–4.53 (feat-gui-42 a 47): preparar escaneo e importar resultado, userscript en el repo con runner de job, puente HTTP local (`127.0.0.1`, token por job), verificar recientes (`gaps`), interruptor «Automatic» del script y modos de velocidad Intenso/Medio/Moderado (*Configuración > Chrome*); fix de carruseles ya descargados (v4.51.1).
+* v4.0–4.47: HTTP fallback, telemetría y ajustes `run.*`, informe de ejecución, estado de la barra de ejecución, modo fácil, Preview, cuarentena, inst_sync, etc. (detalle en las entradas de abajo).
+
+### Archivos
+* Versión (`pyproject.toml`, `__init__.py`, `tests/test_package_smoke.py`), `CLAUDE.md`, `docs/arquitectura-v3.md`, este CHANGELOG.
+
+### Pruebas
+* `python -m pytest -q` completo en `master` tras el merge.
+* Sin push: `master`, `v4/main` y los tags quedan solo en local hasta que el usuario los suba.
+
 ## v4.53.0 - feat-gui-47: modos de velocidad del escaneo desde Chrome (pestaña «Chrome» en Configuración)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v4.53.x**, rama `v4/main` (serie v4 abierta; sigue las reglas de este documento con `v4.x`). La serie v3 se cerró en `v3.26.0` (rama `v3/integration`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v5.0.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
 
@@ -87,15 +87,15 @@ Clasifica cada petición al empezar y di la clasificación en una línea («Lo t
 | **análisis** | «analiza / revisa / compara / investiga / propón» y entrega un informe o recomendación | No | No | — |
 | **spike** | «¿es viable…? / prueba si…»: explorar antes de decidir | No (código desechable en scratchpad o `tasks/spikes/`) | No | — |
 | **poc** | «prototipo / demo / poc»: probar que algo funciona | No (aislado en scratchpad o `tasks/spikes/<tema>/`) | No | — |
-| **feat** | añade **capacidad nueva** visible: menú, botón, ajuste, flujo o comportamiento nuevo | Sí, con tests | **Sí** (commit + tag al terminar) | **minor** (`v4.19.0`) |
-| **fix** | algo ya entregado falla o hay que ajustarlo: error, texto, layout, umbral, retoque pequeño | Sí, con test de regresión | **Sí** (commit + tag) | **patch** (`v4.18.2`) |
+| **feat** | añade **capacidad nueva** visible: menú, botón, ajuste, flujo o comportamiento nuevo | Sí, con tests | **Sí** (commit + tag al terminar) | **minor** (`v5.1.0`) |
+| **fix** | algo ya entregado falla o hay que ajustarlo: error, texto, layout, umbral, retoque pequeño | Sí, con test de regresión | **Sí** (commit + tag) | **patch** (`v5.0.1`) |
 | **docs / chore / refactor / test** | solo documentación, mantenimiento o reorganización sin cambio de comportamiento | Según el caso | **No**, salvo que se pida | — (sin versión ni tag) |
 
 **Prefijo del mensaje de commit** (convención del historial; resumen en inglés, imperativo, corto): `feat:` · `fix:` · `docs:` · `chore:` (mantenimiento, cierre de serie) · `refactor:` · `test:`. Elígelo por el tipo de la tabla, no por el archivo tocado: un cambio de solo documentación es `docs:` aunque toque `CLAUDE.md`; si además cambia comportamiento, manda `feat:`/`fix:`. Solo `feat:` y `fix:` llevan versión (formato exacto en la skill `cerrar-cambio`). Un commit = un tipo: no mezcles `docs:` con `feat:` en el mismo commit salvo la documentación propia del feat.
 
 Reglas de desempate:
 - Mezcla de tipos (p. ej. «arregla X y añade Y») → manda el mayor: feat > fix.
-- feat o fix: ¿añade algo que el usuario antes no podía hacer? → feat; ¿corrige o retoca lo que ya existía? → fix. Una versión mayor (`v5.0.0`) solo si el usuario la pide. Si el usuario indica la versión, se usa esa.
+- feat o fix: ¿añade algo que el usuario antes no podía hacer? → feat; ¿corrige o retoca lo que ya existía? → fix. Una versión mayor (`v6.0.0`) solo si el usuario la pide. Si el usuario indica la versión, se usa esa.
 - Si la duda es entre un tipo con commit y uno sin commit → **sin commit** y se avisa. Un commit se puede pedir luego; deshacerlo es más molesto.
 - Consulta, análisis, spike y poc **nunca** modifican `src/`, ni suben versión, ni crean tag. Si encuentran un fallo, lo reportan y proponen el fix; no lo aplican sin que se pida.
 - Spike: deja la conclusión en `tasks/spikes/spike_<tema>.md`. Poc: el prototipo no entra en el producto. Si el resultado es bueno, se **ofrece** convertirlo en feat; no se hace solo.
