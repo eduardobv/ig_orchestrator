@@ -453,3 +453,13 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Abrir carpeta contenedora:** abre el Explorador de Windows con el archivo seleccionado.
 * **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
+
+## Script de Chrome: «▶ Escanear job» (feat-gui-43)
+
+El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copiando su contenido) recorre en Chrome las cuentas de un job generado con **Preparar escaneo en Chrome…**.
+
+1. En instagram.com, panel de la esquina superior derecha: **▶ Escanear job** → pega el job con Ctrl+V → **Iniciar**.
+2. El script usa **esta pestaña** y navega de cuenta en cuenta (perfil → stories → posts → reels). Deja la **ventana visible**; puede tardar horas (esperas largas a propósito). El estado se ve debajo de los botones.
+3. **🛑** (o mantener Escape 1,5 s) detiene el job limpiamente y muestra el resultado parcial. **Reanudar job** continúa por la cuenta en curso (también tras F5 o reabrir Chrome); si el job ya acabó, vuelve a mostrar el resultado.
+4. Al terminar aparece el resultado `ig-scan-result/1`: **Copiar** (o **Descargar .json**) y pégalo en **Archivo > Importar resultado de Chrome…**.
+5. Ante 429/401/403/checkpoint/login el job se **aborta entero** y entrega lo recogido (`aborted`).

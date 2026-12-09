@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.48.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.49.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -94,6 +94,7 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 ---
 
 - **`chrome_scan/` (feat-gui-42, v4.48.0):** `job.py` construye el job `ig-scan-job/1` (sin Tk) y `result.py` valida `ig-scan-result/1` y lo convierte en un `BatchDraft`; `gui/chrome_scan/mixin.py` solo dibuja los diálogos. Contrato y límites en `chrome_scan/MODULE.md`.
+- **`userscript/` (feat-gui-43, v4.49.0):** el userscript de Tampermonkey vive en el repo (`userscript/tampermonkey-save-url.js`, reglas en `userscript/CLAUDE.md`). Incluye el **runner de job** (fase 2): máquina de estados en `GM_setValue`, una sola pestaña con carga completa por cuenta, stories primero, posts+reels con corte por media id (BigInt), aborta todo el job ante 429/401/403/checkpoint. Entrada del job y salida del resultado por pegado (sin red); el puente HTTP es la fase 3. Núcleo puro probado con `node userscript/tests/test_pure_core.js`.
 
 ## 3. Modelo de datos (bdapp)
 

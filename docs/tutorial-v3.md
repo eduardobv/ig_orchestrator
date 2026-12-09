@@ -1442,6 +1442,13 @@ Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: m
 
 **Corte:** `max(max_media_id kind 0, kind 1)` de la cuenta; ids siempre como string. Con un resultado a mano (fixture) se crea un lote guardado sin duplicados contra disco y con stories desactivadas. Prueba: `python -m pytest tests/chrome_scan -q`.
 
+## Feat gui-43 · Runner de job en el userscript (v4.49.0)
+
+**Dónde:** `userscript/tampermonkey-save-url.js` (Tampermonkey), botonera A: «▶ Escanear job» y «Reanudar job».
+**Qué hace por cuenta:** carga `/<user>/`; espera el grid (`NOT_FOUND`/`PRIVATE_NO_ACCESS` según el texto); compara `profile_id` con `owner_id` del job (`OWNER_MISMATCH`); descarga stories si `options.stories` (con los tiempos de «⚙ Story» y sembrando el user_id para no llamar a la API); hace scroll hasta ver un post **no fijado** con id <= `cutoff_media_id` (tope `max_pages` → `CUTOFF_NOT_REACHED`); repite en `/reels/`; une y ordena por id; like opcional a las URLs nuevas (máx. 30); espera aleatoria `delay_between_accounts_s`.
+**Notas:** un fijado con id > corte cuenta como nuevo. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
+**Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
+
 ## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
 
 Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:

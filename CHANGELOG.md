@@ -1,5 +1,21 @@
 # Changelog
 
+## v4.49.0 - feat-gui-43: escaneo desde Chrome, fase 2 (userscript en el repo con runner de job)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* El userscript `tampermonkey-save-url.js` (antes en `ManualRenameFiles/script`) y su `CLAUDE.md` pasan a `userscript/`, mantenidos desde este repo (v3.0 del script, desde 2.6).
+* **▶ Escanear job** / **Reanudar job** (botonera A): runner de `ig-scan-job/1` → `ig-scan-result/1`, entrada y salida por pegado (modal Copiar con «Descargar .json»). Máquina de estados persistente en `GM_setValue` (sobrevive a navegación/F5), una sola pestaña, cero llamadas a la API salvo las de stories, aborta todo el job ante 429/401/403/checkpoint/login, 🛑/Escape largo = parada limpia con resultado parcial, wake lock de pantalla, like opcional.
+* `descargarStories` devuelve un resumen (usado por el runner); los errores de sesión/límite llevan código de aborto.
+
+### Archivos
+* Nuevos: `userscript/{tampermonkey-save-url.js,CLAUDE.md}`, `userscript/tests/test_pure_core.js`, `tasks/done/v4/feat-gui-43.md`.
+* Modificados: `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, `tasks/spikes/prompts_chrome_batch_automation.md` (la fase 3 pasa a feat-gui-44), versión.
+
+### Pruebas
+* `node --check` del script y `node userscript/tests/test_pure_core.js` (15 pruebas del núcleo puro: shortcode→id, validación del job, corte/fijados/duplicados, clasificación de página, contrato del resultado). **No se pudo probar en Chrome/Tampermonkey real**: DOM de Instagram, navegación y stories quedan para la prueba manual guiada.
+
 ## v4.48.0 - feat-gui-42: escaneo de cuentas desde Chrome (fase 1: job por portapapeles, resultado pegado)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

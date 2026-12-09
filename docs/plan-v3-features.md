@@ -49,6 +49,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 44 ✅ | [`feat-uc4-8`](../tasks/done/v3/feat-uc4-8.md) · no publicar solo lotes con muchas URLs pendientes (v4.31.0) | UC4 | evitar publicar un lote a medias | ⬤⬤○○ | 3 | 0,5 d |
 | 44 ✅ | [`feat-run-44`](../tasks/done/v4/feat-run-44.md) · Stories mixtas conservan sus fotos (v4.44.0) | Ejecución / Telegram | No perder fotos de stories | ⬤⬤○○ | 35 | 1 d |
 | 43 ✅ | [`feat-uc4-7`](../tasks/done/v3/feat-uc4-7.md) · inst_sync: replicar el código en otra instancia con doble clic (v4.18.0; dos partes en v4.18.1) | UC4 | copiar cambios, instalar dependencias y migrar la base | ⬤⬤⬤○ | 4 | 0,5 d |
+| 43 ✅ | [`feat-gui-43`](../tasks/done/v4/feat-gui-43.md) · Escaneo desde Chrome, fase 2: runner de job en el userscript (v4.49.0) | GUI | Script en el repo + runner | ⬤⬤⬤○ | 42 | 1 d |
 | 42 ✅ | [`feat-uc1-10`](../tasks/done/v3/feat-uc1-10.md) · Renew: volver a empezar el renombrado de una cuenta existente (v4.17.0) | UC1 | renombrar ficheros solo-id de G: junto con lo nuevo | ⬤⬤⬤○ | 9 | 1 d |
 | 32 ✅ | [`feat-gui-32`](../tasks/done/v4/feat-gui-32.md) · Cuenta en descarga resaltada con el color de la barra (v4.27.0) | GUI | Saber de un vistazo qué cuenta se descarga | ⬤○○○ | 20 | 0,5 d |
 | 42 ✅ | [`feat-gui-42`](../tasks/done/v4/feat-gui-42.md) · Escaneo de cuentas desde Chrome, fase 1 (v4.48.0) | GUI | Preparar job e importar resultado | ⬤⬤○○ | 41 | 1 d |
