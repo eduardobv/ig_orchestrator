@@ -46,6 +46,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 22 ✅ | [`feat-uc2-22`](../tasks/done/v3/feat-uc2-22.md) · Stories Inbox: informe de problemas, sobrantes y forzar mover (incremental) | UC2 | Saber qué falló al mover stories sin leer un log | ⬤○○○ | 21 | 0,5 d |
 | 23 ✅ | [`feat-uc2-23`](../tasks/done/v3/feat-uc2-23.md) · Ocultar carpetas -Deleted/-Inactive en el árbol del catálogo (incremental) | UC2 | Árbol menos saturado sin perder acceso | ⬤○○○ | 22 | 0,25 d |
 | 24 ✅ | [`feat-uc2-24`](../tasks/done/v3/feat-uc2-24.md) · El árbol del catálogo conserva lo expandido al refrescar; -Deleted/-Inactive ocultas por defecto (incremental) | UC2 | Navegar sin reabrir nodos | ⬤○○○ | 23 | 0,25 d |
+| 47 ✅ | [`feat-gui-47`](../tasks/done/v4/feat-gui-47.md) · Modos de velocidad del escaneo y pestaña Chrome en Configuración (v4.53.0) | GUI | Elegir ritmo sin tocar Chrome | ⬤⬤○○ | 46 | 0,5 d |
 | 46 ✅ | [`feat-gui-46`](../tasks/done/v4/feat-gui-46.md) · Userscript: interruptor Automatic y panel reorganizado (v4.52.0) | GUI | Separar descarga manual y escáner de jobs | ⬤○○○ | 45 | 0,5 d |
 | 45 ✅ | [`feat-gui-45`](../tasks/done/v4/feat-gui-45.md) · Escaneo desde Chrome, fase 4: verificar recientes / `gaps` (v4.51.0) | GUI | Cubrir posts desarchivados | ⬤⬤○○ | 44 | 0,5 d |
 | 44 ✅ | [`feat-uc4-8`](../tasks/done/v3/feat-uc4-8.md) · no publicar solo lotes con muchas URLs pendientes (v4.31.0) | UC4 | evitar publicar un lote a medias | ⬤⬤○○ | 3 | 0,5 d |

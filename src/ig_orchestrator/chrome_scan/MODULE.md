@@ -11,6 +11,8 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 
 | `bridge.py` | `ScanBridge`: puente HTTP local (127.0.0.1, token por job, eventos por cola; feat-gui-44) |
 
+| `speed.py` | Modos de velocidad Intenso/Medio/Moderado: carga/guarda rangos en `app_settings`, valida (feat-gui-47) |
+
 Tests: `tests/chrome_scan/`.
 
 Reparto GUI/script, contrato y reglas: `CLAUDE.md` de esta carpeta.

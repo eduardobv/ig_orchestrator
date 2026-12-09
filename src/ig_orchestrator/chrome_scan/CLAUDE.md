@@ -9,6 +9,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 | userscript | Recorre el job, aplica el corte, devuelve **`ig-scan-result/1`** (ver `userscript/CLAUDE.md`) |
 | `result.py` (GUI) | `parse_result` valida esquema y `job_id` conocido; `plan_import` **filtra contra `media_index` (SQLite, nunca el disco `G:`)**, pliega carruseles, separa estados no OK; `build_draft` (stories siempre off, repetidas unidas con `gui/draft/merge.py`); `save_owner_ids`; `suggest_batch_name` |
 | `bridge.py` (GUI, fase 3) | `ScanBridge`: servidor HTTP en 127.0.0.1 (token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos); `/health`, `/job`, `/progress`, `/result`; eventos en `queue.Queue`, **nunca toca Tk**; se apaga con el resultado final, `stop()` o a las 12 h |
+| `speed.py` (GUI) | Modos de velocidad (Intenso/Medio/Moderado): rangos entre cuentas (s) y entre pasos/likes (ms), editables en *Configuración > Chrome* (`gui/settings/chrome_tab.py`), validados con los suelos del script; el job lleva `options.speed_mode` y los rangos |
 | `gui/chrome_scan/mixin.py` | Menús «Preparar escaneo en Chrome…» / «Importar resultado de Chrome…», diálogos, copia al portapapeles |
 
 ## Contrato (resumen; ejemplos completos en el prompt de la fase 1)

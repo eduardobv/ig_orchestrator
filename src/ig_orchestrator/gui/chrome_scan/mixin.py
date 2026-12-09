@@ -39,6 +39,7 @@ from ig_orchestrator.chrome_scan.result import (
     save_owner_ids,
     suggest_batch_name,
 )
+from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
 from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
@@ -105,6 +106,10 @@ class ChromeScanMixin:
         like_var = tk.BooleanVar(value=False)
         stories_var = tk.BooleanVar(value=True)
         recent_var = tk.StringVar(value=str(plan.options.recent_check))
+        profiles = load_profiles(self.connection)
+        speed_labels = {t(f"chrome.speed.{mode}"): mode for mode in MODES}
+        speed_var = tk.StringVar(value=t(f"chrome.speed.{load_default_mode(self.connection)}"))
+        speed_info = tk.StringVar()
 
         def refresh(*_args: object) -> None:
             try:
@@ -116,7 +121,15 @@ class ChromeScanMixin:
                 mark_like=like_var.get(),
                 recent_check=int(recent_var.get() or 0),
                 max_accounts=cap,
+                delay_between_accounts_s=profiles[speed_labels[speed_var.get()]].accounts_s,
+                delay_between_steps_ms=profiles[speed_labels[speed_var.get()]].steps_ms,
+                speed_mode=speed_labels[speed_var.get()],
             ).clamped()
+            profile = profiles[plan.options.speed_mode]
+            info = profile.summary()
+            if plan.options.speed_mode == "intense" and plan.options.mark_like:
+                info += "\n" + t("chrome.speed_like_warn")
+            speed_info.set(info)
             text = t("chrome.candidates", count=len(plan.candidates), cap=plan.options.max_accounts)
             if plan.left_out:
                 text += "\n" + t("chrome.left_out", count=len(plan.left_out))
@@ -138,6 +151,15 @@ class ChromeScanMixin:
         combo = ttk.Combobox(frame, values=_RECENT_CHOICES, textvariable=recent_var, width=5, state="readonly")
         combo.grid(row=4, column=1, sticky="w", pady=(8, 0))
         combo.bind("<<ComboboxSelected>>", refresh)
+        ttk.Label(frame, text=t("chrome.speed")).grid(row=5, column=0, sticky="w", pady=(8, 0))
+        speed_combo = ttk.Combobox(
+            frame, values=list(speed_labels), textvariable=speed_var, width=12, state="readonly"
+        )
+        speed_combo.grid(row=5, column=1, sticky="w", pady=(8, 0))
+        speed_combo.bind("<<ComboboxSelected>>", refresh)
+        ttk.Label(frame, textvariable=speed_info, justify=tk.LEFT, foreground="#555").grid(
+            row=6, column=0, columnspan=2, sticky="w"
+        )
 
         if plan.stale:
             ttk.Label(
@@ -145,15 +167,15 @@ class ChromeScanMixin:
                 text=t("chrome.stale", count=len(plan.stale), days=STALE_INDEX_DAYS),
                 foreground="#a15c00",
                 justify=tk.LEFT,
-            ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
+            ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
             ttk.Button(
                 frame,
                 text=t("chrome.sync"),
                 command=lambda: self._chrome_scan_sync(window, plan, folder_ids, account_ids, favorites),
-            ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=7, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        buttons.grid(row=9, column=0, columnspan=2, sticky="e", pady=(14, 0))
 
         def generate() -> None:
             refresh()

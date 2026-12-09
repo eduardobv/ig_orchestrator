@@ -1321,5 +1321,20 @@
   "chrome.bridge_closed_log": "Puente con Chrome cerrado ({reason}).",
   "chrome.bridge_save_q": "¿Crear y guardar el lote «{name}»?",
   "settings.chrome_confirm": "Chrome: pedir confirmación antes de guardar el lote recibido por el puente",
-  "chrome.verify_recent": "Verificar últimos 48 en Chrome…"
+  "chrome.verify_recent": "Verificar últimos 48 en Chrome…",
+  "settings.tabs.chrome": "Chrome",
+  "settings.chrome_intro": "Modos de velocidad del escaneo desde Chrome. Cada espera es un valor aleatorio entre el mínimo y el máximo del modo elegido en «Preparar escaneo en Chrome». Chrome no se configura: el modo viaja dentro del job.",
+  "settings.chrome_accounts_min": "Entre cuentas mín (s)",
+  "settings.chrome_accounts_max": "Entre cuentas máx (s)",
+  "settings.chrome_steps_min": "Entre pasos y likes mín (ms)",
+  "settings.chrome_steps_max": "Entre pasos y likes máx (ms)",
+  "settings.chrome_limits": "Límites de seguridad del script: entre cuentas ≥ {accounts} s; entre pasos ≥ {steps} ms. El mínimo no puede superar al máximo.",
+  "settings.chrome_default_mode": "Modo por defecto:",
+  "settings.chrome_restore": "Restaurar valores por defecto",
+  "settings.chrome_not_number": "Modo {mode}: todos los tiempos deben ser números enteros.",
+  "chrome.speed": "Velocidad:",
+  "chrome.speed.intense": "Intenso",
+  "chrome.speed.medium": "Medio",
+  "chrome.speed.moderate": "Moderado",
+  "chrome.speed_like_warn": "⚠ Intenso con likes aumenta el riesgo de límite de Instagram."
 }

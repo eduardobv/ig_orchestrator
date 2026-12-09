@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.4.0:
+  - En un job no se aplica el enfriamiento de stories de «⚙ Story» (ni la espera previa del runner ni el chequeo `COOLDOWN` de `descargarStories` con `opciones.job`): entre cuentas manda la espera del modo de velocidad que trae el job (feat-gui-47). El resto de tiempos de stories se hereda.
 - v3.3.0:
   - Interruptor **Automatic** en la botonera A (arriba): activado = solo los botones del escáner de jobs (▶ Escanear, 🔌 Conectar, ↻ Reanudar, 🛑 Parar); desactivado = los botones de descarga manual + botonera B. El grupo visible queda siempre bajo el interruptor. Etiquetas cortas. Colores oscuros (el botón Conectar no tenía regla de fondo y no se leía). `uiModoAutomatico` en el núcleo puro.
 - v3.2.0:

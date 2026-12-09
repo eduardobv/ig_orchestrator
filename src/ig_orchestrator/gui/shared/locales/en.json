@@ -1321,5 +1321,20 @@
   "chrome.bridge_closed_log": "Chrome bridge closed ({reason}).",
   "chrome.bridge_save_q": "Create and save the batch «{name}»?",
   "settings.chrome_confirm": "Chrome: ask for confirmation before saving the batch received through the bridge",
-  "chrome.verify_recent": "Verify last 48 in Chrome…"
+  "chrome.verify_recent": "Verify last 48 in Chrome…",
+  "settings.tabs.chrome": "Chrome",
+  "settings.chrome_intro": "Speed modes of the Chrome scan. Every wait is a random value between the minimum and maximum of the mode chosen in «Prepare Chrome scan». Chrome is not configured: the mode travels inside the job.",
+  "settings.chrome_accounts_min": "Between accounts min (s)",
+  "settings.chrome_accounts_max": "Between accounts max (s)",
+  "settings.chrome_steps_min": "Between steps and likes min (ms)",
+  "settings.chrome_steps_max": "Between steps and likes max (ms)",
+  "settings.chrome_limits": "Script safety limits: between accounts ≥ {accounts} s; between steps ≥ {steps} ms. The minimum cannot exceed the maximum.",
+  "settings.chrome_default_mode": "Default mode:",
+  "settings.chrome_restore": "Restore defaults",
+  "settings.chrome_not_number": "Mode {mode}: every time must be a whole number.",
+  "chrome.speed": "Speed:",
+  "chrome.speed.intense": "Intense",
+  "chrome.speed.medium": "Medium",
+  "chrome.speed.moderate": "Moderate",
+  "chrome.speed_like_warn": "⚠ Intense with likes raises the risk of an Instagram limit."
 }

@@ -458,6 +458,14 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 
 En **Preparar escaneo en Chrome…** elige *Verificar los últimos N del perfil contra el disco* (24 o 48), o usa el clic derecho de una cuenta > **Verificar últimos 48 en Chrome…**. Además de las URLs nuevas, Chrome revisa los N últimos posts no fijados (y Reels) y devuelve los que Instagram muestra pero no tienes en disco (p. ej. un post archivado y desarchivado después). Al importar aparecen en la vista previa como «recuperadas (antes ocultas)». Más páginas = más tiempo por cuenta.
 
+## Modos de velocidad y Configuración > Chrome (feat-gui-47, v4.53.0)
+
+* **Preparar escaneo en Chrome…** tiene un selector **Velocidad**: **Intenso**, **Medio** o **Moderado**. Debajo ves los tiempos que se aplicarán. El modo viaja dentro del job: en Chrome no se configura nada.
+* **Configuración > Chrome** permite cambiar, para cada modo, la espera **entre cuentas** (segundos) y la pausa **entre pasos y likes** (milisegundos), cada una con mínimo y máximo (la espera real es aleatoria entre ambos). También eliges el modo por defecto y puedes restaurar los valores originales. Límites: entre cuentas 10–3600 s, entre pasos 1000–600000 ms, mínimo ≤ máximo.
+* Valores iniciales: **Intenso** 10–25 s / 1,5–3,5 s · **Medio** 20–60 s / 2,5–6 s · **Moderado** 45–120 s / 5–12 s.
+* Con Intenso y «Dar like» el riesgo de límite de Instagram es mayor (cada like es una página más). Si Instagram devuelve 429/403 el job se aborta solo.
+* En un job no se usa el «Cooldown entre cuentas» de **⚙ Story** (es del uso manual); los otros tiempos de stories sí se heredan de ahí.
+
 ## Panel del script de Chrome: interruptor «Automatic» (feat-gui-46, v4.52.0)
 
 La esquina superior derecha de instagram.com empieza siempre por el interruptor **Automatic**:

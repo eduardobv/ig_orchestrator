@@ -28,6 +28,7 @@ class JobOptions:
     max_pages: int = 8
     delay_between_accounts_s: tuple[int, int] = (20, 60)
     delay_between_steps_ms: tuple[int, int] = (2500, 6000)
+    speed_mode: str = "medium"  # informational: which speed profile filled the two delays
 
     def clamped(self) -> "JobOptions":
         recent = self.recent_check if self.recent_check in (0, 24, 48) else 0
@@ -39,6 +40,7 @@ class JobOptions:
             max_pages=max(1, int(self.max_pages)),
             delay_between_accounts_s=self.delay_between_accounts_s,
             delay_between_steps_ms=self.delay_between_steps_ms,
+            speed_mode=self.speed_mode,
         )
 
 
@@ -111,6 +113,7 @@ class JobPlan:
                 "max_pages": options.max_pages,
                 "delay_between_accounts_s": list(options.delay_between_accounts_s),
                 "delay_between_steps_ms": list(options.delay_between_steps_ms),
+                "speed_mode": options.speed_mode,
             },
             "accounts": accounts,
         }

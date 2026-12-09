@@ -1534,6 +1534,13 @@ Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 
 **Notas:** se para al primer post **no fijado** con id <= corte (no hace falta que exista el post del corte: una cuenta que borró lo anterior no impide el corte). **Todos los fijados entran en las URLs** (nuevos o antiguos); el GUI descarta al importar los que ya están en `media_index` (consulta SQLite, sin tocar `G:`). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden. Si el grid se acaba (3 scrolls sin novedades y sin spinner) sin llegar al corte, la cuenta es `OK` con la nota `FIN_DEL_GRID`. `gaps` va vacío (fase 4).
 **Probar sin Chrome:** `node userscript/tests/test_pure_core.js`. **Prueba manual:** job de 1 cuenta con corte = su último id (debe dar `urls: []`, `OK`); luego con un corte antiguo; luego F5 a mitad.
 
+## Feat gui-47 · Modos de velocidad (v4.53.0)
+
+* **Dónde:** *Configuración > Chrome* (tiempos de los tres modos y modo por defecto) y selector **Velocidad** en *Preparar escaneo en Chrome…*.
+* **Cómo funciona:** el GUI copia en el job los dos rangos del modo elegido (`delay_between_accounts_s`, `delay_between_steps_ms`) y su nombre (`speed_mode`). El script ya sorteaba cada espera dentro de esos rangos y mantiene sus suelos de seguridad (10 s entre cuentas, 1 s entre pasos). Los likes usan la pausa entre pasos.
+* **Stories:** en un job se ignora el «Cooldown entre cuentas» de ⚙ Story; el resto de tiempos de stories sigue viniendo de ⚙ Story.
+* **Probar:** cambia el mínimo de Intenso en *Configuración > Chrome*, guarda, lanza un job de 2 cuentas con Intenso y comprueba en el texto bajo los botones de Chrome que la cuenta atrás entre cuentas cae en ese rango. Con un valor inválido (p. ej. 5 s entre cuentas) Guardar debe avisar y no cerrar el diálogo.
+
 ## Feat gui-46 · Interruptor «Automatic» del script (v4.52.0)
 
 * **Qué es:** el panel de la esquina superior derecha mezclaba los botones manuales (URLs, stories) con los del escáner de jobs. Ahora el interruptor **Automatic** elige uno u otro grupo; el elegido se coloca bajo el interruptor y, en automático, la botonera de iconos inferior se oculta.

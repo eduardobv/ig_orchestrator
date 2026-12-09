@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.3.0
+// @version      3.4.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -1914,7 +1914,8 @@
         const ajustes = leerAjustesStory();
         const ultima = leerJSONLocal(STORY_LAST_ACCOUNT_KEY, null);
         if (
-            ultima && ultima.username !== username.toLowerCase()
+            !opciones.job // el runner de jobs no usa este enfriamiento (lo cubre la espera entre cuentas del modo)
+            && ultima && ultima.username !== username.toLowerCase()
             && Date.now() - ultima.ts < ajustes.cooldownBetweenAccountsMs
         ) {
             const restan = Math.ceil((ajustes.cooldownBetweenAccountsMs - (Date.now() - ultima.ts)) / 1000);
@@ -2564,12 +2565,8 @@
                 cache[username.toLowerCase()] = id;
                 escribirJSONLocal(STORY_USER_IDS_KEY, cache);
             }
-            const ajustes = leerAjustesStory();
-            const ultima = leerJSONLocal(STORY_LAST_ACCOUNT_KEY, null);
-            if (ultima && ultima.username !== username.toLowerCase()) {
-                const resto = ajustes.cooldownBetweenAccountsMs - (Date.now() - ultima.ts);
-                if (resto > 0) await jobEsperar(resto + 500, 'Cooldown de stories entre cuentas');
-            }
+            // En un job NO se aplica el enfriamiento de «⚙ Story» (es solo del uso manual): entre cuentas
+            // manda la espera del modo de velocidad del job. El resto de tiempos de stories se hereda.
             const r = await descargarStories(false, { job: true });
             jobComprobarParada();
             if (r && r.abortar) throw jobErrorAbortar(r.abortar, r.error || 'Instagram rechazó la petición de stories');

@@ -19,6 +19,7 @@ from ig_orchestrator.renaming.settings import (
     staging_root_setting,
     write_setting,
 )
+from ig_orchestrator.gui.settings.chrome_tab import ChromeSettingsTab
 from ig_orchestrator.gui.settings.instances_tab import InstancesTab
 from ig_orchestrator.db.downloaded_files_cleanup import purge_downloaded_files
 from ig_orchestrator.db.schema_mode import is_gui_schema
@@ -160,6 +161,7 @@ class SettingsDialogWithTabs:
         self._build_processing_tab()
         self._build_catalog_tab()
         self._build_instances_tab()
+        self._build_chrome_tab()
         self._build_notify_tab()
         self._build_easy_mode_tab()
 
@@ -223,12 +225,6 @@ class SettingsDialogWithTabs:
         ttk.Label(frame, text=t("settings.language_restart")).grid(
             row=3, column=0, sticky="w", pady=(6, 10)
         )
-        self.chrome_confirm = tk.BooleanVar(
-            value=_gui_setting(self.connection, "chrome.confirm_before_save", "1") in {"1", "true"}
-        )
-        ttk.Checkbutton(
-            frame, text=t("settings.chrome_confirm"), variable=self.chrome_confirm
-        ).grid(row=4, column=0, sticky="w")
 
     def _build_ui_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
@@ -355,6 +351,10 @@ class SettingsDialogWithTabs:
             text=t("settings.tabs.instances"),
         )
 
+    def _build_chrome_tab(self) -> None:
+        self.chrome_tab = ChromeSettingsTab(self.notebook, self.connection)
+        self.notebook.add(self.chrome_tab, text=t("settings.tabs.chrome"))
+
     def _build_notify_tab(self) -> None:
         frame = ttk.Frame(self.notebook, padding=12)
         self.notebook.add(frame, text=t("settings.tabs.notify"))
@@ -449,6 +449,9 @@ class SettingsDialogWithTabs:
                 self.run_tab.save()  # shows the error; nothing is stored
                 return
         if is_gui_schema(self.connection):
+            if not self.chrome_tab.save():  # validates the ranges; shows the error and keeps the dialog open
+                self.notebook.select(self.chrome_tab)
+                return
             # Language
             if self.language.get() != current_language():
                 self.connection.execute(
@@ -461,10 +464,6 @@ class SettingsDialogWithTabs:
                     """,
                     (self.language.get(),),
                 )
-
-            write_setting(
-                self.connection, "chrome.confirm_before_save", "1" if self.chrome_confirm.get() else "0"
-            )
 
             # Window position
             self.connection.execute(

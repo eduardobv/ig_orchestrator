@@ -1,5 +1,25 @@
 # Changelog
 
+## v4.53.0 - feat-gui-47: modos de velocidad del escaneo desde Chrome (pestaña «Chrome» en Configuración)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* `chrome_scan/speed.py`: modos **Intenso** (10–25 s entre cuentas · 1,5–3,5 s entre pasos y likes), **Medio** (20–60 s · 2,5–6 s, los valores de siempre) y **Moderado** (45–120 s · 5–12 s). Cada espera es aleatoria dentro del rango del modo.
+* **Configuración > Chrome** (pestaña nueva): edita mín y máx de cada modo (validados: entre cuentas 10–3600 s, entre pasos 1000–600000 ms, mín ≤ máx; nada se guarda si algo es inválido), elige el modo por defecto y «Restaurar valores por defecto». El ajuste «pedir confirmación antes de guardar el lote» se movió aquí desde General.
+* **Preparar escaneo en Chrome…**: selector **Velocidad** (preseleccionado el modo por defecto) que muestra los tiempos; aviso si se combina Intenso con likes. El job lleva `options.speed_mode` y los dos rangos: **Chrome no se configura**.
+
+### Cambiado (userscript v3.4.0)
+* En un job ya no se aplica el enfriamiento entre cuentas de stories de «⚙ Story» (es del uso manual): entre cuentas manda solo la espera del modo. Los demás tiempos de stories se siguen heredando de «⚙ Story».
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/speed.py`, `src/ig_orchestrator/gui/settings/chrome_tab.py`, `tests/chrome_scan/test_speed.py`, `tasks/done/v4/feat-gui-47.md`.
+* Modificados: `chrome_scan/job.py`, `gui/chrome_scan/mixin.py`, `gui/settings/dialog.py`, `gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md}`, `chrome_scan/{CLAUDE,MODULE}.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, versión.
+
+### Pruebas
+* pytest: valores por defecto, ida y vuelta, rangos inválidos rechazados sin escribir nada, valor guardado corrupto → por defecto, el job lleva modo y rangos; la pestaña se construye y guarda con Tk real. **No probado en Chrome real**: que los tiempos del modo se noten en un job (las esperas se ven en el texto de estado bajo los botones).
+* Los valores de Intenso son una propuesta, **no un mínimo probado sin límite de Instagram**; el job se aborta ante el primer 429/403.
+
 ## v4.52.0 - feat-gui-46: userscript con interruptor «Automatic» y panel reorganizado
 
 Fecha: 2026-12-09 · Rama: `v4/main`
