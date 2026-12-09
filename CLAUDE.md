@@ -66,7 +66,8 @@ Cada `batch_name` se importa una sola vez; una ejecución interrumpida se retoma
 | `src/ig_orchestrator/renaming/` | Renombrado, Renew |
 | `src/ig_orchestrator/staging/`, `library/`, `exchange/` | Almacén/volcado, biblioteca, intercambio entre instancias |
 | `src/ig_orchestrator/gui/` (+ subpaquetes) | Reglas de GUI, manual, reinicio de lote, informe de ejecución |
-| `userscript/` | Script de Tampermonkey (`tampermonkey-save-url.js`): botonera, stories y runner de jobs de escaneo; botones, historial y pruebas Node |
+| `userscript/` | Script de Tampermonkey (`tampermonkey-save-url.js`): mapa del código, runner de jobs, botones, historial y pruebas Node |
+| `src/ig_orchestrator/chrome_scan/` | Escaneo desde Chrome: contrato job/resultado, reparto GUI/script, filtrado contra `media_index` |
 | `inst_sync/` | Replicar el código en otra instancia |
 
 Los subpaquetes pequeños de `gui/` y `db/` solo tienen `MODULE.md`; el `CLAUDE.md` de su carpeta padre lo cubre.

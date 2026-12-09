@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.49.1 - fix: fijados y documentación del escaneo desde Chrome (feat-gui-43)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Cambiado
+* Userscript v3.0.1: **todos los fijados** (nuevos o antiguos) entran en las URLs del resultado; el GUI los filtra al importar contra `media_index` (SQLite). Un fijado sin icono detectado en las 3 primeras posiciones se infiere por estar fuera de orden y ya no corta el escaneo. El corte sigue siendo «primer no fijado con id <= corte» (no necesita que exista el post del corte).
+* Documentación: `userscript/CLAUDE.md` reescrito (mapa del código, estado, fases, claves `GM_setValue`), `userscript/MODULE.md` eliminado (unificado), nuevo `src/ig_orchestrator/chrome_scan/CLAUDE.md` (reparto GUI/script y contrato), mapa del `CLAUDE.md` raíz.
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/CLAUDE.md`, `tests/userscript/{__init__,test_userscript_node}.py`.
+* Modificados: `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `CLAUDE.md`, `docs/{tutorial-v3,arquitectura-v3}.md`, `tasks/done/v4/feat-gui-43.md`, versión. Eliminado: `userscript/MODULE.md`.
+
+### Pruebas
+* Node: 17 pruebas del núcleo puro (incluye cuenta de 800 posts con borrado y fijado sin detectar); pytest lanza `node --check` y el test Node. Sin probar en Chrome real.
+
 ## v4.49.0 - feat-gui-43: escaneo desde Chrome, fase 2 (userscript en el repo con runner de job)
 
 Fecha: 2026-12-09 · Rama: `v4/main`

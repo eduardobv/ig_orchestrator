@@ -103,10 +103,41 @@ prueba('grid: corte al primer NO fijado con id <= corte; fijados antiguos no cor
     ];
     const r = nucleo.jobClasificarGrid(items, corte);
     assert.strictEqual(r.alcanzado, true);
-    assert.strictEqual(r.nuevos.length, 0);
+    // el fijado antiguo entra como candidato (el GUI lo filtra contra media_index); el post del corte no
+    assert.deepStrictEqual(plano(r.nuevos.map((x) => x.code)), ['DAAAAAAAAAA']);
 
     const soloFijado = nucleo.jobClasificarGrid([items[0]], corte);
     assert.strictEqual(soloFijado.alcanzado, false);
+    assert.strictEqual(soloFijado.nuevos.length, 1);
+});
+
+prueba('grid: cuenta de 800 posts que borró todo lo anterior al corte: no hay post == corte', () => {
+    const corte = '4043975787280418812'; // DgfFo15IUf8
+    const nuevo = (n) => ({ code: `DgfFo15IUg${'ABCDEFGHIJKL'[n]}`, tipo: 'p', fijado: false });
+    // 3 nuevos (> corte) y luego posts de hace meses; no existe ni el del corte ni nada entre medias
+    const items = [nuevo(2), nuevo(1), nuevo(0), { code: 'DJryedPJmGk', tipo: 'p', fijado: false }];
+    for (let i = 0; i < 100; i += 1) items.push({ code: 'DJryedPJmGk', tipo: 'p', fijado: false });
+    const r = nucleo.jobClasificarGrid(items, corte);
+    assert.strictEqual(r.alcanzado, true); // corta en el primero más antiguo que el corte
+    assert.strictEqual(r.nuevos.length, 3);
+    // cuenta que solo conserva posts antiguos: ninguna URL
+    const antiguos = nucleo.jobClasificarGrid(items.slice(3), corte);
+    assert.strictEqual(antiguos.alcanzado, true);
+    assert.strictEqual(antiguos.nuevos.length, 0);
+});
+
+prueba('grid: fijado antiguo no detectado en las primeras posiciones no corta el escaneo', () => {
+    const corte = '4043975787280418812';
+    const items = [
+        { code: 'DJryedPJmGk', tipo: 'p', fijado: false }, // fijado antiguo SIN icono detectado
+        { code: 'DgfFo15IUgA', tipo: 'p', fijado: false }, // nuevo
+        { code: 'DgfFo15IUf8', tipo: 'p', fijado: false }, // corte
+    ];
+    const r = nucleo.jobClasificarGrid(items, corte);
+    assert.strictEqual(r.alcanzado, true); // por el tercero
+    assert.deepStrictEqual(plano(r.nuevos.map((x) => x.code)), ['DgfFo15IUgA', 'DJryedPJmGk']);
+    const sinCorteReal = nucleo.jobClasificarGrid(items.slice(0, 2), corte);
+    assert.strictEqual(sinCorteReal.alcanzado, false); // el antiguo fuera de orden no cuenta como corte
 });
 
 prueba('grid: nuevos (id > corte) ordenados de más nuevo a más antiguo, sin repetidos', () => {

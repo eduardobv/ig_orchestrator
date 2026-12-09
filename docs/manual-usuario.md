@@ -463,3 +463,4 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 3. **🛑** (o mantener Escape 1,5 s) detiene el job limpiamente y muestra el resultado parcial. **Reanudar job** continúa por la cuenta en curso (también tras F5 o reabrir Chrome); si el job ya acabó, vuelve a mostrar el resultado.
 4. Al terminar aparece el resultado `ig-scan-result/1`: **Copiar** (o **Descargar .json**) y pégalo en **Archivo > Importar resultado de Chrome…**.
 5. Ante 429/401/403/checkpoint/login el job se **aborta entero** y entrega lo recogido (`aborted`).
+6. Los posts **fijados** siempre entran en las URLs del resultado; al importar, el GUI descarta los que ya tienes (consulta la base, no el disco `G:`).

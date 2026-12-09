@@ -1,18 +1,45 @@
 # Contexto de la carpeta `userscript/`
 
 ## Alcance
-- El único archivo relevante aquí es **`tampermonkey-save-url.js`**. Todo trabajo se hace sobre ese archivo, aunque el prompt no lo mencione.
-- Ignorar los demás archivos de la carpeta (`tampermonkey-Instagram-Download-Button.js`, `tampermonkey-alternative.js`, `tampermonkey-carousel.js`, `tampermonkey-reelscover.js`, `tapermonkey.js`, `html_posts.html`): son antiguos/no se usan.
-- Esta carpeta pertenece al repo del orquestador (antes vivía en `ManualRenameFiles/script`, ya abandonado). El script se mantiene **aquí**; el job (`ig-scan-job/1`) y el resultado (`ig-scan-result/1`) los define `src/ig_orchestrator/chrome_scan/MODULE.md`.
-- Las tareas de runner/escaneo siguen `tasks/spikes/prompts_chrome_batch_automation.md`.
+- Todo el trabajo es sobre **`tampermonkey-save-url.js`** (una IIFE única, ~3000 líneas); no lo leas entero: usa el **mapa** de abajo y `Grep` por nombre de función.
+- Carpeta del repo del orquestador (antes en `ManualRenameFiles/script`, abandonado). Se instala **copiando el contenido** en Tampermonkey; no se empaqueta con la app.
+- Contratos con la GUI (`ig-scan-job/1` entrada, `ig-scan-result/1` salida): `src/ig_orchestrator/chrome_scan/CLAUDE.md`. Si cambias un campo, cambias **los dos lados** y sus tests.
+- Plan de fases (puente HTTP = fase 3, verificar recientes = fase 4): `tasks/spikes/prompts_chrome_batch_automation.md`.
 
 ## Qué es el script
-Userscript de Tampermonkey (`@match` instagram.com y sssinstagram.com, `@grant GM_download` + `unsafeWindow`; `@connect` a cdninstagram.com/fbcdn.net) para facilitar la captura y copiado de URLs de Instagram. Es una IIFE única con:
-- Captura/almacenamiento de URLs de reels/posts (localStorage, claves `instagram_urls`, sesión por pestaña, posición del popup).
-- Tres botoneras flotantes (ver abajo), creadas con `crearBoton` / `crearFila`.
-- Escaneo de posts del perfil (`profilePostUrls`) para "Get URLs".
-- Flujo Story: abre sssinstagram.com y rellena el input vía hash `#tm-story=`.
-- Username: se captura al cargar la página (`usernameGuardado`); `obtenerUsername()` usa primero el de la URL actual y, si no hay, el guardado.
+Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `unsafeWindow`, `GM_setValue/GetValue/DeleteValue`; `@connect` cdninstagram.com/fbcdn.net). Hace:
+- Captura/almacenamiento de URLs de reels/posts (localStorage `instagram_urls`, sesión por pestaña, posición del popup).
+- Tres botoneras flotantes (`crearBoton` / `crearFila`), escaneo de posts del perfil («Get URLs»), flujo Story vía sssinstagram (`#tm-story=`), username capturado al cargar (`usernameGuardado`).
+- **Download story** con la API web de Instagram (graphql) + `GM_download`.
+- **Runner de job** (fase 2): recorre un job pegado y devuelve un resultado pegable.
+
+## Mapa del código (buscar por nombre)
+| Sección | Funciones / constantes clave | Para qué tocarla |
+|---|---|---|
+| Cabecera | `@version`, `@grant`, `@connect` | subir versión, permisos |
+| **Núcleo puro** (marcadores `// <<PURE-CORE-INICIO>>` … `FIN`) | `jobNormalizar`, `jobClasificarGrid`, `jobMediaIdDeCode`, `jobClasificarTexto`, `jobCuentaAResultado`, `jobConstruirResultado`, `jobUrlDeItem`, `JOB_*_MIN` | validación del job, reglas de corte/fijados/duplicados, textos de página, forma del resultado. **Sin DOM ni `GM_*`**; probado con Node |
+| URLs / localStorage | `guardarURL`, `obtenerURLs`, `leerEstadoMeGusta` | captura de posts sin like |
+| Perfil | `extraerOwnerId`, `extraerUsername`, `escanearPostsDelPerfil`, `profilePinnedCodes` | «Get URLs», username, owner id |
+| Fecha / media code | `fechaDesdeMediaCode`, `buscarPorFecha` | 📆 |
+| Modales y toast | `mostrarModalCopiar(texto, titulo, extras)`, `pedirTexto`, `mostrarToast`, `copiarTexto` | UI auxiliar |
+| `detenerAutomatizaciones` | 🛑; también llama a `jobSolicitarParada` | parada global |
+| **Download story** | `descargarStories(forzar, opciones)` (devuelve resumen), `pedirIG`, `errorStory(msg, fatal, abortar)`, `STORY_DEFAULTS`, `alternarPanelAjustesStory` | stories, tiempos «⚙ Story», códigos de aborto |
+| **Runner de job** (`const JOB_STATE_KEY`…) | estado: `jobLeerEstado/jobGuardarEstado`; esperas: `jobEsperar/jobPausa`; grid: `jobLeerGrid/jobEscanear/jobEsperarPagina`; fases: `jobFasePerfil/jobFaseReels/jobFaseLike/jobFaseEspera`; control: `jobContinuar`, `jobIniciar`, `jobReanudar`, `jobTerminar`; UI: `jobPedirModal`, `jobMostrarResultado` | todo el escaneo de cuentas |
+| UI | `crearBoton`, bloque `<style>`, `topRightControls.append(...)` | añadir/mover botones (actualiza la tabla de abajo) |
+| Final de la IIFE | `jobContinuar()` | arranque: continúa el job activo en cada carga |
+
+## Runner de job: cómo funciona (leer antes de tocarlo)
+- **Estado** en `GM_setValue('tm_scan_job_state')` (JSON): `{tab, job, indice, resultados[], fase, cuenta, iniciadoEn, siguienteEn, navs, faseParada}`; último resultado en `tm_scan_job_last_result`. `tab` = id en `sessionStorage` (`tm_scan_job_tab`): **solo la pestaña dueña continúa** el job; «Reanudar job» en otra pestaña la adopta.
+- **Fases** (`est.fase`): `perfil` → `reels` → (`like`) → `espera` → siguiente cuenta en `perfil`… → `fin`; `parado` si 🛑 (se reanuda en `faseParada`). Cada cambio de fase **navega con carga completa** (`jobIr`) y el script, al reiniciarse, vuelve a `jobContinuar()` y sigue por el estado. F5 repite la fase en curso (las stories ya hechas no se repiten: `cuenta.storiesHecho`).
+- **Por cuenta**: carga perfil → `jobEsperarPagina` (`GRID`/`NOT_FOUND`/`PRIVATE`/`RATE`/`EMPTY`) → owner id (`OWNER_MISMATCH`) → stories (siembra la caché de user_id; respeta el cooldown de «⚙ Story») → `jobEscanear` posts → reels → `jobClasificarGrid` → like opcional → `jobCerrarCuenta` (espera aleatoria `delay_between_accounts_s`).
+- **Corte** `cutoff_media_id` (string; BigInt dentro): se para al **primer post no fijado con id <= corte** (no hace falta que exista el del corte); tope `max_pages` → `CUTOFF_NOT_REACHED`; fin real del grid (3 scrolls sin novedades y sin spinner) → `OK` + nota `FIN_DEL_GRID`. **Todos los fijados entran en `urls`** (nuevos o antiguos): el GUI descarta al importar los que ya están en `media_index`. Un fijado no detectado en las 3 primeras posiciones se infiere por estar fuera de orden.
+- **Abortos** (todo el job): 429/401/403/checkpoint/login (`error.abortarJob`, creado en `errorStory`/`jobErrorAbortar`). **Parada** 🛑 o Escape 1,5 s: `jobSolicitarParada` → `jobErrorParada` → resultado parcial `user_stop`.
+- **Cero llamadas API** salvo las de stories. Esperas con suelos de seguridad (`JOB_PASO_MIN_MS`, `JOB_CUENTA_MIN_S`).
+- Todos los media id son **string** en JSON y `BigInt` en cálculo.
+
+## Pruebas
+- `node --check userscript/tampermonkey-save-url.js` y `node userscript/tests/test_pure_core.js` (también desde pytest: `tests/userscript/test_userscript_node.py`, se omite sin Node).
+- El DOM de Instagram, la navegación y las stories **solo se prueban a mano** (prueba guiada en `docs/tutorial-v3.md`, «Feat gui-43»).
 
 ## Reglas de trabajo
 1. Commits, versión y tag: reglas del `CLAUDE.md` raíz (feat/fix + skill `cerrar-cambio`); nunca push. Al subir `@version` del script, mantenla coherente con el CHANGELOG del repo.
@@ -75,6 +102,8 @@ Userscript de Tampermonkey (`@match` instagram.com y sssinstagram.com, `@grant G
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.0.1:
+  - Fijados: todos entran en `urls` (el GUI filtra contra `media_index`); un fijado antiguo sin icono en las 3 primeras posiciones se infiere por estar fuera de orden y no corta el escaneo.
 - v3.0:
   - Runner de job (`jobContinuar`, fases perfil/reels/like/espera): `ig-scan-job/1` pegado → `ig-scan-result/1` en el modal Copiar (+ «Descargar .json»). Nuevos `@grant GM_setValue/GM_getValue/GM_deleteValue`. `descargarStories` devuelve resumen; `errorStory` admite código de aborto. Botones ▶ Escanear job y Reanudar job en A.
 

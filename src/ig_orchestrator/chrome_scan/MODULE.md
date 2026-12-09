@@ -10,3 +10,5 @@ Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (f
 Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base 64 (`A-Za-z0-9-_`). `result.py` importa `gui.draft` dentro de `build_draft` para evitar un import circular. Fase 2 (runner en el userscript): `userscript/` (feat-gui-43). Fases 3–4 (puente HTTP, verificar recientes): `tasks/spikes/prompts_chrome_batch_automation.md`.
 
 Tests: `tests/chrome_scan/`.
+
+Reparto GUI/script, contrato y reglas: `CLAUDE.md` de esta carpeta.

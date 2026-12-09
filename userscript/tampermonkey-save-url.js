@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.0
+// @version      3.0.1
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -118,27 +118,40 @@
         };
     }
 
-    // items = [{code, tipo, fijado}] en orden de página. `alcanzado` = hay un item NO fijado
-    // con id <= corte (se llegó a lo que ya está en disco). `nuevos` = id > corte, sin
-    // repetidos (un reel sale en el grid y en /reels/), del más nuevo al más antiguo.
-    // Un fijado con id > corte es nuevo de verdad (solo sale en su posición fijada).
+    // items = [{code, tipo, fijado}] en orden de página (más nuevo primero, salvo los fijados).
+    // - `alcanzado`: hay un item NO fijado con id <= corte. No se busca el post del corte: basta
+    //   uno más antiguo (los ids crecen con el tiempo), así que da igual que la cuenta haya
+    //   borrado el post exacto o todo lo anterior.
+    // - `nuevos`: los no fijados con id > corte, más TODOS los fijados (nuevos o antiguos; el GUI
+    //   descarta al importar los que ya están en media_index). Sin repetidos (un reel sale en el
+    //   grid y en /reels/), del más nuevo al más antiguo.
+    // - Fijados no detectados: en las 3 primeras posiciones, un item con algún id mayor detrás está
+    //   fuera de orden, así que se trata como fijado (evita cortar el escaneo por un fijado antiguo).
     function jobClasificarGrid(items, corte) {
         const limite = BigInt(corte || '0');
+        const lista = [];
+        for (const item of items) {
+            const id = jobMediaIdDeCode(item.code);
+            if (id !== null) lista.push({ item, id, fijado: !!item.fijado });
+        }
+        lista.forEach((entrada, i) => {
+            if (!entrada.fijado && i < 3 && lista.slice(i + 1).some((otra) => otra.id > entrada.id)) {
+                entrada.fijado = true;
+            }
+        });
         const porCodigo = new Map();
         let alcanzado = false;
         let newest = null;
-        for (const item of items) {
-            const id = jobMediaIdDeCode(item.code);
-            if (id === null) continue;
+        for (const { item, id, fijado } of lista) {
             if (newest === null || id > newest) newest = id;
-            if (id <= limite) {
-                if (!item.fijado) alcanzado = true;
+            if (!fijado && id <= limite) {
+                alcanzado = true;
                 continue;
             }
-            if (!porCodigo.has(item.code)) porCodigo.set(item.code, { ...item, id });
+            if (!porCodigo.has(item.code)) porCodigo.set(item.code, { tipo: item.tipo, code: item.code, fijado, id });
         }
         const nuevos = Array.from(porCodigo.values())
-            .sort((a, b) => (a.id > b.id ? -1 : a.id < b.id ? 1 : 0))
+            .sort((x, y) => (x.id > y.id ? -1 : x.id < y.id ? 1 : 0))
             .map(({ code, tipo, fijado }) => ({ code, tipo, fijado }));
         return { alcanzado, nuevos, newest: newest === null ? null : newest.toString() };
     }
