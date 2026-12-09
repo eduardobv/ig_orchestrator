@@ -1434,6 +1434,14 @@ Probar: con el lote vacío muestra `--`; agrega una cuenta y luego otra y compru
 
 Casilla «Modo fácil» arriba a la derecha (apagada al abrir la app). Prueba: márcala; en el catálogo en árbol haz un clic en una carpeta (se despliega, otro clic la pliega) y un clic en una cuenta (abre su perfil); pasa el cursor sobre *Pegar/Agregar*, *Agregar/Actualizar* o la casilla *Stories* y reaccionan (los demás botones/casillas no, salvo los que actives en *Configuración → Modo fácil*, guardado en `ui.easy_mode_items`); los campos de texto solo toman foco al hacer clic. Código: `gui/shared/easy_mode.py` y `gui/catalog/panel.py`.
 
+## Feat gui-42 · Escaneo de cuentas desde Chrome, fase 1 (v4.48.0)
+
+**Dónde:** clic derecho en una cuenta o carpeta del catálogo → *Preparar escaneo en Chrome…*; menú Catálogo (también «favoritos»); Archivo → *Importar resultado de Chrome…*.
+
+**Flujo:** 1) elige carpeta/cuentas y pulsa *Preparar escaneo*; ajusta tope, like, stories y «verificar últimos N»; *Generar y copiar job*. 2) En Chrome, el script de Tampermonkey (fase 2) recibe el job y devuelve un `ig-scan-result/1`. 3) *Importar resultado de Chrome…*: pega, *Vista previa*, *Crear lote*.
+
+**Corte:** `max(max_media_id kind 0, kind 1)` de la cuenta; ids siempre como string. Con un resultado a mano (fixture) se crea un lote guardado sin duplicados contra disco y con stories desactivadas. Prueba: `python -m pytest tests/chrome_scan -q`.
+
 ## Feat gui-37 · Completar por bot y Parar ejecución cuenta (v4.40.0)
 
 Cuando una cuenta termina con URLs fallidas (p. ej. 35 por «Media not found») y quieres volver a intentarlo con el bot:

@@ -1,5 +1,20 @@
 # Changelog
 
+## v4.48.0 - feat-gui-42: escaneo de cuentas desde Chrome (fase 1: job por portapapeles, resultado pegado)
+
+Fecha: 2026-12-09 · Rama: `v4/main`
+
+### Añadido
+* **Preparar escaneo en Chrome…** (clic derecho en cuenta/carpeta, menú Catálogo, y «(favoritos)» en el menú Catálogo): genera un job `ig-scan-job/1` para el script de Tampermonkey y lo copia al portapapeles (copia en `data/chrome_jobs/<job_id>.json`, ignorada por git). Solo cuentas ENABLED, fuera de `07.QUARANTINE` y de carpetas `-Deleted`/`-Inactive`. Corte por cuenta = máximo `max_media_id` de kind 0/1 (todos los ids como string). Las cuentas sin ficheros en disco no entran y se listan en un aviso. Diálogo: tope 1–50 (50), like (no), stories (sí), «verificar últimos N» 0/24/48 (solo se serializa; lo implementa la fase 4) y aviso de índice desfasado (>7 días) con «Sincronizar con disco».
+* **Archivo > Importar resultado de Chrome…**: pega un `ig-scan-result/1`, valida esquema y `job_id` conocido, vista previa por cuenta y crea un lote **guardado** (`Chrome_<fecha>_<carpeta>`) con `download_stories=False`, sin URLs ya en disco (id desde shortcode), carruseles plegados, cuentas repetidas unidas y estados no OK listados aparte. Resultado parcial (`aborted`) se importa y avisa de las cuentas pendientes; owner ids nuevos se guardan en el catálogo con confirmación.
+
+### Archivos
+* Nuevos: `chrome_scan/{__init__,job,result}.py`, `chrome_scan/MODULE.md`, `gui/chrome_scan/{__init__,mixin}.py`, `tests/chrome_scan/test_chrome_scan.py`, `tasks/done/v4/feat-gui-42.md`.
+* Modificados: `gui/shell/app.py`, `gui/catalog/panel.py`, `gui/library/fsops_actions.py`, `gui/chrome/menubar.py`, `gui/shared/locales/{es,en}.json`, `.gitignore`, versión y documentación.
+
+### Pruebas
+* Suite completa: 1031 pasan, 2 omitidas. `tests/chrome_scan` (11) cubre corte, exclusiones, tope, ids string, shortcode (`DJryedPJmGk`), descarte de disco, carruseles, parciales y creación del lote. Los diálogos se abrieron con Tk real y se creó un lote sobre base temporal. No se probó con Chrome/Tampermonkey real (fase 2) ni con `G:` real.
+
 ## v4.47.0 - feat-gui-41: cuentas repetidas en el lote y campos de username sin enlaces
 
 Fecha: 2026-12-04 · Rama: `v4/main`

@@ -128,6 +128,8 @@ class MenubarMixin:
             label=t("menu.file.open_batches"), command=self._open_pending_batches
         )
         file_menu.add_separator()
+        file_menu.add_command(label=t("chrome.import_menu"), command=self._chrome_scan_import)
+        file_menu.add_separator()
         file_menu.add_command(label=t("menu.file.exit"), command=self.root.destroy)
         menubar.add_cascade(label=t("menu.file"), menu=file_menu)
 
@@ -212,6 +214,10 @@ class MenubarMixin:
         sync_menu.add_separator()
         sync_menu.add_command(label=t("scan.findings_menu"), command=self._open_scan_findings)
         catalog_menu.add_cascade(label=t("scan.menu"), menu=sync_menu)
+        catalog_menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        catalog_menu.add_command(
+            label=t("chrome.menu_favorites"), command=lambda: self._chrome_scan_prepare(favorites=True)
+        )
         catalog_menu.add_command(label=t("menu.catalog.audit"), command=self._open_library_audit)
         catalog_menu.add_command(label=t("acs.review"), command=self._review_account_status)
         catalog_menu.add_command(label=t("card.menu"), command=self._catalog_edit_card)

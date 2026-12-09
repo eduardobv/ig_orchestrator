@@ -263,6 +263,7 @@ class FsOpsActionsMixin:
             menu.add_command(label=t("fsops.copy_path"), command=self._catalog_copy_folder_path)
             menu.add_separator()
             menu.add_command(label=t("scan.category"), command=self._sync_category)
+            menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
             menu.add_command(label=t("acs.menu"), command=self._catalog_check_accounts)
             menu.add_separator()
             suffix_menu = tk.Menu(menu, tearoff=False)

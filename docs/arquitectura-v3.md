@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v4.47.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
+| Versión | **v4.48.0** (serie v4, rama `v4/main`; la serie v3 se cerró en `v3.26.0`) |
 | Rama de trabajo | `v3/integration` (serie cerrada en v3.26.0; PR a `master` abierto) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -92,6 +92,8 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 `StagingService`: `record`, `plan` (NUEVA/FUSIONAR/CONFLICTO/FALTA), `dump` (copia → comprueba tamaño → `os.replace` → borra origen; reanudable; sin sobrescribir), `summary`, `forget_dumped`. Destino recalculado al volcar desde `rel_path`.
 
 ---
+
+- **`chrome_scan/` (feat-gui-42, v4.48.0):** `job.py` construye el job `ig-scan-job/1` (sin Tk) y `result.py` valida `ig-scan-result/1` y lo convierte en un `BatchDraft`; `gui/chrome_scan/mixin.py` solo dibuja los diálogos. Contrato y límites en `chrome_scan/MODULE.md`.
 
 ## 3. Modelo de datos (bdapp)
 

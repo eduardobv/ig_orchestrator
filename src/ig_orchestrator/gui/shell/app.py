@@ -144,6 +144,7 @@ from ig_orchestrator.gui.batch_accounts.problem_urls import ProblemUrlsMixin
 from ig_orchestrator.gui.batch_accounts.progress import BatchProgressMixin
 from ig_orchestrator.gui.batches.dialog import BatchesDialogMixin
 from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
+from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.chrome.menubar import MenubarMixin
 from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
 from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
@@ -201,6 +202,7 @@ def launch_gui(
 
 class InstagramOrchestratorApp(
     CatalogPanelMixin,
+    ChromeScanMixin,
     EditorPanelMixin,
     BatchAccountsPanelMixin,
     BatchProgressMixin,

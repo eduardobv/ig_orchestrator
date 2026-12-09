@@ -63,6 +63,7 @@ datos.txt
 data/*.db
 data/*.sqlite
 data/*.sqlite3
+data/chrome_jobs/
 *.db
 *.sqlite
 *.sqlite3

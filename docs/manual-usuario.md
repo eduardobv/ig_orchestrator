@@ -51,6 +51,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Nuevo lote** | Limpia el editor y la tabla para empezar un lote nuevo (nombre y fecha por defecto). |
 | **Registrar / actualizar lote** | Guarda el lote actual en la base de datos como borrador (DRAFT) o actualiza el existente. |
 | **Lotes / ejecuciones…** | Modal con los lotes guardados y su estado (pendiente, en ejecución, completado, ejecutado en otra instancia…). Abrir, continuar o consultar un lote. |
+| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas, ya en disco, stories, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
 | **Salir** | Cierra la app. |
 
 ### Edición
@@ -120,6 +121,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 
 | Opción | Qué hace / qué abre |
 |---|---|
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o los favoritos): diálogo con tope de cuentas (1–50), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco*. Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
 | **Inactivo** | Cambia el estado a Inactiva. |
@@ -211,6 +213,7 @@ El menú está dividido en seis grupos separados por líneas:
 | **Mover a…** / **Mover las N carpetas a…** | Mueve la carpeta (con sus cuentas) a otra. Con varias carpetas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) las mueve todas en una sola operación con una vista previa y un *Deshacer*; las que no se puedan mover (ya están allí, nombre repetido…) se omiten con aviso, y una carpeta seleccionada dentro de otra seleccionada viaja con ella. Con varias seleccionadas, las demás opciones del menú se desactivan. También se pueden arrastrar varias carpetas. |
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
 | **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
+| **Preparar escaneo en Chrome…** | Igual que en el menú Catálogo, con todas las cuentas activas de la carpeta (recursivo). |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |
 | **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). Si el catálogo está en *Folders: Only Deleted / Only Inactive / Only both*, solo analiza las cuentas de las carpetas con ese sufijo (`-Deleted`, `-Inactive`), no todas las de la carpeta elegida. |
 
