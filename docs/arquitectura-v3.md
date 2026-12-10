@@ -1,6 +1,6 @@
 # Arquitectura y guía técnica (v3.12)
 
-Documento de referencia para quien (persona o IA) abra el proyecto sin contexto previo. Complementa `CLAUDE.md` (reglas), `docs/manual-usuario.md` (qué hace cada opción de la GUI), `docs/tutorial-v3.md` (cada feat con cómo probarlo) y `CHANGELOG.md` (historial exacto).
+Documento de referencia para quien (persona o IA) abra el proyecto sin contexto previo. Complementa `CLAUDE.md` (reglas), `docs/manual-usuario.md` (qué hace cada opción de la GUI), `docs/tutorial-v5.md` (serie v5: lotes desde Chrome y cada feat v5), `docs/tutorial-v3.md` (cada feat v3/v4 con cómo probarlo) y `CHANGELOG.md` (historial exacto).
 **Si cambias algo relevante, actualiza este documento.**
 
 ---
@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.0.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.1.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -94,7 +94,7 @@ Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquet
 ---
 
 - **`chrome_scan/` (feat-gui-42, v4.48.0):** `job.py` construye el job `ig-scan-job/1` (sin Tk) y `result.py` valida `ig-scan-result/1` y lo convierte en un `BatchDraft`; `gui/chrome_scan/mixin.py` solo dibuja los diálogos. Contrato y límites en `chrome_scan/MODULE.md`.
-- **`userscript/` (feat-gui-43, v4.49.0):** el userscript de Tampermonkey vive en el repo (`userscript/tampermonkey-save-url.js`, reglas en `userscript/CLAUDE.md`). Incluye el **runner de job** (fase 2): máquina de estados en `GM_setValue`, una sola pestaña con carga completa por cuenta, stories primero, posts+reels con corte por media id (BigInt), aborta todo el job ante 429/401/403/checkpoint. Entrada del job y salida del resultado por pegado, o por el **puente HTTP local** (feat-gui-44, v4.50.0): `chrome_scan/bridge.py` (`ThreadingHTTPServer` solo en 127.0.0.1, puerto efímero, token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos, se apaga con el resultado final / Cancelar / a las 12 h; el hilo solo encola eventos y la ventana los lee con `after()`) y el botón «🔌 Conectar» del script (grupo «Automatic» del panel, feat-gui-46) (`GM_xmlhttpRequest` a 127.0.0.1, código de enlace `puerto:token`). **Verificar recientes (feat-gui-45, v4.51.0):** con `recent_check` 24/48 el script sigue escaneando hasta ver N no fijados por grid (posts y Reels) y devuelve en `gaps` los que están en el grid, son `<=` corte y no están en `known_recent_ids`; el importador los trata como URLs (marcadas «recuperadas»). **Modos de velocidad (feat-gui-47, v4.53.0):** `chrome_scan/speed.py` (Intenso/Medio/Moderado; rangos de espera entre cuentas y entre pasos/likes editables en *Configuración > Chrome*, claves `chrome.speed.<modo>.*` y `chrome.speed.default` en `app_settings`); el modo elegido en el diálogo viaja en el job (`options.speed_mode` + los dos rangos). Chrome no configura nada; en un job el script ignora el enfriamiento de stories de «⚙ Story». Ajuste `chrome.confirm_before_save` (Configuración > Chrome, por defecto sí). Núcleo puro probado con `node userscript/tests/test_pure_core.js`.
+- **`userscript/` (feat-gui-43, v4.49.0):** el userscript de Tampermonkey vive en el repo (`userscript/tampermonkey-save-url.js`, reglas en `userscript/CLAUDE.md`). Incluye el **runner de job** (fase 2): máquina de estados en `GM_setValue`, una sola pestaña con carga completa por cuenta, stories primero, posts+reels con corte por media id (BigInt), aborta todo el job ante 429/401/403/checkpoint. Entrada del job y salida del resultado por pegado, o por el **puente HTTP local** (feat-gui-44, v4.50.0): `chrome_scan/bridge.py` (`ThreadingHTTPServer` solo en 127.0.0.1, puerto efímero, token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos, se apaga con el resultado final / Cancelar / a las 12 h; el hilo solo encola eventos y la ventana los lee con `after()`) y el botón «🔌 Conectar» del script (grupo «Automatic» del panel, feat-gui-46) (`GM_xmlhttpRequest` a 127.0.0.1, código de enlace `puerto:token`). **Verificar recientes (feat-gui-45, v4.51.0):** con `recent_check` 24/48 el script sigue escaneando hasta ver N no fijados por grid (posts y Reels) y devuelve en `gaps` los que están en el grid, son `<=` corte y no están en `known_recent_ids`; el importador los trata como URLs (marcadas «recuperadas»). **Modos de velocidad (feat-gui-47, v4.53.0):** `chrome_scan/speed.py` (Intenso/Medio/Moderado; rangos de espera entre cuentas y entre pasos/likes editables en *Configuración > Chrome*, claves `chrome.speed.<modo>.*` y `chrome.speed.default` en `app_settings`); el modo elegido en el diálogo viaja en el job (`options.speed_mode` + los dos rangos). Chrome no configura nada; en un job el script ignora el enfriamiento de stories de «⚙ Story». Ajuste `chrome.confirm_before_save` (Configuración > Chrome, por defecto sí). **Favoritas sin tope (feat-gui-48, v5.1.0):** *Catálogo > Preparar escaneo en Chrome (favoritos)…* hace `plan_job(favorites=True)`; el job (`source.kind = "favorites"`) no tiene el tope de 50: `JobPlan.account_limit` = número de favoritas candidatas, `JobOptions.clamped(limit)` y el script (v3.5.0, `jobNormalizar`) solo levantan el tope con ese `source.kind`. Limitación: el puente caduca a las 12 h; un job más largo acaba en el modal Copiar e importación manual. Núcleo puro probado con `node userscript/tests/test_pure_core.js`.
 
 ## 3. Modelo de datos (bdapp)
 
@@ -225,7 +225,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 | Pregunta | Documento |
 |---|---|
 | ¿Qué hace esta opción/menú/botón? ¿Qué abre? | `docs/manual-usuario.md` |
-| ¿Cómo uso/pruebo el feat X? | `docs/tutorial-v3.md` |
+| ¿Cómo uso/pruebo el feat X? | `docs/tutorial-v5.md` (serie v5) o `docs/tutorial-v3.md` (v3/v4) |
 | ¿Qué cambió y cuándo? ¿Qué se probó? | `CHANGELOG.md` |
 | ¿Por qué se diseñó así / qué se decidió y qué no se hizo? | `tasks/done/v3/feat-*.md` (sección «Resultado de la implementación») y `docs/v3-status.md`, `docs/plan-v3-features.md` |
 | ¿Cómo está organizado el código y la base? | este documento + `MODULE.md` de cada paquete + `docs/modularizacion_v2.md` |

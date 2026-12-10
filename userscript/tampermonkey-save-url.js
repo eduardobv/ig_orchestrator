@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.4.0
+// @version      3.5.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -33,6 +33,7 @@
     const RESULT_SCHEMA = 'ig-scan-result/1';
     const JOB_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
     const JOB_MAX_CUENTAS = 50;
+    const JOB_ORIGEN_FAVORITAS = 'favorites';
     const JOB_USERNAME_RE = /^[A-Za-z0-9._]{1,30}$/;
     const JOB_PASO_MIN_MS = 1000; // suelo de seguridad para las esperas entre pasos
     const JOB_CUENTA_MIN_S = 10; // suelo de seguridad para la espera entre cuentas
@@ -69,7 +70,11 @@
         if (!Array.isArray(raw.accounts) || !raw.accounts.length) return { ok: false, error: 'El job no trae cuentas' };
 
         const op = raw.options && typeof raw.options === 'object' ? raw.options : {};
-        const maxCuentas = Math.min(JOB_MAX_CUENTAS, Math.max(1, Math.round(Number(op.max_accounts)) || JOB_MAX_CUENTAS));
+        // Un job de favoritas (source.kind 'favorites') no tiene el tope de 50: el máximo es su
+        // número de cuentas (feat-gui-48). El resto de jobs sigue limitado a JOB_MAX_CUENTAS.
+        const esFavoritas = !!(raw.source && raw.source.kind === JOB_ORIGEN_FAVORITAS);
+        const tope = esFavoritas ? Math.max(1, raw.accounts.length) : JOB_MAX_CUENTAS;
+        const maxCuentas = Math.min(tope, Math.max(1, Math.round(Number(op.max_accounts)) || tope));
         const options = {
             stories: op.stories === undefined ? true : !!op.stories,
             mark_like: !!op.mark_like,

@@ -21,7 +21,6 @@ from ig_orchestrator.chrome_scan.bridge import (
     ScanBridge,
 )
 from ig_orchestrator.chrome_scan.job import (
-    MAX_ACCOUNTS_LIMIT,
     STALE_INDEX_DAYS,
     JobOptions,
     JobPlan,
@@ -78,7 +77,7 @@ class ChromeScanMixin:
             options=JobOptions(recent_check=recent_check),
         )
         if not plan.candidates:
-            text = t("chrome.none")
+            text = t("chrome.none_favorites") if favorites else t("chrome.none")
             if plan.skipped_no_files:
                 text += "\n\n" + self._chrome_skipped_text(plan.skipped_no_files)
             messagebox.showinfo(t("chrome.title"), text, parent=self.root)
@@ -102,7 +101,8 @@ class ChromeScanMixin:
         frame.pack(fill=tk.BOTH, expand=True)
 
         summary = tk.StringVar()
-        cap_var = tk.IntVar(value=MAX_ACCOUNTS_LIMIT)
+        limit = plan.account_limit  # 50, or the favorite count for a favorites job (feat-gui-48)
+        cap_var = tk.IntVar(value=limit)
         like_var = tk.BooleanVar(value=False)
         stories_var = tk.BooleanVar(value=True)
         recent_var = tk.StringVar(value=str(plan.options.recent_check))
@@ -115,7 +115,7 @@ class ChromeScanMixin:
             try:
                 cap = int(cap_var.get())
             except (tk.TclError, ValueError):
-                cap = MAX_ACCOUNTS_LIMIT
+                cap = limit
             plan.options = JobOptions(
                 stories=stories_var.get(),
                 mark_like=like_var.get(),
@@ -124,20 +124,22 @@ class ChromeScanMixin:
                 delay_between_accounts_s=profiles[speed_labels[speed_var.get()]].accounts_s,
                 delay_between_steps_ms=profiles[speed_labels[speed_var.get()]].steps_ms,
                 speed_mode=speed_labels[speed_var.get()],
-            ).clamped()
+            ).clamped(limit)
             profile = profiles[plan.options.speed_mode]
             info = profile.summary()
             if plan.options.speed_mode == "intense" and plan.options.mark_like:
                 info += "\n" + t("chrome.speed_like_warn")
             speed_info.set(info)
             text = t("chrome.candidates", count=len(plan.candidates), cap=plan.options.max_accounts)
+            if favorites:
+                text = t("chrome.favorites_source", count=len(plan.candidates)) + "\n" + text
             if plan.left_out:
                 text += "\n" + t("chrome.left_out", count=len(plan.left_out))
             summary.set(text)
 
         ttk.Label(frame, textvariable=summary, justify=tk.LEFT).grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, text=t("chrome.cap")).grid(row=1, column=0, sticky="w", pady=(10, 0))
-        ttk.Spinbox(frame, from_=1, to=MAX_ACCOUNTS_LIMIT, width=5, textvariable=cap_var, command=refresh).grid(
+        ttk.Label(frame, text=t("chrome.cap", max=limit)).grid(row=1, column=0, sticky="w", pady=(10, 0))
+        ttk.Spinbox(frame, from_=1, to=limit, width=5, textvariable=cap_var, command=refresh).grid(
             row=1, column=1, sticky="w", pady=(10, 0)
         )
         cap_var.trace_add("write", refresh)

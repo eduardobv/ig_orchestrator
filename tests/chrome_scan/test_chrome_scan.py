@@ -124,6 +124,40 @@ def test_favorites_and_cap(db):
     assert JobOptions(max_accounts=0).clamped().max_accounts == 1
 
 
+def test_favorites_job_has_no_50_cap(db):
+    """feat-gui-48: every favorite goes in; the cap is the favorite count, not 50."""
+
+    conn, _, _, other = db
+    for n in range(72):
+        _account(conn, f"fav{n:02d}", other, fav=1, state=[(0, 1000 + n, NOW.isoformat())])
+    _account(conn, "fav_nofiles", other, fav=1, state=[])
+    _account(conn, "fav_off", other, fav=1, status="INACTIVE", state=[(0, 5, NOW.isoformat())])
+    _account(conn, "not_fav", other, state=[(0, 6, NOW.isoformat())])
+    conn.commit()
+    plan = plan_job(conn, favorites=True, options=JobOptions(max_accounts=10), now=NOW)
+    assert plan.source_kind == "favorites"
+    assert len(plan.candidates) == 73  # "fav" of the fixture + 72
+    assert plan.account_limit == 73 and plan.options.max_accounts == 73
+    assert len(plan.selected) == 73 and plan.left_out == []
+    assert plan.skipped_no_files == ["fav_nofiles"]
+    data = plan.to_dict()
+    assert len(data["accounts"]) == 73 and data["options"]["max_accounts"] == 73
+    assert data["source"]["kind"] == "favorites"
+    # The dialog clamps with the plan's limit: lowering works, going over the favorites does not.
+    assert JobOptions(max_accounts=500).clamped(plan.account_limit).max_accounts == 73
+    assert JobOptions(max_accounts=20).clamped(plan.account_limit).max_accounts == 20
+
+
+def test_folder_job_keeps_the_50_cap(db):
+    conn, _, _, other = db
+    for n in range(60):
+        _account(conn, f"acc{n:02d}", other, state=[(0, 1000 + n, NOW.isoformat())])
+    conn.commit()
+    plan = plan_job(conn, folder_ids=[other], options=JobOptions(max_accounts=999), now=NOW)
+    assert plan.account_limit == 50 and plan.options.max_accounts == 50
+    assert len(plan.selected) == 50 and len(plan.left_out) == 11  # 60 + "fav"
+
+
 def test_recent_check_serialises_known_ids_and_job_file(db, tmp_path):
     conn, ids, _, _ = db
     plan = plan_job(conn, account_ids=[ids["murbovision"]], options=JobOptions(recent_check=24), now=NOW)

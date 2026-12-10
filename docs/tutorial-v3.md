@@ -1,5 +1,7 @@
 # Tutorial de la serie v3
 
+> Desde v5 los feats nuevos se documentan en [`tutorial-v5.md`](tutorial-v5.md) (empieza por «Crear lotes automáticamente desde Chrome»).
+
 Guía de uso, feat a feat: **dónde está la opción, qué hace cada botón, qué rellenar y cómo probarla**.
 Se amplía con cada feat terminado (regla del plan: un feat no está cerrado sin su sección aquí).
 
@@ -1515,7 +1517,7 @@ Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 
 
 ### Límites actuales
 
-* Máximo 50 cuentas por job; las cuentas sin ficheros en disco no entran (no hay corte desde el que partir).
+* Máximo 50 cuentas por job (salvo *Preparar escaneo en Chrome (favoritos)…*, que desde v5.1.0 admite todas las favoritas: ver `tutorial-v5.md`); las cuentas sin ficheros en disco no entran (no hay corte desde el que partir).
 * Si el índice de disco de una cuenta está desfasado (más de 7 días), el corte es antiguo y saldrán URLs que ya tienes (se descartan al importar, pero el escaneo es más largo). El diálogo avisa y ofrece «Sincronizar con disco».
 * Un job a la vez. El DOM de Instagram cambia: si deja de detectar el grid de un perfil, la cuenta sale como error, no como «sin novedades».
 

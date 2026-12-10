@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.1.0 - feat-gui-48: escaneo en Chrome de todas las favoritas sin el tope de 50
+
+Fecha: 2026-12-10 · Rama: `master`
+
+### Añadido / cambiado
+* **Catálogo > Preparar escaneo en Chrome (favoritos)…** (ya existía; busca sola todas las favoritas, sin seleccionar nada, con el catálogo en lista o árbol) ya **no tiene el tope de 50 cuentas**: el máximo del job es el número de favoritas escaneables. El campo pasa a «Tope de cuentas (1–N)», empieza en N y se puede bajar. El diálogo muestra «Origen: todas las cuentas favoritas (N)…» y, si no hay ninguna escaneable, un aviso propio.
+* Carpetas y cuentas seleccionadas siguen con el tope de 50.
+* Userscript **v3.5.0**: `jobNormalizar` no recorta a 50 un job con `source.kind = 'favorites'` (los demás jobs, igual).
+* Documentación: nuevo **`docs/tutorial-v5.md`** (tutorial de la serie v5: crear lotes desde Chrome paso a paso y cada feat v5); `tutorial-v3.md` remite a él. La skill `cerrar-cambio` y `CLAUDE.md` apuntan ahora a `tutorial-v5.md` y `tasks/done/v5/`.
+* Manual: corregida la ruta del ajuste «pedir confirmación antes de guardar» (está en *Configuración > Chrome* desde v4.53.0).
+
+### Archivos
+* Nuevos: `docs/tutorial-v5.md`, `tasks/done/v5/feat-gui-48.md`.
+* Modificados: `src/ig_orchestrator/chrome_scan/job.py`, `src/ig_orchestrator/gui/chrome_scan/mixin.py`, `src/ig_orchestrator/gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `tests/chrome_scan/test_chrome_scan.py`, `src/ig_orchestrator/chrome_scan/{CLAUDE,MODULE}.md`, `CLAUDE.md`, `.claude/skills/cerrar-cambio/SKILL.md`, `docs/{manual-usuario,tutorial-v3,arquitectura-v3,plan-v3-features,README}.md`, versión (`pyproject.toml`, `__init__.py`, `tests/test_package_smoke.py`).
+
+### Pruebas
+* pytest: job de favoritas con 73 candidatas (todas entran, `max_accounts` = 73, se puede bajar, no subir), favoritas sin ficheros/inactivas/no favoritas fuera; carpeta con 61 cuentas mantiene el tope de 50. Suite completa `python -m pytest -q`.
+* Node (`test_pure_core.js`, 24 pruebas): job de favoritas de 120 cuentas sin recorte; con origen carpeta sigue en 50.
+* **No probado en Chrome real** ni con más de 50 favoritas reales. Limitación conocida: el puente caduca a las 12 h; un job más largo termina en el modal Copiar (importación manual).
+
 ## v5.0.0 - release: v5, creación automática de batches desde Chrome (cierre de la serie v4)
 
 Fecha: 2026-12-09 · Rama: `master` (merge de `v4/main`)

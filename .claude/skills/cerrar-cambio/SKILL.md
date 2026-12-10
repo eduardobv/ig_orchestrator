@@ -21,10 +21,10 @@ Siguiente versión: feat → minor (`v4.18.1` → `v4.19.0`); fix → patch (`v4
 
 - `CHANGELOG.md`: versión, fecha, archivos creados y modificados, comportamiento, pruebas ejecutadas.
 - `docs/manual-usuario.md`: obligatorio si cambia un menú, menú contextual, modal, botón o ajuste de la GUI.
-- `docs/tutorial-v3.md`: sección del feat (dónde está, campos, ejemplos, cómo probarlo).
+- `docs/tutorial-v5.md` (serie v5; `docs/tutorial-v3.md` era el de v3/v4): sección del feat (dónde está, campos, ejemplos, cómo probarlo) y fila en su tabla.
 - `docs/arquitectura-v3.md`: si cambia arquitectura, modelo de datos, ajustes o limitaciones.
 - `MODULE.md` y `CLAUDE.md` del paquete tocado; `README.md` si cambia lo visible.
-- Feat: crear `tasks/done/v3/feat-<área>-<n>.md` (objetivo, qué se hizo, qué no, «Resultado de la implementación») y añadir fila en `docs/plan-v3-features.md`. Fix: anotar el cambio en el `feat-*.md` del feat corregido.
+- Feat: crear `tasks/done/v5/feat-<área>-<n>.md` (serie v5; antes `v3/`, `v4/`) (objetivo, qué se hizo, qué no, «Resultado de la implementación») y añadir fila en `docs/plan-v3-features.md`. Fix: anotar el cambio en el `feat-*.md` del feat corregido.
 - Si hay que hacer algo a mano en otras instancias: entrada en `inst_sync/CAMBIOS.md`; cambio de datos en `inst_sync/sql/NNN_*.sql`.
 - No editar `AGENTS.md` / `Agents.md` (los mantiene el usuario para otras IAs).
 

@@ -121,7 +121,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 
 | Opción | Qué hace / qué abre |
 |---|---|
-| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o los favoritos): diálogo con tope de cuentas (1–50), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco*. Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o, con *(favoritos)*, desde **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas»): diálogo con tope de cuentas (1–50; con favoritos, 1–número de favoritas), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco*. Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
 | **Inactivo** | Cambia el estado a Inactiva. |
@@ -454,6 +454,17 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
 
+## Escaneo de todas las favoritas (feat-gui-48, v5.1.0)
+
+Menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…**. No hace falta seleccionar nada en el catálogo (da igual que esté en modo lista o árbol): la app busca sola todas las cuentas marcadas como **Favorito** y abre el diálogo *Preparar escaneo en Chrome* con ellas.
+
+* **Sin el tope de 50:** solo en esta opción, el máximo de cuentas del job es el **número de favoritas** que pueden escanearse. El campo se llama *Tope de cuentas (1–N)*, viene ya con N y puedes bajarlo si quieres escanear menos (entran las primeras por orden de carpeta y nombre).
+* La primera línea del diálogo lo indica: *«Origen: todas las cuentas favoritas (N); sin el tope de 50…»*.
+* Entran las mismas favoritas que en cualquier escaneo: **activas**, fuera de `07.QUARANTINE` y de carpetas `-Deleted`/`-Inactive`, y **con ficheros en disco**. Las favoritas sin ficheros se listan aparte como omitidas. Si no queda ninguna, avisa *«No hay cuentas favoritas activas con ficheros en disco…»*.
+* El resto del diálogo es igual (like, stories, verificar últimos N, velocidad, *Iniciar y esperar a Chrome* / *Generar y copiar job*). El lote importado se llama `Chrome_<fecha>_favorites`.
+* **Tiempo:** con muchas favoritas el job dura horas (en Medio, 1–2 min por cuenta aprox.). El puente se cierra solo a las 12 h: si se agotara, Chrome deja el resultado en el modal *Copiar* y lo importas con **Archivo > Importar resultado de Chrome…**. Para jobs muy largos, elige un modo más rápido o baja el tope y escanea en dos tandas.
+* Necesita el script de Chrome **v3.5.0** o superior: un script anterior recorta el job a 50 cuentas.
+
 ## Verificar recientes (feat-gui-45, v4.51.0)
 
 En **Preparar escaneo en Chrome…** elige *Verificar los últimos N del perfil contra el disco* (24 o 48), o usa el clic derecho de una cuenta > **Verificar últimos 48 en Chrome…**. Además de las URLs nuevas, Chrome revisa los N últimos posts no fijados (y Reels) y devuelve los que Instagram muestra pero no tienes en disco (p. ej. un post archivado y desarchivado después). Al importar aparecen en la vista previa como «recuperadas (antes ocultas)». Más páginas = más tiempo por cuenta.
@@ -482,7 +493,7 @@ Quita el copiar/pegar del job y del resultado.
 1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Se abre la ventana *Esperando a Chrome* con un **código de enlace** (`puerto:token`); **Copiar** lo pone en el portapapeles.
 2. En instagram.com, botón **🔌 Conectar** (esquina superior derecha, con **Automatic** activado) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
 3. El script descarga el job y escanea; la ventana del GUI muestra cuenta N/M, URLs, stories y la última URL. Solo acepta conexiones de este equipo.
-4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > General > Chrome: pedir confirmación antes de guardar** (activa por defecto) antes ves la vista previa.
+4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > Chrome > Pedir confirmación antes de guardar el lote** (activa por defecto) antes ves la vista previa.
 5. **Detener el puente / Cancelar** cierra el servidor; también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.
 
 ## Script de Chrome: «▶ Escanear job» (feat-gui-43)

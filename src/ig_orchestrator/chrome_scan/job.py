@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from sqlite3 import Connection
 
 JOB_SCHEMA = "ig-scan-job/1"
 MAX_ACCOUNTS_LIMIT = 50
+FAVORITES_KIND = "favorites"  # source kind of «Preparar escaneo en Chrome (favoritos)»: no 50 cap
 STALE_INDEX_DAYS = 7
 QUARANTINE_FOLDER = "07.quarantine"
 _DELETED_INACTIVE = re.compile(r"-(delete[d]?|inactiv(?:e|a|o))$", re.IGNORECASE)
@@ -30,13 +31,15 @@ class JobOptions:
     delay_between_steps_ms: tuple[int, int] = (2500, 6000)
     speed_mode: str = "medium"  # informational: which speed profile filled the two delays
 
-    def clamped(self) -> "JobOptions":
+    def clamped(self, limit: int = MAX_ACCOUNTS_LIMIT) -> "JobOptions":
+        """Valid copy; *limit* is the account cap (50, or the favorite count for a favorites job)."""
+
         recent = self.recent_check if self.recent_check in (0, 24, 48) else 0
         return JobOptions(
             stories=self.stories,
             mark_like=self.mark_like,
             recent_check=recent,
-            max_accounts=max(1, min(MAX_ACCOUNTS_LIMIT, int(self.max_accounts))),
+            max_accounts=max(1, min(max(1, int(limit)), int(self.max_accounts))),
             max_pages=max(1, int(self.max_pages)),
             delay_between_accounts_s=self.delay_between_accounts_s,
             delay_between_steps_ms=self.delay_between_steps_ms,
@@ -67,6 +70,14 @@ class JobPlan:
     options: JobOptions = field(default_factory=JobOptions)
     job_id: str = ""
     created_at: str = ""
+
+    @property
+    def account_limit(self) -> int:
+        """Cap of the job: 50, except a favorites job, capped by its own candidates (feat-gui-48)."""
+
+        if self.source_kind == FAVORITES_KIND:
+            return max(1, len(self.candidates))
+        return MAX_ACCOUNTS_LIMIT
 
     @property
     def selected(self) -> list[Candidate]:
@@ -183,7 +194,7 @@ def plan_job(
     params: list[object] = []
     if favorites:
         where.append("a.is_favorite = 1")
-        kind, source_path = "favorites", "favorites"
+        kind, source_path = FAVORITES_KIND, FAVORITES_KIND
     elif account_ids:
         where.append("a.id IN (%s)" % ",".join("?" * len(account_ids)))
         params.extend(account_ids)
@@ -237,6 +248,9 @@ def plan_job(
                 indexed_at=indexed_at,
             )
         )
+    if favorites:
+        # Every favorite goes in the job: the cap is the favorite count, not 50.
+        plan.options = replace(options, max_accounts=plan.account_limit).clamped(plan.account_limit)
     return plan
 
 

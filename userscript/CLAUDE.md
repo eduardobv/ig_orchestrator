@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.5.0:
+  - `jobNormalizar`: un job con `source.kind = 'favorites'` (*Preparar escaneo en Chrome (favoritos)…*) no se recorta a 50 cuentas (`JOB_ORIGEN_FAVORITAS`); su máximo es el número de cuentas del job (feat-gui-48). Los demás jobs siguen con `JOB_MAX_CUENTAS = 50`.
 - v3.4.0:
   - En un job no se aplica el enfriamiento de stories de «⚙ Story» (ni la espera previa del runner ni el chequeo `COOLDOWN` de `descargarStories` con `opciones.job`): entre cuentas manda la espera del modo de velocidad que trae el job (feat-gui-47). El resto de tiempos de stories se hereda.
 - v3.3.0:

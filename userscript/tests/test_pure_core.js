@@ -95,6 +95,23 @@ prueba('job: tope max_accounts y suelo de esperas', () => {
     assert.strictEqual(grande.job.accounts.length, 50);
 });
 
+prueba('job: favoritas sin el tope de 50 (el máximo es su número de cuentas)', () => {
+    const cuentas = Array.from({ length: 120 }, (_, i) => ({ username: `fav${i}` }));
+    const fav = nucleo.jobNormalizar(jobBase({
+        source: { kind: 'favorites', path: 'favorites' }, accounts: cuentas, options: { max_accounts: 120 },
+    }));
+    assert.strictEqual(fav.job.accounts.length, 120);
+    assert.strictEqual(fav.job.omitidas_por_tope, 0);
+    const exceso = nucleo.jobNormalizar(jobBase({
+        source: { kind: 'favorites' }, accounts: cuentas, options: { max_accounts: 999 },
+    }));
+    assert.strictEqual(exceso.job.accounts.length, 120);
+    const bajado = nucleo.jobNormalizar(jobBase({ source: { kind: 'favorites' }, accounts: cuentas, options: { max_accounts: 70 } }));
+    assert.strictEqual(bajado.job.accounts.length, 70);
+    const carpeta = nucleo.jobNormalizar(jobBase({ source: { kind: 'folder' }, accounts: cuentas, options: { max_accounts: 120 } }));
+    assert.strictEqual(carpeta.job.accounts.length, 50);
+});
+
 prueba('grid: corte al primer NO fijado con id <= corte; fijados antiguos no cortan', () => {
     const corte = '4043975787280418812'; // DgfFo15IUf8
     const items = [

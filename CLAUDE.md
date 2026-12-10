@@ -8,7 +8,7 @@ No te fíes de la memoria. Antes de responder o cambiar algo, consulta la docume
 
 1. `docs/arquitectura-v3.md` — guía técnica: módulos, modelo de datos, ajustes, invariantes, limitaciones y §9 «dónde mirar cada cosa». Empieza aquí.
 2. `docs/manual-usuario.md` — qué hace cada menú, menú contextual y modal de la GUI.
-3. `docs/tutorial-v3.md` — cada feat con campos, ejemplos y cómo probarlo (≈100 KB: solo la sección del feat).
+3. `docs/tutorial-v5.md` — tutorial de la serie v5 (crear lotes desde Chrome y cada feat v5). `docs/tutorial-v3.md` — feats de v3/v4 con campos, ejemplos y cómo probarlo (≈100 KB: solo la sección del feat).
 4. `CHANGELOG.md` (≈200 KB: Grep por versión) — qué cambió, cuándo, qué se probó.
 5. `tasks/done/v3/feat-*.md` («Resultado de la implementación») y `docs/v3-status.md` — decisiones y qué no se hizo.
 6. `MODULE.md` / `CLAUDE.md` del paquete y el código.
@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v5.0.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v5.1.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
 
@@ -103,7 +103,7 @@ Reglas de desempate:
 
 ## Cerrar un feat o fix
 
-Al terminar un feat o fix: código + tests (`python -m pytest -q`) + documentación completa en el **mismo** commit + commit + tag. El checklist exacto (archivos de versión, documentos, formato de commit) está en la skill `cerrar-cambio` (`.claude/skills/cerrar-cambio/SKILL.md`); cárgala al empezar a cerrar. Resumen de documentación (revisar siempre, aunque no cambie): `CHANGELOG.md`, `docs/manual-usuario.md` (siempre que cambie un menú, modal, botón o ajuste de la GUI), `docs/tutorial-v3.md`, `docs/arquitectura-v3.md`, `MODULE.md` / `CLAUDE.md` del paquete, `README.md` si cambia lo visible. `AGENTS.md`/`Agents.md` los mantiene el usuario (no editar salvo petición).
+Al terminar un feat o fix: código + tests (`python -m pytest -q`) + documentación completa en el **mismo** commit + commit + tag. El checklist exacto (archivos de versión, documentos, formato de commit) está en la skill `cerrar-cambio` (`.claude/skills/cerrar-cambio/SKILL.md`); cárgala al empezar a cerrar. Resumen de documentación (revisar siempre, aunque no cambie): `CHANGELOG.md`, `docs/manual-usuario.md` (siempre que cambie un menú, modal, botón o ajuste de la GUI), `docs/tutorial-v5.md` (feats de la serie v5; `tutorial-v3.md` solo para v3/v4), `docs/arquitectura-v3.md`, `MODULE.md` / `CLAUDE.md` del paquete, `README.md` si cambia lo visible. `AGENTS.md`/`Agents.md` los mantiene el usuario (no editar salvo petición).
 
 Nombres: cada feat es `feat-<área>-<n>` (áreas: `uc1` renombrado, `uc2` catálogo/carpetas, `uc3` sincronización, `uc4` instancias, `uc5` sin G:, `uc6` almacén, `run` ejecución, `gui` interfaz; `problemN` para puntuales), con `n` = siguiente libre del área. Los fix no crean feat nuevo: anotan el cambio en el `feat-*.md` del feat que corrigen.
 
