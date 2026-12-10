@@ -249,8 +249,10 @@ prueba('puente: cuerpo de progreso', () => {
     const p = nucleo.bridgeProgreso(job, res);
     assert.deepStrictEqual(plano(p), {
         job_id: 'J1', index: 2, total: 3, username: 'b', status: 'OK', urls_total: 3, stories_total: 3, last_url: 'u3',
+        account: { username: 'b', status: 'OK', urls: ['u3'], stories: { downloaded: 0 } },
     });
     assert.strictEqual(nucleo.bridgeProgreso(job, []).username, '');
+    assert.strictEqual(nucleo.bridgeProgreso(job, []).account, null);
 });
 
 // ids reales: DgfFo15IUf8 = 4043975787280418812; los demás se generan restando al id.

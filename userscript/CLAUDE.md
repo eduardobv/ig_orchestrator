@@ -33,7 +33,7 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 - **Fases** (`est.fase`): `perfil` → `reels` → (`like`) → `espera` → siguiente cuenta en `perfil`… → `fin`; `parado` si 🛑 (se reanuda en `faseParada`). Cada cambio de fase **navega con carga completa** (`jobIr`) y el script, al reiniciarse, vuelve a `jobContinuar()` y sigue por el estado. F5 repite la fase en curso (las stories ya hechas no se repiten: `cuenta.storiesHecho`).
 - **Por cuenta**: carga perfil → `jobEsperarPagina` (`GRID`/`NOT_FOUND`/`PRIVATE`/`RATE`/`EMPTY`) → owner id (`OWNER_MISMATCH`) → stories (siembra la caché de user_id; respeta el cooldown de «⚙ Story») → `jobEscanear` posts → reels → `jobClasificarGrid` → like opcional → `jobCerrarCuenta` (espera aleatoria `delay_between_accounts_s`).
 - **Corte** `cutoff_media_id` (string; BigInt dentro): se para al **primer post no fijado con id <= corte** (no hace falta que exista el del corte); tope `max_pages` → `CUTOFF_NOT_REACHED`; fin real del grid (3 scrolls sin novedades y sin spinner) → `OK` + nota `FIN_DEL_GRID`. **Todos los fijados entran en `urls`** (nuevos o antiguos): el GUI descarta al importar los que ya están en `media_index`. Un fijado no detectado en las 3 primeras posiciones se infiere por estar fuera de orden.
-- **Abortos** (todo el job): 429/401/403/checkpoint/login (`error.abortarJob`, creado en `errorStory`/`jobErrorAbortar`). **Parada** 🛑 o Escape 1,5 s: `jobSolicitarParada` → `jobErrorParada` → resultado parcial `user_stop`.
+- **Abortos** (todo el job): 429/401/403/checkpoint/login (`error.abortarJob`, creado en `errorStory`/`jobErrorAbortar`). **Parada** 🛑 o Escape 1,5 s: `jobSolicitarParada` → `jobErrorParada` → resultado parcial `user_stop`. Con puente (v3.6.0) el parcial va por `POST /result`; si el GUI responde, `est.fase = 'fin'` (se continúa desde el GUI); si no, queda `parado` y sale el modal Copiar. `bridgeProgreso` incluye `account` (entrada completa de la última cuenta).
 - **Cero llamadas API** salvo las de stories. Esperas con suelos de seguridad (`JOB_PASO_MIN_MS`, `JOB_CUENTA_MIN_S`).
 - Todos los media id son **string** en JSON y `BigInt` en cálculo.
 
@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.6.0:
+  - Puente: `bridgeProgreso` añade `account` (resultado completo de la última cuenta) para que el GUI la guarde al momento; 🛑 Parar con puente envía el resultado parcial `user_stop` por `POST /result` y, si llega, deja el job en `fin` (las restantes se continúan desde el GUI, feat-gui-50). Sin puente, igual que antes.
 - v3.5.0:
   - `jobNormalizar`: un job con `source.kind = 'favorites'` (*Preparar escaneo en Chrome (favoritos)…*) no se recorta a 50 cuentas (`JOB_ORIGEN_FAVORITAS`); su máximo es el número de cuentas del job (feat-gui-48). Los demás jobs siguen con `JOB_MAX_CUENTAS = 50`.
 - v3.4.0:

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.5.0
+// @version      3.6.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -262,6 +262,9 @@
             urls_total: urls,
             stories_total: stories,
             last_url: ultima && ultima.urls && ultima.urls.length ? ultima.urls[0] : '',
+            // Resultado completo de la última cuenta: el GUI lo guarda al momento (feat-gui-50), así lo
+            // escaneado no se pierde aunque el job no termine.
+            account: ultima,
         };
     }
 
@@ -2722,8 +2725,26 @@
                     'user_stop', est.iniciadoEn, jobFechaLocalISO(new Date())
                 );
                 GM_setValue(JOB_RESULT_KEY, JSON.stringify(parcial));
-                estadoStory('🛑 Job detenido. «Reanudar job» continúa por la cuenta actual');
-                jobMostrarResultado(parcial);
+                if (est.puente) {
+                    // Con puente: el resultado parcial va al GUI (tabla y lote con lo escaneado); las
+                    // cuentas restantes se continúan desde el GUI con un job nuevo (feat-gui-50).
+                    estadoStory('🛑 Job detenido. Enviando lo escaneado al GUI…');
+                    bridgeLlamar(est.puente, 'POST', '/result', parcial).then((r) => {
+                        if (r.ok) {
+                            est.fase = 'fin';
+                            est.abortado = 'user_stop';
+                            jobGuardarEstado(est);
+                            estadoStory('🛑 Job detenido: lo escaneado está en el GUI. Continúa las restantes desde el GUI');
+                            mostrarToast('Parada enviada al GUI. Continúa desde la ventana del orquestador.', 6000);
+                        } else {
+                            estadoStory('🛑 Job detenido. El GUI no respondió: «Reanudar job» continúa por la cuenta actual');
+                            jobMostrarResultado(parcial);
+                        }
+                    });
+                } else {
+                    estadoStory('🛑 Job detenido. «Reanudar job» continúa por la cuenta actual');
+                    jobMostrarResultado(parcial);
+                }
             } else if (error.abortarJob) {
                 jobTerminar(est, error.abortarJob, error.message);
             } else {

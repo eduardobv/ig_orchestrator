@@ -121,7 +121,8 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 
 | Opción | Qué hace / qué abre |
 |---|---|
-| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o, con *(favoritos)*, desde **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas»): diálogo con tope de cuentas (1–50; con favoritos, 1–número de favoritas), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco* (solo esas cuentas, sin cerrar el diálogo: ver «Sincronizar las cuentas desfasadas»). Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Abre la ventana de escaneo con la selección (carpetas o cuentas sueltas, en lista o árbol, varias con Ctrl/Mayús) o, con *(favoritos)*, con **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas». Ventana con **tabla de cuentas** (casillas para elegir cuáles entran, máximo 50; con favoritos, todas), opciones (like, stories, verificar últimos 0/24/48, velocidad), aviso de índice desfasado con *Sincronizar con disco* y el puente con Chrome en la misma ventana: ver «Ventana Preparar escaneo en Chrome: tabla de cuentas». Las cuentas sin ficheros en disco se omiten y se listan arriba. |
+| **Escaneos de Chrome guardados…** | Lista los escaneos guardados (origen, estado, cuentas, escaneadas, pendientes, en lote). **Abrir** (o doble clic) reabre la ventana de escaneo con lo ya escaneado y lo pendiente para **continuar con las marcadas**; **Borrar** elimina solo su tabla. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
 | **Inactivo** | Cambia el estado a Inactiva. |
@@ -213,7 +214,7 @@ El menú está dividido en seis grupos separados por líneas:
 | **Mover a…** / **Mover las N carpetas a…** | Mueve la carpeta (con sus cuentas) a otra. Con varias carpetas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) las mueve todas en una sola operación con una vista previa y un *Deshacer*; las que no se puedan mover (ya están allí, nombre repetido…) se omiten con aviso, y una carpeta seleccionada dentro de otra seleccionada viaja con ella. Con varias seleccionadas, las demás opciones del menú se desactivan. También se pueden arrastrar varias carpetas. |
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
 | **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
-| **Preparar escaneo en Chrome…** | Igual que en el menú Catálogo, con todas las cuentas activas de la carpeta (recursivo). |
+| **Preparar escaneo en Chrome…** | Igual que en el menú Catálogo, con todas las cuentas activas de la carpeta (recursivo): la tabla las lista todas y marca hasta 50. |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |
 | **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). Si el catálogo está en *Folders: Only Deleted / Only Inactive / Only both*, solo analiza las cuentas de las carpetas con ese sufijo (`-Deleted`, `-Inactive`), no todas las de la carpeta elegida. |
 
@@ -454,6 +455,26 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 * **Alternar post/reel (v4.35.0):** el botón **Cambiar a último reel / Cambiar a último post** pasa al otro tipo sin cerrar la modal y abre en su último archivo.
 * Solo lectura: no mueve ni cambia nada. Se cierra con el botón o Esc.
 
+## Ventana «Preparar escaneo en Chrome»: tabla de cuentas (feat-gui-50, v5.3.0)
+
+Se abre con clic derecho en una carpeta o en cuentas del catálogo (lista o árbol; varias con **Ctrl+clic / Mayús+clic**) > **Preparar escaneo en Chrome…**, con **Catálogo > Preparar escaneo en Chrome (favoritos)…** o reabriendo un escaneo con **Catálogo > Escaneos de Chrome guardados…**.
+
+* **Arriba:** resumen (*N cuentas · escaneadas · pendientes · con fallo · URLs nuevas sin lote*; en un escaneo guardado, su id y estado) y las cuentas omitidas por no tener ficheros.
+* **Opciones:** Dar like, Descargar stories, Verificar los últimos N (0/24/48), Velocidad (como antes).
+* **Selección de cuentas:** *Marcar las primeras [N]* (con la casilla *saltando las escaneadas en las últimas 12 h*), *Marcar seleccionadas*, *Desmarcar seleccionadas*, *Ninguna* y el contador *Marcadas: X de Y (máximo 50 por job)*. No deja marcar más del máximo (50; con favoritos, todas las favoritas).
+* **Tabla** (cabeceras ordenables): **✓** (☑/☐; clic en la casilla o barra espaciadora con filas seleccionadas; «–» = ya no es candidata), **Usuario**, **Estado** (Pendiente, En el job en curso, Procesada, No existe, Privada, Owner distinto, Corte no alcanzado, Error; fallos en rojo), **Hecha** (✔ procesada), **Stories** (✔ N bajadas; ✔ (N) ya bajadas antes; — ninguna), **URLs post**, **URLs reels** (nuevas, sin las que hay en disco), **Ya en disco**, **Último escaneo** (en cualquier escaneo), **Lote** (fondo naranja), **Carpeta**, **Notas**.
+* **Por defecto** se marcan las primeras hasta el máximo, **sin** las escaneadas en las últimas 12 h (texto en azul; las horas y el color en *Configuración > Chrome*).
+* **Zona de estado** (bajo la tabla): progreso del puente (*Cuenta N/M · @usuario*, URLs, stories, barra), el código de enlace con **Copiar**, y todos los mensajes de éxito, aviso o error en color. **No se abren ventanas emergentes** durante el escaneo.
+* **La tabla se redibuja al terminar o al parar**, no con cada cuenta; pero cada cuenta se guarda en la base en cuanto Chrome la termina.
+* **Lote con lo escaneado** (aparece cuando hay cuentas procesadas): nombre propuesto, casilla *Guardar los owner id nuevos que vio Chrome*, **Crear lote** (solo con las cuentas escaneadas que aún no tienen lote) y **Abrir lote** (lo carga en la ventana principal; si hay un lote ejecutándose lo indica).
+* **Botones:** *Pedir confirmación antes de guardar el lote* (si está desmarcada, el lote se crea solo al recibir el resultado), **Iniciar y esperar a Chrome** (en un escaneo reabierto: **Continuar con las marcadas**), **Generar y copiar job**, **Detener el puente** (solo con el puente activo) y **Cerrar**. Con el puente o una sincronización en marcha la ventana no se cierra.
+* **Parar y continuar:** 🛑 **Parar** en Chrome (script 3.6.0) envía lo escaneado; la cuenta a medias vuelve a *Pendiente*. Crea el lote con lo escaneado y, cuando quieras, **Continuar con las marcadas** (aquí o desde *Escaneos de Chrome guardados…*): el nuevo job (`<id>-r2`…) lleva solo las marcadas con el corte recalculado.
+* El escaneo se guarda al pulsar *Iniciar y esperar a Chrome* o *Generar y copiar job*. Un resultado pegado en **Archivo > Importar resultado de Chrome…** rellena también su tabla y apunta el lote.
+
+**Catálogo:** las cuentas escaneadas en Chrome en las últimas N horas (12 por defecto) tienen el **texto azul** en lista y árbol; si además están en el lote cargado conservan el fondo naranja. *Escaneada* no es *descargada*.
+
+**Configuración > Chrome > Cuentas escaneadas recientemente:** *Resaltar en el catálogo las cuentas escaneadas en Chrome* (sí), *Se consideran recientes durante (horas)* (12; 0–720, 0 = nunca) y *Color del texto* (**Elegir color…**; azul por defecto). *Restaurar valores por defecto* también los repone.
+
 ## Escaneo de todas las favoritas (feat-gui-48, v5.1.0)
 
 Menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…**. No hace falta seleccionar nada en el catálogo (da igual que esté en modo lista o árbol): la app busca sola todas las cuentas marcadas como **Favorito** y abre el diálogo *Preparar escaneo en Chrome* con ellas.
@@ -503,11 +524,11 @@ El grupo visible queda siempre debajo del interruptor. El script recuerda el mod
 
 Quita el copiar/pegar del job y del resultado.
 
-1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Se abre la ventana *Esperando a Chrome* con un **código de enlace** (`puerto:token`); **Copiar** lo pone en el portapapeles.
+1. Clic derecho en carpeta/cuenta (o favoritos) > **Preparar escaneo en Chrome…** > **Iniciar y esperar a Chrome**. Desde v5.3.0 el **código de enlace** (`puerto:token`) aparece en la misma ventana de escaneo (ya no hay ventana *Esperando a Chrome*); **Copiar** lo pone en el portapapeles.
 2. En instagram.com, botón **🔌 Conectar** (esquina superior derecha, con **Automatic** activado) > pega el código con Ctrl+V. Tampermonkey pedirá permiso para 127.0.0.1 la primera vez («Permitir siempre»).
 3. El script descarga el job y escanea; la ventana del GUI muestra cuenta N/M, URLs, stories y la última URL. Solo acepta conexiones de este equipo.
-4. Al terminar (o abortar por 429, etc.) el GUI crea y **guarda** el lote `Chrome_<fecha>_<carpeta>`, listo para RUN. Con **Configuración > Chrome > Pedir confirmación antes de guardar el lote** (activa por defecto) antes ves la vista previa.
-5. **Detener el puente / Cancelar** cierra el servidor; también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.
+4. Al terminar (o abortar por 429, o al pulsar 🛑 Parar en Chrome) la tabla muestra el resultado y el recuadro *Lote con lo escaneado* permite **Crear lote** `Chrome_<fecha>_<carpeta>`, listo para RUN. Sin la casilla *Pedir confirmación antes de guardar el lote* (también en **Configuración > Chrome**) se crea solo.
+5. **Detener el puente** cierra el servidor (lo ya escaneado queda guardado); también se cierra solo a las 12 h. Si el puente no responde en Chrome, el resultado aparece en el modal Copiar y se importa con **Archivo > Importar resultado de Chrome…**.
 
 ## Script de Chrome: «▶ Escanear job» (feat-gui-43)
 
@@ -515,7 +536,7 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 
 1. En instagram.com, panel de la esquina superior derecha: **▶ Escanear job** → pega el job con Ctrl+V → **Iniciar**.
 2. El script usa **esta pestaña** y navega de cuenta en cuenta (perfil → stories → posts → reels). Deja la **ventana visible**; puede tardar horas (esperas largas a propósito). El estado se ve debajo de los botones.
-3. **🛑** (o mantener Escape 1,5 s) detiene el job limpiamente y muestra el resultado parcial. **Reanudar job** continúa por la cuenta en curso (también tras F5 o reabrir Chrome); si el job ya acabó, vuelve a mostrar el resultado.
+3. **🛑** (o mantener Escape 1,5 s) detiene el job limpiamente y muestra el resultado parcial (con el puente, script 3.6.0, lo envía a la app y el escaneo se continúa desde la app). **Reanudar job** continúa por la cuenta en curso (también tras F5 o reabrir Chrome); si el job ya acabó, vuelve a mostrar el resultado.
 4. Al terminar aparece el resultado `ig-scan-result/1`: **Copiar** (o **Descargar .json**) y pégalo en **Archivo > Importar resultado de Chrome…**.
 5. Ante 429/401/403/checkpoint/login el job se **aborta entero** y entrega lo recogido (`aborted`).
 6. Los posts **fijados** siempre entran en las URLs del resultado; al importar, el GUI descarta los que ya tienes (consulta la base, no el disco `G:`).

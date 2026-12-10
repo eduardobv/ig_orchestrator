@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from sqlite3 import Connection
-from tkinter import messagebox, ttk
+from tkinter import colorchooser, messagebox, ttk
 
 from ig_orchestrator.chrome_scan.speed import (
     ACCOUNTS_FLOOR_S,
@@ -21,6 +21,13 @@ from ig_orchestrator.chrome_scan.speed import (
     load_default_mode,
     load_profiles,
     save_profiles,
+)
+from ig_orchestrator.chrome_scan.store import (
+    DEFAULT_SCANNED_COLOR,
+    DEFAULT_SCANNED_HOURS,
+    ScannedSettings,
+    load_scanned_settings,
+    save_scanned_settings,
 )
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import _gui_setting
@@ -87,6 +94,34 @@ class ChromeSettingsTab(ttk.Frame):
             row=8, column=0, columnspan=6, sticky="w", pady=(16, 0)
         )
 
+        # «Escaneada recientemente» (feat-gui-50): text colour in the catalog and the scan table,
+        # and not ticked by default in «Preparar escaneo en Chrome».
+        scanned = load_scanned_settings(connection)
+        box = ttk.LabelFrame(self, text=t("settings.chrome_scanned_box"), padding=8)
+        box.grid(row=9, column=0, columnspan=6, sticky="ew", pady=(14, 0))
+        self.scanned_highlight = tk.BooleanVar(value=scanned.highlight)
+        ttk.Checkbutton(box, text=t("settings.chrome_scanned_highlight"), variable=self.scanned_highlight).grid(
+            row=0, column=0, columnspan=4, sticky="w"
+        )
+        ttk.Label(box, text=t("settings.chrome_scanned_hours")).grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.scanned_hours = tk.StringVar(value=str(scanned.hours))
+        ttk.Entry(box, textvariable=self.scanned_hours, width=6).grid(row=1, column=1, sticky="w", padx=6, pady=(6, 0))
+        ttk.Label(box, text=t("settings.chrome_scanned_color")).grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.scanned_color = tk.StringVar(value=scanned.color)
+        self.scanned_sample = tk.Label(box, text=t("settings.chrome_scanned_sample"), foreground=scanned.color)
+        self.scanned_sample.grid(row=2, column=1, sticky="w", padx=6, pady=(6, 0))
+        ttk.Button(box, text=t("settings.chrome_scanned_pick"), command=self._pick_scanned_color).grid(
+            row=2, column=2, sticky="w", pady=(6, 0)
+        )
+        ttk.Label(box, text=t("settings.chrome_scanned_hint"), foreground="#555", justify=tk.LEFT,
+                  wraplength=520).grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
+    def _pick_scanned_color(self) -> None:
+        _rgb, chosen = colorchooser.askcolor(color=self.scanned_color.get(), parent=self)
+        if chosen:
+            self.scanned_color.set(chosen)
+            self.scanned_sample.configure(foreground=chosen)
+
     def _restore(self) -> None:
         for mode, variables in self.fields.items():
             base = DEFAULT_PROFILES[mode]
@@ -95,6 +130,10 @@ class ChromeSettingsTab(ttk.Frame):
             variables["steps_min"].set(str(base.steps_ms[0]))
             variables["steps_max"].set(str(base.steps_ms[1]))
         self.default_mode.set("medium")
+        self.scanned_highlight.set(True)
+        self.scanned_hours.set(str(DEFAULT_SCANNED_HOURS))
+        self.scanned_color.set(DEFAULT_SCANNED_COLOR)
+        self.scanned_sample.configure(foreground=DEFAULT_SCANNED_COLOR)
 
     def _profiles(self) -> dict[str, SpeedProfile]:
         profiles: dict[str, SpeedProfile] = {}
@@ -117,6 +156,14 @@ class ChromeSettingsTab(ttk.Frame):
         except SpeedSettingsError as exc:
             messagebox.showerror(t("settings.tabs.chrome"), str(exc), parent=self)
             return False
+        hours = self.scanned_hours.get().strip()
+        if not hours.isdigit() or int(hours) > 24 * 30:
+            messagebox.showerror(t("settings.tabs.chrome"), t("settings.chrome_scanned_bad_hours"), parent=self)
+            return False
+        save_scanned_settings(
+            self.connection,
+            ScannedSettings(highlight=self.scanned_highlight.get(), hours=int(hours), color=self.scanned_color.get()),
+        )
         self.connection.execute(
             "INSERT INTO app_settings (key, value, value_type, updated_at) VALUES (?, ?, 'BOOLEAN', datetime('now'))"
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",

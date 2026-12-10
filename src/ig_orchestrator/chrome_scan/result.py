@@ -65,6 +65,7 @@ class AccountResult:
     urls: list[str] = field(default_factory=list)
     gaps: list[str] = field(default_factory=list)
     stories_downloaded: int = 0
+    stories_skipped: int = 0  # already downloaded before (found, not fetched again)
     stories_dir: str = ""
     liked: bool = False
     notes: list[str] = field(default_factory=list)
@@ -137,9 +138,29 @@ def _parse_account(raw: object) -> AccountResult:
         urls=[str(u) for u in urls],
         gaps=[str(u) for u in gaps],
         stories_downloaded=int(stories.get("downloaded") or 0),
+        stories_skipped=int(stories.get("skipped") or 0),
         stories_dir=str(stories.get("dir") or ""),
         liked=bool(raw.get("liked")),
         notes=[str(n) for n in (raw.get("notes") or [])],
+    )
+
+
+def parse_account(raw: object) -> AccountResult:
+    """One ``accounts[]`` entry of a result (also the ``account`` of a bridge progress, feat-gui-50)."""
+
+    return _parse_account(raw)
+
+
+# Notes the script puts on the account it was scanning when the job stopped or aborted
+# (``jobResultadosConPendiente``): that account was not really scanned and stays pending.
+_INTERRUPTED_NOTES = ("Job detenido", "Job abortado")
+
+
+def is_interrupted(account: AccountResult, aborted: str | None) -> bool:
+    """True for the half-scanned account of a stopped/aborted job (it must be scanned again)."""
+
+    return bool(aborted) and account.status == "ERROR" and any(
+        note.startswith(_INTERRUPTED_NOTES) for note in account.notes
     )
 
 
@@ -205,7 +226,11 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
     """Per account: new URLs (not on disk, carousels folded, result order kept) or the reason it is left out."""
 
     items: list[AccountImport] = []
+    interrupted: list[str] = []
     for account in scan.accounts:
+        if is_interrupted(account, scan.aborted):
+            interrupted.append(account.username)  # half-scanned when Chrome stopped: still pending
+            continue
         item = AccountImport(result=account)
         known_ids, catalog_owner, publications = _disk_ids(connection, account.username)
         if account.status != OK_STATUS:
@@ -233,8 +258,10 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             item.owner_to_save = account.owner_id_seen
         item.importable = True
         items.append(item)
-    done = {a.username.casefold() for a in scan.accounts}
+    done = {a.username.casefold() for a in scan.accounts if a.username not in interrupted}
     pending = [u for u in job_usernames or [] if u.casefold() not in done]
+    if not job_usernames:
+        pending = interrupted
     return ImportPlan(scan=scan, accounts=items, pending=pending)
 
 

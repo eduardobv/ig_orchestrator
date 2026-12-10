@@ -70,6 +70,9 @@ class JobPlan:
     options: JobOptions = field(default_factory=JobOptions)
     job_id: str = ""
     created_at: str = ""
+    # Explicit choice of the dialog table (feat-gui-50): account ids ticked by the user. ``None`` keeps
+    # the old rule (the first ``max_accounts`` candidates in tree order).
+    chosen: list[int] | None = None
 
     @property
     def account_limit(self) -> int:
@@ -81,10 +84,16 @@ class JobPlan:
 
     @property
     def selected(self) -> list[Candidate]:
+        if self.chosen is not None:
+            wanted = set(self.chosen)
+            return [c for c in self.candidates if c.account_id in wanted][: self.account_limit]
         return self.candidates[: self.options.max_accounts]
 
     @property
     def left_out(self) -> list[Candidate]:
+        if self.chosen is not None:
+            taken = {c.account_id for c in self.selected}
+            return [c for c in self.candidates if c.account_id not in taken]
         return self.candidates[self.options.max_accounts :]
 
     @property
@@ -120,7 +129,7 @@ class JobPlan:
                 "stories": options.stories,
                 "mark_like": options.mark_like,
                 "recent_check": options.recent_check,
-                "max_accounts": options.max_accounts,
+                "max_accounts": len(accounts) if self.chosen is not None else options.max_accounts,
                 "max_pages": options.max_pages,
                 "delay_between_accounts_s": list(options.delay_between_accounts_s),
                 "delay_between_steps_ms": list(options.delay_between_steps_ms),

@@ -1,0 +1,865 @@
+"""«Preparar escaneo en Chrome» with its account table (feat-gui-50).
+
+One window does everything: choose the accounts (ticks in the table), the options, start the bridge
+(or copy the job), follow the progress, receive the result (also a partial one when Chrome stops),
+create the batch and reopen a saved scan to continue with the pending accounts. Every message goes to
+the status area of the window: no message boxes while the scan runs.
+
+The logic lives in ``ig_orchestrator.chrome_scan`` (no Tk); this file only draws and reacts.
+"""
+
+from __future__ import annotations
+
+import queue
+import sqlite3
+import threading
+import tkinter as tk
+from datetime import date
+from pathlib import Path
+from tkinter import ttk
+from typing import Any
+
+from ig_orchestrator.chrome_scan.bridge import (
+    EVENT_CONNECTED,
+    EVENT_EXPIRED,
+    EVENT_PROGRESS,
+    EVENT_RESULT,
+    EVENT_STOPPED,
+    ScanBridge,
+)
+from ig_orchestrator.chrome_scan.job import STALE_INDEX_DAYS, JobOptions, JobPlan, save_job_file
+from ig_orchestrator.chrome_scan.result import (
+    ResultError,
+    build_draft,
+    parse_account,
+    parse_result,
+    plan_import,
+    save_owner_ids,
+    suggest_batch_name,
+)
+from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
+from ig_orchestrator.chrome_scan.stale_sync import (
+    FAILED,
+    SyncOutcome,
+    outcome_from_error,
+    outcome_from_report,
+    refresh_plan,
+    stale_account_ids,
+    sync_stale_accounts,
+)
+from ig_orchestrator.chrome_scan.store import (
+    PENDING,
+    add_candidates,
+    create_scan_job,
+    default_selection,
+    finish_run,
+    last_scans,
+    load_rows,
+    load_scan_job,
+    load_scanned_settings,
+    mark_batch,
+    record_account,
+    record_result,
+    recently_scanned,
+    save_selection,
+    start_run,
+    stored_scan,
+)
+from ig_orchestrator.db import connect
+from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
+from ig_orchestrator.gui.batches.resume import load_batch_draft
+from ig_orchestrator.gui.chrome_scan.table import (
+    CENTERED,
+    COLUMNS,
+    WIDTHS,
+    TableRow,
+    build_rows,
+    row_tags,
+    row_values,
+    summary_counts,
+)
+from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
+from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.shared.helpers import _gui_setting
+from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
+
+CONFIRM_SETTING = "chrome.confirm_before_save"
+RECENT_CHOICES = ("0", "24", "48")
+POLL_MS = 500
+
+INFO = "#333333"
+GOOD = "#1b7f3b"
+WARN = "#a15c00"
+BAD = "#b3261e"
+
+
+class ChromeScanDialog:
+    """The window. ``app`` is the ``InstagramOrchestratorApp`` (connection, settings, console…)."""
+
+    def __init__(
+        self,
+        app: Any,
+        plan: JobPlan,
+        *,
+        folder_ids: list[int],
+        account_ids: list[int],
+        favorites: bool,
+        scan_job_id: int | None = None,
+    ) -> None:
+        self.app = app
+        self.connection = app.connection
+        self.plan = plan
+        self.folder_ids = folder_ids
+        self.account_ids = account_ids
+        self.favorites = favorites
+        self.scan_job_id = scan_job_id
+        self.bridge: ScanBridge | None = None
+        self.run_job_id = ""  # run going on (bridge or clipboard)
+        self.batch_id: int | None = None
+        self.rows: list[TableRow] = []
+        self.sync_state: dict[str, object] = {"running": False, "cancel": None}
+        self.scanned = load_scanned_settings(self.connection)
+        stored = load_rows(self.connection, scan_job_id) if scan_job_id else []
+        recent = self._recent()
+        if stored:
+            self.ticked = {
+                r.account_id for r in stored if r.selected and r.status == PENDING and r.account_id is not None
+            } & {c.account_id for c in plan.candidates}
+            if not self.ticked:
+                done = {r.username.casefold() for r in stored if r.status != PENDING}
+                self.ticked = set(default_selection(plan.candidates, plan.account_limit, recent=recent, processed=done))
+        else:
+            self.ticked = set(default_selection(plan.candidates, plan.account_limit, recent=recent))
+        self._build()
+        self.reload_rows()
+        self.show_stale()
+        self.refresh_options()
+        if scan_job_id:
+            self._show_batch_section_if_needed()
+
+    # ------------------------------------------------------------------ build
+    def _build(self) -> None:
+        root = self.app.root
+        window = self.window = tk.Toplevel(root)
+        window.title(t("chrome.title"))
+        window.transient(root)
+        window.geometry("1180x760")
+        window.minsize(900, 560)
+        frame = ttk.Frame(window, padding=10)
+        frame.pack(fill=tk.BOTH, expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(3, weight=1)
+
+        self.summary = tk.StringVar()
+        ttk.Label(frame, textvariable=self.summary, justify=tk.LEFT, font=("Segoe UI", 9, "bold")).grid(
+            row=0, column=0, columnspan=2, sticky="w"
+        )
+
+        # ------- options (left) and selection (right)
+        top = ttk.Frame(frame)
+        top.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        top.columnconfigure(1, weight=1)
+        options = ttk.LabelFrame(top, text=t("chrome.options"), padding=6)
+        options.grid(row=0, column=0, sticky="nw")
+        self.like_var = tk.BooleanVar(value=False)
+        self.stories_var = tk.BooleanVar(value=True)
+        self.recent_var = tk.StringVar(value=str(self.plan.options.recent_check))
+        self.profiles = load_profiles(self.connection)
+        self.speed_labels = {t(f"chrome.speed.{mode}"): mode for mode in MODES}
+        self.speed_var = tk.StringVar(value=t(f"chrome.speed.{load_default_mode(self.connection)}"))
+        self.speed_info = tk.StringVar()
+        self.like_check = ttk.Checkbutton(options, text=t("chrome.like"), variable=self.like_var,
+                                          command=self.refresh_options)
+        self.like_check.grid(row=0, column=0, columnspan=2, sticky="w")
+        self.stories_check = ttk.Checkbutton(options, text=t("chrome.stories"), variable=self.stories_var,
+                                             command=self.refresh_options)
+        self.stories_check.grid(row=1, column=0, columnspan=2, sticky="w")
+        ttk.Label(options, text=t("chrome.recent")).grid(row=2, column=0, sticky="w", pady=(4, 0))
+        self.recent_combo = ttk.Combobox(options, values=RECENT_CHOICES, textvariable=self.recent_var, width=5,
+                                         state="readonly")
+        self.recent_combo.grid(row=2, column=1, sticky="w", pady=(4, 0), padx=(6, 0))
+        self.recent_combo.bind("<<ComboboxSelected>>", self.refresh_options)
+        ttk.Label(options, text=t("chrome.speed")).grid(row=3, column=0, sticky="w", pady=(4, 0))
+        self.speed_combo = ttk.Combobox(options, values=list(self.speed_labels), textvariable=self.speed_var,
+                                        width=12, state="readonly")
+        self.speed_combo.grid(row=3, column=1, sticky="w", pady=(4, 0), padx=(6, 0))
+        self.speed_combo.bind("<<ComboboxSelected>>", self.refresh_options)
+        ttk.Label(options, textvariable=self.speed_info, justify=tk.LEFT, foreground="#555").grid(
+            row=4, column=0, columnspan=2, sticky="w"
+        )
+
+        selection = ttk.LabelFrame(top, text=t("chrome.selection"), padding=6)
+        selection.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+        self.first_var = tk.IntVar(value=self.plan.account_limit)
+        first_row = ttk.Frame(selection)
+        first_row.pack(anchor="w")
+        self.first_button = ttk.Button(first_row, text=t("chrome.select_first"), command=self.select_first)
+        self.first_button.pack(side=tk.LEFT)
+        self.first_spin = ttk.Spinbox(first_row, from_=1, to=self.plan.account_limit, width=5,
+                                      textvariable=self.first_var)
+        self.first_spin.pack(side=tk.LEFT, padx=(4, 0))
+        self.skip_recent_var = tk.BooleanVar(value=True)
+        self.skip_recent_check = ttk.Checkbutton(
+            first_row, text=t("chrome.skip_recent", hours=self.scanned.hours), variable=self.skip_recent_var
+        )
+        self.skip_recent_check.pack(side=tk.LEFT, padx=(8, 0))
+        buttons_row = ttk.Frame(selection)
+        buttons_row.pack(anchor="w", pady=(4, 0))
+        self.tick_button = ttk.Button(buttons_row, text=t("chrome.tick_marked"), command=lambda: self.tick_marked(True))
+        self.tick_button.pack(side=tk.LEFT)
+        self.untick_button = ttk.Button(buttons_row, text=t("chrome.untick_marked"),
+                                        command=lambda: self.tick_marked(False))
+        self.untick_button.pack(side=tk.LEFT, padx=(4, 0))
+        self.none_button = ttk.Button(buttons_row, text=t("chrome.select_none"), command=self.select_none)
+        self.none_button.pack(side=tk.LEFT, padx=(4, 0))
+        self.ticked_text = tk.StringVar()
+        ttk.Label(selection, textvariable=self.ticked_text, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(4, 0))
+        legend = tk.Label(selection, text=t("chrome.legend", hours=self.scanned.hours), justify=tk.LEFT,
+                          foreground=self.scanned.color, anchor="w", wraplength=520)
+        legend.pack(anchor="w")
+
+        # ------- stale index warning + «Sincronizar con disco» (feat-gui-49)
+        stale_box = ttk.Frame(frame)
+        stale_box.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.stale_text = tk.StringVar()
+        self.stale_label = ttk.Label(stale_box, textvariable=self.stale_text, foreground=WARN, justify=tk.LEFT,
+                                     wraplength=1100)
+        self.stale_label.pack(anchor="w")
+        self.sync_row = ttk.Frame(stale_box)
+        self.sync_row.pack(anchor="w", pady=(2, 0))
+        self.sync_button = ttk.Button(self.sync_row, text=t("chrome.sync"), command=self.start_sync)
+        self.sync_button.pack(side=tk.LEFT)
+        self.sync_bar = ttk.Progressbar(self.sync_row, mode="determinate", length=220)
+        self.sync_stop = ttk.Button(self.sync_row, text=t("chrome.sync_stop"), command=self.stop_sync)
+        self.sync_status = tk.StringVar()
+        self.sync_label = tk.Label(stale_box, textvariable=self.sync_status, justify=tk.LEFT, wraplength=1100,
+                                   anchor="w")
+
+        # ------- table
+        tree = self.tree = ttk.Treeview(frame, columns=COLUMNS, show="headings", selectmode="extended")
+        for column in COLUMNS:
+            tree.heading(column, text=t(f"chrome.col.{column}"))
+            tree.column(column, width=WIDTHS[column], anchor="center" if column in CENTERED else "w",
+                        stretch=column in ("notes", "folder"))
+        tree.tag_configure("recent", foreground=self.scanned.color)
+        tree.tag_configure("failed", foreground=BAD)
+        tree.tag_configure("queued", foreground="#555555")
+        tree.tag_configure("unavailable", foreground="#9e9e9e")
+        in_batch = getattr(self.app, "catalog_colors", {}).get("in_batch") or "#f5c08c"
+        tree.tag_configure("in_batch", background=in_batch)
+        tree.grid(row=3, column=0, sticky="nsew", pady=(8, 0))
+        scroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
+        scroll.grid(row=3, column=1, sticky="ns", pady=(8, 0))
+        tree.configure(yscrollcommand=scroll.set)
+        tree.bind("<ButtonRelease-1>", self.on_click)
+        tree.bind("<space>", lambda _e: self.toggle_marked())
+        self.resort = bind_treeview_sort(tree, COLUMNS, title_for=lambda c: t(f"chrome.col.{c}"))
+
+        # ------- run status, link code
+        run_box = ttk.Frame(frame)
+        run_box.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        run_box.columnconfigure(1, weight=1)
+        self.run_bar = ttk.Progressbar(run_box, mode="determinate", length=240)
+        self.run_bar.grid(row=0, column=0, sticky="w")
+        self.run_bar.grid_remove()
+        self.code_row = ttk.Frame(run_box)
+        self.code_row.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        ttk.Label(self.code_row, text=t("chrome.bridge_code")).pack(side=tk.LEFT)
+        self.code_entry = ttk.Entry(self.code_row, width=44)
+        self.code_entry.pack(side=tk.LEFT, padx=6)
+        ttk.Button(self.code_row, text=t("chrome.bridge_copy"), command=self.copy_code).pack(side=tk.LEFT)
+        self.code_row.grid_remove()
+        self.status = tk.StringVar()
+        self.status_label = tk.Label(run_box, textvariable=self.status, justify=tk.LEFT, wraplength=1120, anchor="w")
+        self.status_label.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.detail = tk.StringVar()
+        ttk.Label(run_box, textvariable=self.detail, justify=tk.LEFT, wraplength=1120, foreground="#555").grid(
+            row=2, column=0, columnspan=2, sticky="w"
+        )
+
+        # ------- batch creation (after a result)
+        self.batch_box = ttk.LabelFrame(frame, text=t("chrome.batch_box"), padding=6)
+        self.batch_box.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        ttk.Label(self.batch_box, text=t("chrome.batch_name")).pack(side=tk.LEFT)
+        self.name_var = tk.StringVar()
+        ttk.Entry(self.batch_box, textvariable=self.name_var, width=40).pack(side=tk.LEFT, padx=6)
+        self.owners_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(self.batch_box, text=t("chrome.save_owners"), variable=self.owners_var).pack(side=tk.LEFT)
+        self.create_button = ttk.Button(self.batch_box, text=t("chrome.create"), command=self.create_batch)
+        self.create_button.pack(side=tk.LEFT, padx=(10, 0))
+        self.open_button = ttk.Button(self.batch_box, text=t("chrome.open_batch"), command=self.open_batch,
+                                      state="disabled")
+        self.open_button.pack(side=tk.LEFT, padx=(6, 0))
+        self.batch_box.grid_remove()
+
+        # ------- bottom buttons
+        bottom = ttk.Frame(frame)
+        bottom.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        self.confirm_var = tk.BooleanVar(
+            value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"}
+        )
+        ttk.Checkbutton(bottom, text=t("chrome.bridge_confirm"), variable=self.confirm_var).pack(side=tk.LEFT)
+        self.close_button = ttk.Button(bottom, text=t("chrome.close"), command=self.on_close)
+        self.close_button.pack(side=tk.RIGHT)
+        self.disconnect_button = ttk.Button(bottom, text=t("chrome.bridge_stop"), command=self.disconnect)
+        self.disconnect_button.pack(side=tk.RIGHT, padx=(0, 6))
+        self.disconnect_button.pack_forget()
+        self.generate_button = ttk.Button(bottom, text=t("chrome.generate"), command=self.generate)
+        self.generate_button.pack(side=tk.RIGHT, padx=(0, 6))
+        start_text = t("chrome.continue_start") if self.scan_job_id else t("chrome.bridge_start")
+        self.start_button = ttk.Button(bottom, text=start_text, command=self.start_bridge)
+        self.start_button.pack(side=tk.RIGHT, padx=(0, 6))
+
+        window.protocol("WM_DELETE_WINDOW", self.on_close)
+        window.bind("<Escape>", lambda _e: self.on_close())
+
+    # ---------------------------------------------------------------- helpers
+    def say(self, text: str, colour: str = INFO) -> None:
+        self.status.set(text)
+        self.status_label.configure(foreground=colour)
+
+    def alive(self) -> bool:
+        try:
+            return bool(self.window.winfo_exists())
+        except tk.TclError:
+            return False
+
+    @property
+    def running(self) -> bool:
+        return self.bridge is not None and self.bridge.running
+
+    def _recent(self) -> set[str]:
+        return recently_scanned(self.connection, self.scanned.hours) if self.scanned.hours else set()
+
+    # ------------------------------------------------------------------ table
+    def reload_rows(self) -> None:
+        """Re-read the saved job and redraw the whole table (only at start, end, stop or a batch)."""
+
+        stored = load_rows(self.connection, self.scan_job_id) if self.scan_job_id else None
+        self.rows = build_rows(
+            self.plan.candidates,
+            stored,
+            last_scans=last_scans(self.connection),
+            recent=self._recent(),
+            running_run=self.run_job_id,
+        )
+        self.redraw()
+
+    def redraw(self) -> None:
+        tree = self.tree
+        marked = set(tree.selection())
+        tree.delete(*tree.get_children())
+        for index, row in enumerate(self.rows):
+            iid = str(index)
+            tree.insert("", tk.END, iid=iid, values=row_values(row, row.account_id in self.ticked),
+                        tags=row_tags(row))
+            if iid in marked:
+                tree.selection_add(iid)
+        self.resort()
+        self.update_counts()
+
+    def _update_row(self, index: int) -> None:
+        row = self.rows[index]
+        self.tree.item(str(index), values=row_values(row, row.account_id in self.ticked))
+
+    def update_counts(self) -> None:
+        counts = summary_counts(self.rows, self.ticked)
+        self.ticked_text.set(t("chrome.ticked", ticked=counts["ticked"], cap=self.plan.account_limit,
+                               total=counts["total"]))
+        lines = []
+        if self.favorites or self.plan.source_kind == "favorites":
+            lines.append(t("chrome.favorites_source", count=len(self.plan.candidates)))
+        job = load_scan_job(self.connection, self.scan_job_id) if self.scan_job_id else None
+        head = t("chrome.table_head", total=counts["total"], processed=counts["processed"],
+                 pending=counts["pending"], failed=counts["failed"], urls=counts["urls"])
+        if job is not None:
+            head = t("chrome.saved_job", job=job.job_id, state=t(f"chrome.state.{job.state}")) + " · " + head
+        lines.append(head)
+        if self.plan.skipped_no_files:
+            names = ", ".join(self.plan.skipped_no_files[:15]) + (" …" if len(self.plan.skipped_no_files) > 15 else "")
+            lines.append(t("chrome.skipped_short", count=len(self.plan.skipped_no_files), names=names))
+        self.summary.set("\n".join(lines))
+        busy = self.running or bool(self.sync_state["running"])
+        can_start = counts["ticked"] > 0 and not busy
+        self.start_button.state(["!disabled"] if can_start else ["disabled"])
+        self.generate_button.state(["!disabled"] if can_start else ["disabled"])
+
+    def set_tick(self, row: TableRow, value: bool) -> bool:
+        if not row.selectable or row.account_id is None:
+            return False
+        if value and row.account_id not in self.ticked and len(self.ticked) >= self.plan.account_limit:
+            self.say(t("chrome.cap_reached", cap=self.plan.account_limit), WARN)
+            return False
+        if value:
+            self.ticked.add(row.account_id)
+        else:
+            self.ticked.discard(row.account_id)
+        return True
+
+    def on_click(self, event: tk.Event) -> None:
+        if self.running or self.tree.identify_region(event.x, event.y) != "cell":
+            return
+        if self.tree.identify_column(event.x) != "#1":
+            return
+        iid = self.tree.identify_row(event.y)
+        if not iid:
+            return
+        row = self.rows[int(iid)]
+        if self.set_tick(row, row.account_id not in self.ticked):
+            self._update_row(int(iid))
+            self.update_counts()
+
+    def toggle_marked(self) -> None:
+        marked = [int(i) for i in self.tree.selection()]
+        if not marked or self.running:
+            return
+        value = not all(self.rows[i].account_id in self.ticked for i in marked)
+        self.tick_indices(marked, value)
+
+    def tick_marked(self, value: bool) -> None:
+        if not self.running:
+            self.tick_indices([int(i) for i in self.tree.selection()], value)
+
+    def tick_indices(self, indices: list[int], value: bool) -> None:
+        for index in indices:
+            self.set_tick(self.rows[index], value)
+            self._update_row(index)
+        self.update_counts()
+
+    def select_first(self) -> None:
+        if self.running:
+            return
+        try:
+            count = max(1, min(int(self.first_var.get()), self.plan.account_limit))
+        except (tk.TclError, ValueError):
+            count = self.plan.account_limit
+        recent = self._recent() if self.skip_recent_var.get() else set()
+        pending = [r for r in self.rows if r.selectable and not r.processed and r.account_id is not None]
+        self.ticked = set()
+        for row in pending:
+            if row.username.casefold() in recent:
+                continue
+            self.ticked.add(row.account_id)
+            if len(self.ticked) >= count:
+                break
+        self.redraw()
+
+    def select_none(self) -> None:
+        if not self.running:
+            self.ticked = set()
+            self.redraw()
+
+    # ---------------------------------------------------------------- options
+    def refresh_options(self, *_args: object) -> None:
+        mode = self.speed_labels[self.speed_var.get()]
+        chosen = [c.account_id for c in self.plan.candidates if c.account_id in self.ticked]
+        self.plan.chosen = chosen
+        self.plan.options = JobOptions(
+            stories=self.stories_var.get(),
+            mark_like=self.like_var.get(),
+            recent_check=int(self.recent_var.get() or 0),
+            max_accounts=max(1, len(chosen)),
+            delay_between_accounts_s=self.profiles[mode].accounts_s,
+            delay_between_steps_ms=self.profiles[mode].steps_ms,
+            speed_mode=mode,
+        ).clamped(self.plan.account_limit)
+        info = self.profiles[mode].summary()
+        if mode == "intense" and self.plan.options.mark_like:
+            info += "\n" + t("chrome.speed_like_warn")
+        self.speed_info.set(info)
+
+    def set_controls(self, enabled: bool) -> None:
+        state = ["!disabled"] if enabled else ["disabled"]
+        for widget in (self.like_check, self.stories_check, self.first_button, self.first_spin,
+                       self.skip_recent_check, self.tick_button, self.untick_button, self.none_button,
+                       self.sync_button):
+            widget.state(state)
+        for combo in (self.recent_combo, self.speed_combo):
+            combo.configure(state="readonly" if enabled else "disabled")
+        self.update_counts()
+
+    # ------------------------------------------------------------- scan job
+    def ensure_scan_job(self) -> None:
+        """Save the job the first time it goes out; later only the ticks and any new candidate."""
+
+        self.refresh_options()
+        if self.scan_job_id is None:
+            self.scan_job_id = create_scan_job(self.connection, self.plan)
+            self.window.title(t("chrome.title_saved", job=self.plan.job_id))
+        else:
+            add_candidates(self.connection, self.scan_job_id, self.plan.candidates)
+            save_selection(self.connection, self.scan_job_id, list(self.plan.chosen or []))
+
+    def start_bridge(self) -> None:
+        if self.running:
+            return
+        other = getattr(self.app, "_chrome_bridge", None)
+        if other is not None and other.running:
+            self.say(t("chrome.bridge_busy"), BAD)
+            return
+        if not self.ticked:
+            self.say(t("chrome.nothing_ticked"), WARN)
+            return
+        try:
+            self.ensure_scan_job()
+            run_job_id = start_run(self.connection, self.scan_job_id, self.plan, mode="bridge")
+            path, _text = save_job_file(self.plan, self.connection, self.app._chrome_scan_jobs_dir())
+            bridge = ScanBridge(self.plan.to_dict(self.connection)).start()
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.say(t("chrome.start_failed", error=str(exc)), BAD)
+            return
+        self.bridge = bridge
+        self.app._chrome_bridge = bridge
+        self.run_job_id = run_job_id
+        total = len(self.plan.selected)
+        self.app._write_console(t("chrome.bridge_log", job=run_job_id, port=bridge.port, path=str(path)) + "\n")
+        self.code_entry.configure(state="normal")
+        self.code_entry.delete(0, tk.END)
+        self.code_entry.insert(0, bridge.link_code)
+        self.code_entry.configure(state="readonly")
+        self.code_row.grid()
+        self.run_bar.configure(maximum=max(1, total), value=0)
+        self.run_bar.grid()
+        self.disconnect_button.pack(side=tk.RIGHT, padx=(0, 6), before=self.generate_button)
+        self.close_button.state(["disabled"])
+        self.set_controls(False)
+        self.reload_rows()
+        self.say(t("chrome.bridge_waiting", total=total) + "\n" + t("chrome.bridge_hint"), INFO)
+        self.detail.set("")
+        self.window.after(POLL_MS, self.poll)
+
+    def generate(self) -> None:
+        """Copy the job to the clipboard (manual paste in Chrome); the result comes back by «Importar»."""
+
+        if self.running or not self.ticked:
+            return
+        try:
+            self.ensure_scan_job()
+            run_job_id = start_run(self.connection, self.scan_job_id, self.plan, mode="clipboard")
+            path, text = save_job_file(self.plan, self.connection, self.app._chrome_scan_jobs_dir())
+        except (OSError, sqlite3.Error) as exc:
+            self.say(t("chrome.start_failed", error=str(exc)), BAD)
+            return
+        self.app.root.clipboard_clear()
+        self.app.root.clipboard_append(text)
+        self.app._write_console(t("chrome.generated_log", job=run_job_id, path=str(path)) + "\n")
+        options = self.plan.options
+        self.run_job_id = run_job_id
+        self.reload_rows()
+        self.say(
+            t(
+                "chrome.generated",
+                count=len(self.plan.selected),
+                cap=self.plan.account_limit,
+                like=t("chrome.yes") if options.mark_like else t("chrome.no"),
+                stories=t("chrome.yes") if options.stories else t("chrome.no"),
+                path=str(path),
+            ),
+            GOOD,
+        )
+
+    def copy_code(self) -> None:
+        if self.bridge is not None:
+            self.app.root.clipboard_clear()
+            self.app.root.clipboard_append(self.bridge.link_code)
+            self.detail.set(t("chrome.code_copied"))
+
+    # ------------------------------------------------------------------ bridge
+    def poll(self) -> None:
+        bridge = self.bridge
+        if bridge is None or not self.alive():
+            return
+        try:
+            while True:
+                event = bridge.events.get_nowait()
+                if event.kind == EVENT_CONNECTED:
+                    self.say(t("chrome.bridge_connected"), INFO)
+                elif event.kind == EVENT_PROGRESS:
+                    self.on_progress(event.data)
+                elif event.kind == EVENT_RESULT:
+                    self.end_bridge()
+                    self.on_result(event.raw)
+                    return
+                elif event.kind in (EVENT_STOPPED, EVENT_EXPIRED):
+                    self.end_bridge(aborted=event.kind)
+                    self.say(t(f"chrome.bridge_ended.{event.kind}"), WARN)
+                    return
+        except queue.Empty:
+            pass
+        self.window.after(POLL_MS, self.poll)
+
+    def on_progress(self, data: dict) -> None:
+        index, total = data.get("index", "?"), data.get("total", len(self.plan.selected))
+        if isinstance(index, int):
+            self.run_bar.configure(value=index)
+        status = data.get("status") or ""
+        self.say(t("chrome.bridge_progress", index=index, total=total, username=data.get("username", ""))
+                 + (f" · {status}" if status else ""), INFO)
+        self.detail.set(t("chrome.bridge_detail", urls=data.get("urls_total", 0),
+                          stories=data.get("stories_total", 0), last=data.get("last_url", "") or "—"))
+        raw = data.get("account")
+        if isinstance(raw, dict) and self.run_job_id:
+            try:  # stored now, drawn at the end: the table does not move on every account
+                record_account(self.connection, self.run_job_id, parse_account(raw))
+            except (ResultError, ValueError, TypeError, sqlite3.Error):
+                pass
+
+    def end_bridge(self, aborted: str | None = None) -> None:
+        """The bridge is over (result, Chrome gone, closed from here): unlock the window."""
+
+        bridge = self.bridge
+        if bridge is not None:
+            bridge.stop(notify=False)
+        if getattr(self.app, "_chrome_bridge", None) is bridge:
+            self.app._chrome_bridge = None
+        self.bridge = None
+        if aborted and self.run_job_id:
+            finish_run(self.connection, self.run_job_id, aborted)
+            self.app._write_console(t("chrome.bridge_closed_log", reason=aborted) + "\n")
+            self.run_job_id = ""
+            self.reload_rows()
+        self.code_row.grid_remove()
+        self.disconnect_button.pack_forget()
+        self.close_button.state(["!disabled"])
+        self.set_controls(True)
+
+    def disconnect(self) -> None:
+        if self.running:
+            self.end_bridge(aborted="gui_stop")
+            self.say(t("chrome.disconnected"), WARN)
+
+    def on_result(self, raw: str) -> None:
+        """Final (or partial, 🛑 in Chrome) result: store it, redraw, show the summary, maybe save."""
+
+        try:
+            scan = parse_result(raw, jobs_directory=self.app._chrome_scan_jobs_dir())
+        except ResultError as exc:
+            self.say(t("chrome.invalid", error=str(exc)), BAD)
+            return
+        try:
+            record_result(self.connection, scan)
+        except sqlite3.Error as exc:
+            self.say(t("chrome.start_failed", error=str(exc)), BAD)
+            return
+        self.run_job_id = ""
+        self.app._write_console(t("chrome.result_log", job=scan.job_id, accounts=len(scan.accounts),
+                                  aborted=scan.aborted or "-") + "\n")
+        self.reload_rows()
+        self.run_bar.grid_remove()
+        self._refresh_catalog()
+        counts = summary_counts(self.rows, self.ticked)
+        lines = [t("chrome.stopped_summary", reason=scan.aborted) if scan.aborted else t("chrome.finished_summary")]
+        lines.append(t("chrome.result_counts", processed=counts["processed"], failed=counts["failed"],
+                       urls=counts["urls"], pending=counts["pending"]))
+        if scan.aborted:
+            lines.append(t("chrome.resume_hint"))
+        self.say("\n".join(lines), WARN if scan.aborted else GOOD)
+        self.detail.set("")
+        self._show_batch_section_if_needed()
+        if counts["urls"] and not self.confirm_var.get():
+            self.create_batch()
+
+    # ------------------------------------------------------------------- batch
+    def _show_batch_section_if_needed(self) -> None:
+        if not self.scan_job_id or not any(r.status == "OK" for r in self.rows):
+            return
+        if not self.name_var.get().strip():
+            job = load_scan_job(self.connection, self.scan_job_id)
+            existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
+            info = {"created_at": job.created_at if job else "",
+                    "source": {"kind": job.source_kind if job else "", "path": job.source_path if job else ""}}
+            self.name_var.set(suggest_batch_name(info, job.job_id if job else "", existing))
+        self.batch_box.grid()
+
+    def create_batch(self) -> None:
+        """A batch with the scanned accounts not yet in a batch (also after a stop: what was scanned)."""
+
+        if self.scan_job_id is None:
+            return
+        name = self.name_var.get().strip()
+        if not name:
+            self.say(t("chrome.name_required"), WARN)
+            return
+        scan = stored_scan(self.connection, self.scan_job_id)
+        plan = plan_import(self.connection, scan)
+        draft = build_draft(plan, name, date.today().isoformat())
+        if not draft.accounts:
+            self.say(t("chrome.nothing_new"), WARN)
+            return
+        try:
+            batch_id = create_empty_draft_batch(self.connection, name)
+            save_batch_draft(draft, self.connection, settings=self.app.settings, batch_id=batch_id)
+        except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
+            self.say(t("chrome.batch_failed", error=str(exc)), BAD)
+            return
+        owners = 0
+        if self.owners_var.get():
+            owners = save_owner_ids(self.connection, plan)
+        added = [item.result.username for item in plan.importable if item.urls]
+        mark_batch(self.connection, self.scan_job_id, added, batch_id, name)
+        self.batch_id = batch_id
+        self.app._write_console(t("chrome.created_log", name=name, accounts=len(draft.accounts),
+                                  urls=plan.total_urls) + "\n")
+        self.reload_rows()
+        self._refresh_catalog()
+        lines = [t("chrome.created_inline", name=name, accounts=len(draft.accounts), urls=plan.total_urls)]
+        if owners:
+            lines.append(t("chrome.owners_saved", count=owners))
+        if any(i.result.status == "OWNER_MISMATCH" for i in plan.rejected) or any(
+            r.status == "OWNER_MISMATCH" for r in self.rows
+        ):
+            lines.append(t("chrome.owner_mismatch_hint"))
+        self.say("\n".join(lines), GOOD)
+        self.name_var.set("")
+        self.open_button.state(["!disabled"])
+
+    def open_batch(self) -> None:
+        if self.batch_id is None:
+            return
+        runner = getattr(self.app, "process_runner", None)
+        if runner is not None and runner.is_running():
+            self.say(t("chrome.open_busy"), WARN)
+            return
+        self.app._load_persisted_draft(self.batch_id, load_batch_draft(self.connection, self.batch_id))
+        self.say(t("chrome.opened", name=self._batch_name()), GOOD)
+
+    def _batch_name(self) -> str:
+        row = self.connection.execute("SELECT name FROM batches WHERE id = ?", (self.batch_id,)).fetchone()
+        return str(row[0]) if row else ""
+
+    def _refresh_catalog(self) -> None:
+        try:
+            self.app._refresh_catalog()
+        except Exception:  # noqa: BLE001 - the catalog colours are cosmetic here
+            pass
+
+    # -------------------------------------------------------------- stale sync
+    def show_stale(self) -> None:
+        if self.plan.stale:
+            self.stale_text.set(t("chrome.stale", count=len(self.plan.stale), days=STALE_INDEX_DAYS))
+            self.stale_label.pack(anchor="w")
+            self.sync_row.pack(anchor="w", pady=(2, 0))
+        else:
+            self.stale_label.pack_forget()
+            self.sync_row.pack_forget()
+
+    def show_sync_outcome(self, outcome: SyncOutcome) -> None:
+        text, colour = self.app._chrome_sync_outcome_text(outcome)
+        self.sync_status.set(text)
+        self.sync_label.configure(foreground=colour)
+        self.sync_label.pack(anchor="w", pady=(4, 0))
+
+    def start_sync(self) -> None:
+        ids = stale_account_ids(self.plan)
+        if not ids or self.sync_state["running"] or self.running:
+            return
+        blocked = self.app._chrome_sync_blocker()
+        if blocked:
+            self.show_sync_outcome(SyncOutcome(status=FAILED, requested=len(ids), reason=blocked))
+            return
+        cancel = threading.Event()
+        self.sync_state.update(running=True, cancel=cancel)
+        self.app._scan_running = True  # other syncs wait while this one runs
+        events: queue.Queue = queue.Queue()
+        gui_db = Path(self.app.settings.sqlite_gui_db_path)
+        self.sync_bar.configure(maximum=len(ids), value=0)
+        self.sync_bar.pack(side=tk.LEFT, padx=(8, 0))
+        self.sync_stop.pack(side=tk.LEFT, padx=(6, 0))
+        self.sync_stop.state(["!disabled"])
+        self.sync_status.set(t("chrome.sync_running", count=len(ids), done=0))
+        self.sync_label.configure(foreground=INFO)
+        self.sync_label.pack(anchor="w", pady=(4, 0))
+        self.set_controls(False)
+        self.app._write_console(t("chrome.sync_log_start", count=len(ids)) + "\n")
+
+        def work() -> None:
+            try:
+                connection = connect(gui_db)
+                try:
+                    report = sync_stale_accounts(
+                        connection, ids, cancel_event=cancel, progress=lambda d, n: events.put(("progress", d))
+                    )
+                finally:
+                    connection.close()
+                events.put(("done", report))
+            except Exception as exc:  # noqa: BLE001 - shown in the dialog with hints
+                events.put(("error", exc))
+
+        def poll() -> None:
+            try:
+                while True:
+                    kind, payload = events.get_nowait()
+                    if kind == "progress":
+                        self.sync_bar.configure(value=payload)
+                        self.sync_status.set(t("chrome.sync_running", count=len(ids), done=payload))
+                        continue
+                    if kind == "error":
+                        outcome = outcome_from_error(payload, len(ids))
+                    else:
+                        self.refresh_plan()
+                        outcome = outcome_from_report(payload, len(ids), self.plan)
+                        try:
+                            self.app._reload_catalog()
+                        except Exception:  # noqa: BLE001 - the catalog refresh is cosmetic here
+                            pass
+                    self.app._write_console(t("chrome.sync_log_end", status=outcome.status, checked=outcome.checked,
+                                              count=len(ids), error=outcome.message or "-") + "\n")
+                    self.app._scan_running = False
+                    if self.alive():
+                        self.finish_sync(outcome)
+                    return
+            except queue.Empty:
+                pass
+            except tk.TclError:
+                self.app._scan_running = False
+                return
+            self.window.after(200, poll)
+
+        threading.Thread(target=work, name="chrome-stale-sync", daemon=True).start()
+        self.window.after(200, poll)
+
+    def refresh_plan(self) -> None:
+        kind, path, job_id = self.plan.source_kind, self.plan.source_path, self.plan.job_id
+        refresh_plan(self.connection, self.plan, folder_ids=self.folder_ids, account_ids=self.account_ids,
+                     favorites=self.favorites)
+        self.plan.source_kind, self.plan.source_path, self.plan.job_id = kind, path, job_id
+
+    def finish_sync(self, outcome: SyncOutcome) -> None:
+        self.sync_state["running"] = False
+        self.sync_bar.pack_forget()
+        self.sync_stop.pack_forget()
+        self.first_spin.configure(to=self.plan.account_limit)
+        valid = {c.account_id for c in self.plan.candidates}
+        self.ticked &= valid
+        self.set_controls(True)
+        self.reload_rows()
+        self.refresh_options()
+        self.show_stale()
+        self.show_sync_outcome(outcome)
+
+    def stop_sync(self) -> None:
+        cancel = self.sync_state.get("cancel")
+        if isinstance(cancel, threading.Event):
+            cancel.set()
+            self.sync_stop.state(["disabled"])
+
+    # ------------------------------------------------------------------- close
+    def on_close(self) -> None:
+        if self.running or self.sync_state["running"]:
+            self.window.bell()
+            self.say(t("chrome.close_busy"), WARN)
+            return
+        if self.scan_job_id is not None:
+            try:
+                save_selection(self.connection, self.scan_job_id, [c.account_id for c in self.plan.candidates
+                                                                    if c.account_id in self.ticked])
+            except sqlite3.Error:
+                pass
+        if getattr(self.app, "_chrome_scan_window", None) is self:
+            self.app._chrome_scan_window = None
+        self.window.destroy()
+
+    def focus(self) -> None:
+        self.window.deiconify()
+        self.window.lift()
+        self.window.focus_set()

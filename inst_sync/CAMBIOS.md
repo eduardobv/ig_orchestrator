@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.3.0 · Tabla de cuentas del escaneo de Chrome y escaneos guardados
+Sin SQL ni pasos de datos (las tablas `chrome_scan_*` y los ajustes se crean solos al abrir la app). En el Chrome de cada equipo que escanee, **actualiza el script de Tampermonkey a 3.6.0** (pega de nuevo `userscript/tampermonkey-save-url.js`): sin él, 🛑 Parar no envía lo escaneado al GUI y la app no guarda cada cuenta al llegar.
+
 ## v4.46.0 · Cuarentena de cuentas
 Sin SQL ni pasos de datos (tablas y estados se crean solos al abrir la app). **Actualiza INST1 y MAIN a la vez:** un package con cuentas en cuarentena exige 4.46.0 para importarse. La comprobación de existencia necesita salida a Instagram desde la instancia; revisa *Configuración > Ejecución > Cuarentena de cuentas*.
 

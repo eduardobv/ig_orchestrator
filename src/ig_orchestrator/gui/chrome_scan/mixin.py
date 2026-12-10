@@ -1,35 +1,17 @@
-"""Mixin: «Preparar escaneo en Chrome» and «Importar resultado de Chrome» (feat-gui-42).
+"""Mixin: «Preparar escaneo en Chrome», «Escaneos de Chrome guardados» and «Importar resultado de Chrome».
 
-Phase 1: the job leaves by clipboard and the result comes back pasted. The logic lives in
-``ig_orchestrator.chrome_scan`` (no Tk); this file only draws dialogs.
+The scan window itself (account table, bridge, batch) is ``scan_dialog.ChromeScanDialog`` (feat-gui-50).
+The logic lives in ``ig_orchestrator.chrome_scan`` (no Tk); this file only draws dialogs.
 """
 
 from __future__ import annotations
 
-import queue
 import sqlite3
-import threading
 import tkinter as tk
-from pathlib import Path
 from datetime import date
 from tkinter import messagebox, ttk
 
-from ig_orchestrator.chrome_scan.bridge import (
-    EVENT_CONNECTED,
-    EVENT_EXPIRED,
-    EVENT_PROGRESS,
-    EVENT_RESULT,
-    EVENT_STOPPED,
-    ScanBridge,
-)
-from ig_orchestrator.chrome_scan.job import (
-    STALE_INDEX_DAYS,
-    JobOptions,
-    JobPlan,
-    jobs_dir,
-    plan_job,
-    save_job_file,
-)
+from ig_orchestrator.chrome_scan.job import FAVORITES_KIND, JobOptions, JobPlan, jobs_dir, plan_job
 from ig_orchestrator.chrome_scan.result import (
     ImportPlan,
     ResultError,
@@ -40,7 +22,6 @@ from ig_orchestrator.chrome_scan.result import (
     save_owner_ids,
     suggest_batch_name,
 )
-from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
 from ig_orchestrator.chrome_scan.stale_sync import (
     CANCELLED,
     FAILED,
@@ -49,37 +30,44 @@ from ig_orchestrator.chrome_scan.stale_sync import (
     REASON_OFFLINE,
     REASON_PROCESS,
     SyncOutcome,
-    outcome_from_error,
-    outcome_from_report,
-    refresh_plan,
-    stale_account_ids,
-    sync_stale_accounts,
 )
-from ig_orchestrator.db import connect
+from ig_orchestrator.chrome_scan.store import (
+    delete_scan_job,
+    list_scan_jobs,
+    load_rows,
+    load_scan_job,
+    mark_batch,
+    record_result,
+)
 from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
+from ig_orchestrator.gui.chrome_scan.scan_dialog import ChromeScanDialog
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.gui.i18n import t
-from ig_orchestrator.gui.shared.helpers import _gui_setting
-
-_RECENT_CHOICES = ("0", "24", "48")
-CONFIRM_SETTING = "chrome.confirm_before_save"
-_POLL_MS = 500
-
 
 class ChromeScanMixin:
-    _chrome_bridge: ScanBridge | None = None
+    _chrome_bridge = None  # the running ScanBridge, if any (one at a time)
+    _chrome_scan_window: ChromeScanDialog | None = None
 
     # ------------------------------------------------------------ selection
     def _chrome_scan_jobs_dir(self):
         return jobs_dir(self.settings.sqlite_gui_db_path)
 
     def _chrome_scan_prepare(self, *, favorites: bool = False, recent_check: int = 0) -> None:
-        """Menu action: build a job from the selected folders / accounts (or the favorites)."""
+        """Menu action: open the scan window for the selected folders / accounts (or the favorites).
+
+        Folders and accounts can be selected in the list or in the tree (several with Ctrl/Shift);
+        the window lists every candidate and ticks up to the cap (feat-gui-50).
+        """
 
         if not is_gui_schema(self.connection):
             messagebox.showinfo(t("chrome.title"), t("chrome.only_gui"), parent=self.root)
+            return
+        current = getattr(self, "_chrome_scan_window", None)
+        if current is not None and current.alive() and (current.running or current.sync_state["running"]):
+            current.focus()
+            current.say(t("chrome.window_busy"), "#a15c00")
             return
         folder_ids = [] if favorites else self._selected_catalog_folder_ids()
         account_ids = [] if favorites or folder_ids else self._selected_catalog_account_ids()
@@ -99,286 +87,117 @@ class ChromeScanMixin:
                 text += "\n\n" + self._chrome_skipped_text(plan.skipped_no_files)
             messagebox.showinfo(t("chrome.title"), text, parent=self.root)
             return
-        self._chrome_scan_dialog(plan, folder_ids, account_ids, favorites)
+        self._chrome_scan_open_window(plan, folder_ids, account_ids, favorites)
+
+    def _chrome_scan_open_window(
+        self,
+        plan: JobPlan,
+        folder_ids: list[int],
+        account_ids: list[int],
+        favorites: bool,
+        scan_job_id: int | None = None,
+    ) -> None:
+        current = getattr(self, "_chrome_scan_window", None)
+        if current is not None and current.alive():
+            current.on_close()
+        self._chrome_scan_window = ChromeScanDialog(
+            self, plan, folder_ids=folder_ids, account_ids=account_ids, favorites=favorites, scan_job_id=scan_job_id
+        )
 
     @staticmethod
     def _chrome_skipped_text(names: list[str]) -> str:
         shown = ", ".join(names[:40]) + (" …" if len(names) > 40 else "")
         return t("chrome.skipped", count=len(names), names=shown)
 
-    # --------------------------------------------------------------- dialog
-    def _chrome_scan_dialog(
-        self, plan: JobPlan, folder_ids: list[int], account_ids: list[int], favorites: bool
-    ) -> None:
+    # ------------------------------------------------------------ saved jobs
+    def _chrome_scan_saved(self) -> None:
+        """Menu action: list the saved scan jobs; open one to see it and continue the pending accounts."""
+
+        if not is_gui_schema(self.connection):
+            messagebox.showinfo(t("chrome.title"), t("chrome.only_gui"), parent=self.root)
+            return
         window = tk.Toplevel(self.root)
-        window.title(t("chrome.title"))
+        window.title(t("chrome.saved_title"))
         window.transient(self.root)
-        window.resizable(False, False)
-        frame = ttk.Frame(window, padding=14)
+        window.geometry("900x420")
+        frame = ttk.Frame(window, padding=10)
         frame.pack(fill=tk.BOTH, expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(0, weight=1)
+        columns = ("job", "created", "source", "state", "total", "scanned", "pending", "in_batch")
+        tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="browse")
+        for column, width in zip(columns, (200, 120, 200, 110, 60, 80, 80, 70), strict=True):
+            tree.heading(column, text=t(f"chrome.saved_col.{column}"))
+            tree.column(column, width=width, anchor="w" if column in ("job", "created", "source", "state") else "center")
+        tree.grid(row=0, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
+        scroll.grid(row=0, column=1, sticky="ns")
+        tree.configure(yscrollcommand=scroll.set)
+        info = tk.StringVar()
+        ttk.Label(frame, textvariable=info, foreground="#555").grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
-        summary = tk.StringVar()
-        # 50, or the favorite count for a favorites job (feat-gui-48); it can change after a sync.
-        cap_var = tk.IntVar(value=plan.account_limit)
-        cap_label = tk.StringVar(value=t("chrome.cap", max=plan.account_limit))
-        stale_text = tk.StringVar()
-        sync_status = tk.StringVar()
-        like_var = tk.BooleanVar(value=False)
-        stories_var = tk.BooleanVar(value=True)
-        recent_var = tk.StringVar(value=str(plan.options.recent_check))
-        profiles = load_profiles(self.connection)
-        speed_labels = {t(f"chrome.speed.{mode}"): mode for mode in MODES}
-        speed_var = tk.StringVar(value=t(f"chrome.speed.{load_default_mode(self.connection)}"))
-        speed_info = tk.StringVar()
+        def fill() -> None:
+            tree.delete(*tree.get_children())
+            jobs = list_scan_jobs(self.connection)
+            for job in jobs:
+                tree.insert("", tk.END, iid=str(job.id), values=(
+                    job.job_id, job.created_at[:16].replace("T", " "), job.label, t(f"chrome.state.{job.state}"),
+                    job.total, job.scanned, job.pending_selected, job.in_batch,
+                ))
+            info.set(t("chrome.saved_empty") if not jobs else t("chrome.saved_hint"))
 
-        def refresh(*_args: object) -> None:
-            try:
-                cap = int(cap_var.get())
-            except (tk.TclError, ValueError):
-                cap = plan.account_limit
-            plan.options = JobOptions(
-                stories=stories_var.get(),
-                mark_like=like_var.get(),
-                recent_check=int(recent_var.get() or 0),
-                max_accounts=cap,
-                delay_between_accounts_s=profiles[speed_labels[speed_var.get()]].accounts_s,
-                delay_between_steps_ms=profiles[speed_labels[speed_var.get()]].steps_ms,
-                speed_mode=speed_labels[speed_var.get()],
-            ).clamped(plan.account_limit)
-            profile = profiles[plan.options.speed_mode]
-            info = profile.summary()
-            if plan.options.speed_mode == "intense" and plan.options.mark_like:
-                info += "\n" + t("chrome.speed_like_warn")
-            speed_info.set(info)
-            text = t("chrome.candidates", count=len(plan.candidates), cap=plan.options.max_accounts)
-            if favorites:
-                text = t("chrome.favorites_source", count=len(plan.candidates)) + "\n" + text
-            if plan.left_out:
-                text += "\n" + t("chrome.left_out", count=len(plan.left_out))
-            summary.set(text)
+        def chosen() -> int | None:
+            selection = tree.selection()
+            return int(selection[0]) if selection else None
 
-        ttk.Label(frame, textvariable=summary, justify=tk.LEFT).grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, textvariable=cap_label).grid(row=1, column=0, sticky="w", pady=(10, 0))
-        spin = ttk.Spinbox(frame, from_=1, to=plan.account_limit, width=5, textvariable=cap_var, command=refresh)
-        spin.grid(row=1, column=1, sticky="w", pady=(10, 0))
-        cap_var.trace_add("write", refresh)
-        like_check = ttk.Checkbutton(frame, text=t("chrome.like"), variable=like_var, command=refresh)
-        like_check.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
-        stories_check = ttk.Checkbutton(frame, text=t("chrome.stories"), variable=stories_var, command=refresh)
-        stories_check.grid(row=3, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, text=t("chrome.recent")).grid(row=4, column=0, sticky="w", pady=(8, 0))
-        combo = ttk.Combobox(frame, values=_RECENT_CHOICES, textvariable=recent_var, width=5, state="readonly")
-        combo.grid(row=4, column=1, sticky="w", pady=(8, 0))
-        combo.bind("<<ComboboxSelected>>", refresh)
-        ttk.Label(frame, text=t("chrome.speed")).grid(row=5, column=0, sticky="w", pady=(8, 0))
-        speed_combo = ttk.Combobox(
-            frame, values=list(speed_labels), textvariable=speed_var, width=12, state="readonly"
-        )
-        speed_combo.grid(row=5, column=1, sticky="w", pady=(8, 0))
-        speed_combo.bind("<<ComboboxSelected>>", refresh)
-        ttk.Label(frame, textvariable=speed_info, justify=tk.LEFT, foreground="#555").grid(
-            row=6, column=0, columnspan=2, sticky="w"
-        )
+        def open_job(_event: object = None) -> None:
+            scan_job_id = chosen()
+            if scan_job_id is None:
+                return
+            window.destroy()
+            self._chrome_scan_open_saved(scan_job_id)
 
-        # Stale index warning + «Sincronizar con disco» (only the stale accounts, in place; feat-gui-49)
-        stale_label = ttk.Label(frame, textvariable=stale_text, foreground="#a15c00", justify=tk.LEFT, wraplength=460)
-        stale_label.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
-        sync_row = ttk.Frame(frame)
-        sync_row.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(4, 0))
-        sync_button = ttk.Button(sync_row, text=t("chrome.sync"))
-        sync_button.pack(side=tk.LEFT)
-        progress_bar = ttk.Progressbar(sync_row, mode="determinate", length=220)
-        stop_button = ttk.Button(sync_row, text=t("chrome.sync_stop"))
-        status_label = tk.Label(frame, textvariable=sync_status, justify=tk.LEFT, wraplength=460, anchor="w")
-        status_label.grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        status_label.grid_remove()
-
-        def show_stale() -> None:
-            if plan.stale:
-                stale_text.set(t("chrome.stale", count=len(plan.stale), days=STALE_INDEX_DAYS))
-                stale_label.grid()
-                sync_row.grid()
-            else:
-                stale_label.grid_remove()
-                sync_row.grid_remove()
+        def delete_job() -> None:
+            scan_job_id = chosen()
+            if scan_job_id is None:
+                return
+            current = getattr(self, "_chrome_scan_window", None)
+            if current is not None and current.alive() and current.scan_job_id == scan_job_id:
+                info.set(t("chrome.saved_in_use"))
+                return
+            if messagebox.askyesno(t("chrome.saved_title"), t("chrome.saved_delete_q"), parent=window):
+                delete_scan_job(self.connection, scan_job_id)
+                fill()
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=10, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        buttons.grid(row=2, column=0, columnspan=2, sticky="e", pady=(8, 0))
+        ttk.Button(buttons, text=t("chrome.saved_open"), command=open_job).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(buttons, text=t("chrome.saved_delete"), command=delete_job).pack(side=tk.LEFT, padx=(0, 6))
+        ttk.Button(buttons, text=t("chrome.close"), command=window.destroy).pack(side=tk.LEFT)
+        tree.bind("<Double-Button-1>", open_job)
+        window.bind("<Escape>", lambda _e: window.destroy())
+        fill()
 
-        def generate() -> None:
-            refresh()
-            try:
-                path, text = save_job_file(plan, self.connection, self._chrome_scan_jobs_dir())
-            except OSError as exc:
-                messagebox.showerror(t("chrome.title"), str(exc), parent=window)
-                return
-            self.root.clipboard_clear()
-            self.root.clipboard_append(text)
-            options = plan.options
-            self._write_console(t("chrome.generated_log", job=plan.job_id, path=str(path)) + "\n")
-            window.destroy()
-            messagebox.showinfo(
-                t("chrome.title"),
-                t(
-                    "chrome.generated",
-                    count=len(plan.selected),
-                    cap=options.max_accounts,
-                    like=t("chrome.yes") if options.mark_like else t("chrome.no"),
-                    stories=t("chrome.yes") if options.stories else t("chrome.no"),
-                    path=str(path),
-                ),
-                parent=self.root,
-            )
-            if plan.skipped_no_files:
-                messagebox.showinfo(
-                    t("chrome.title"), self._chrome_skipped_text(plan.skipped_no_files), parent=self.root
-                )
+    def _chrome_scan_open_saved(self, scan_job_id: int) -> None:
+        """Rebuild the window of a saved scan job: fresh cut-offs, its rows and what is still pending."""
 
-        def start_bridge() -> None:
-            refresh()
-            if self._chrome_bridge is not None and self._chrome_bridge.running:
-                messagebox.showwarning(t("chrome.title"), t("chrome.bridge_busy"), parent=window)
-                return
-            try:
-                path, _text = save_job_file(plan, self.connection, self._chrome_scan_jobs_dir())
-                bridge = ScanBridge(plan.to_dict(self.connection)).start()
-            except (OSError, ValueError) as exc:
-                messagebox.showerror(t("chrome.title"), str(exc), parent=window)
-                return
-            self._write_console(t("chrome.bridge_log", job=plan.job_id, port=bridge.port, path=str(path)) + "\n")
-            skipped = list(plan.skipped_no_files)
-            window.destroy()
-            self._chrome_bridge_window(bridge, len(plan.selected))
-            if skipped:
-                messagebox.showinfo(t("chrome.title"), self._chrome_skipped_text(skipped), parent=self.root)
-
-        bridge_button = ttk.Button(buttons, text=t("chrome.bridge_start"), command=start_bridge)
-        bridge_button.pack(side=tk.LEFT, padx=(0, 6))
-        generate_button = ttk.Button(buttons, text=t("chrome.generate"), command=generate)
-        generate_button.pack(side=tk.LEFT, padx=(0, 6))
-        cancel_button = ttk.Button(buttons, text=t("chrome.cancel"), command=window.destroy)
-        cancel_button.pack(side=tk.LEFT)
-
-        controls = [spin, like_check, stories_check, sync_button, bridge_button, generate_button, cancel_button]
-        readonly_combos = [combo, speed_combo]
-        sync_state: dict[str, object] = {"running": False, "cancel": None}
-
-        def set_busy(busy: bool) -> None:
-            for widget in controls:
-                widget.state(["disabled"] if busy else ["!disabled"])
-            for widget in readonly_combos:
-                widget.configure(state="disabled" if busy else "readonly")
-            if busy:
-                progress_bar.pack(side=tk.LEFT, padx=(8, 0))
-                stop_button.pack(side=tk.LEFT, padx=(6, 0))
-                stop_button.state(["!disabled"])
-            else:
-                progress_bar.pack_forget()
-                stop_button.pack_forget()
-
-        def show_outcome(outcome: SyncOutcome) -> None:
-            text, colour = self._chrome_sync_outcome_text(outcome)
-            sync_status.set(text)
-            status_label.configure(foreground=colour)
-            status_label.grid()
-
-        def finish(outcome: SyncOutcome) -> None:
-            sync_state["running"] = False
-            set_busy(False)
-            spin.configure(to=plan.account_limit)
-            cap_label.set(t("chrome.cap", max=plan.account_limit))
-            if favorites:
-                cap_var.set(plan.account_limit)
-            refresh()
-            show_stale()
-            show_outcome(outcome)
-
-        def start_sync() -> None:
-            ids = stale_account_ids(plan)
-            if not ids or sync_state["running"]:
-                return
-            blocked = self._chrome_sync_blocker()
-            if blocked:
-                show_outcome(SyncOutcome(status=FAILED, requested=len(ids), reason=blocked))
-                return
-            cancel = threading.Event()
-            sync_state.update(running=True, cancel=cancel)
-            self._scan_running = True  # other syncs wait while this one runs
-            events: queue.Queue = queue.Queue()
-            gui_db = Path(self.settings.sqlite_gui_db_path)
-            progress_bar.configure(maximum=len(ids), value=0)
-            sync_status.set(t("chrome.sync_running", count=len(ids), done=0))
-            status_label.configure(foreground="#333")
-            status_label.grid()
-            set_busy(True)
-            self._write_console(t("chrome.sync_log_start", count=len(ids)) + "\n")
-
-            def work() -> None:
-                try:
-                    connection = connect(gui_db)
-                    try:
-                        report = sync_stale_accounts(
-                            connection, ids, cancel_event=cancel, progress=lambda d, n: events.put(("progress", d))
-                        )
-                    finally:
-                        connection.close()
-                    events.put(("done", report))
-                except Exception as exc:  # noqa: BLE001 - shown in the dialog with hints
-                    events.put(("error", exc))
-
-            def poll() -> None:
-                try:
-                    while True:
-                        kind, payload = events.get_nowait()
-                        if kind == "progress":
-                            progress_bar.configure(value=payload)
-                            sync_status.set(t("chrome.sync_running", count=len(ids), done=payload))
-                            continue
-                        if kind == "error":
-                            outcome = outcome_from_error(payload, len(ids))
-                        else:
-                            refresh_plan(
-                                self.connection, plan, folder_ids=folder_ids, account_ids=account_ids, favorites=favorites
-                            )
-                            outcome = outcome_from_report(payload, len(ids), plan)
-                            try:
-                                self._reload_catalog()
-                            except Exception:  # noqa: BLE001 - the catalog refresh is cosmetic here
-                                pass
-                        self._write_console(t("chrome.sync_log_end", status=outcome.status, checked=outcome.checked,
-                                              count=len(ids), error=outcome.message or "-") + "\n")
-                        self._scan_running = False
-                        if window.winfo_exists():
-                            finish(outcome)
-                        return
-                except queue.Empty:
-                    pass
-                except tk.TclError:
-                    self._scan_running = False
-                    return
-                window.after(200, poll)
-
-            threading.Thread(target=work, name="chrome-stale-sync", daemon=True).start()
-            window.after(200, poll)
-
-        def stop_sync() -> None:
-            cancel = sync_state.get("cancel")
-            if isinstance(cancel, threading.Event):
-                cancel.set()
-                stop_button.state(["disabled"])
-
-        def on_close() -> None:
-            if sync_state["running"]:
-                window.bell()  # wait for the sync (or stop it) before closing
-                return
-            window.destroy()
-
-        sync_button.configure(command=start_sync)
-        stop_button.configure(command=stop_sync)
-        window.protocol("WM_DELETE_WINDOW", on_close)
-        show_stale()
-        refresh()
-        window.grab_set()
+        current = getattr(self, "_chrome_scan_window", None)
+        if current is not None and current.alive() and current.scan_job_id == scan_job_id:
+            current.focus()
+            return
+        if current is not None and current.alive() and (current.running or current.sync_state["running"]):
+            current.focus()
+            current.say(t("chrome.window_busy"), "#a15c00")
+            return
+        job = load_scan_job(self.connection, scan_job_id)
+        if job is None:
+            return
+        account_ids = [r.account_id for r in load_rows(self.connection, scan_job_id) if r.account_id is not None]
+        plan = plan_job(self.connection, account_ids=account_ids or [-1], options=JobOptions())
+        plan.source_kind, plan.source_path, plan.job_id = job.source_kind, job.source_path, job.job_id
+        if job.source_kind == FAVORITES_KIND:
+            plan.options = JobOptions(max_accounts=plan.account_limit).clamped(plan.account_limit)
+        self._chrome_scan_open_window(plan, [], account_ids, False, scan_job_id=scan_job_id)
 
     def _chrome_sync_blocker(self) -> str:
         """Why the stale sync cannot start now ('' when it can)."""
@@ -482,7 +301,16 @@ class ChromeScanMixin:
             plan = state["plan"]
             if plan is None:
                 return
-            if self._chrome_scan_apply(window, plan, name_var.get().strip()):
+            try:  # a result of a saved scan job also fills its table (feat-gui-50)
+                scan_job_id = record_result(self.connection, plan.scan)
+            except sqlite3.Error:
+                scan_job_id = None
+            batch_id = self._chrome_scan_apply(window, plan, name_var.get().strip())
+            if batch_id:
+                if scan_job_id is not None:
+                    added = [item.result.username for item in plan.importable if item.urls]
+                    mark_batch(self.connection, scan_job_id, added, batch_id, name_var.get().strip())
+                self._refresh_catalog()
                 window.destroy()
 
         buttons = ttk.Frame(frame)
@@ -505,122 +333,6 @@ class ChromeScanMixin:
         plan = plan_import(self.connection, scan, job_usernames=usernames)
         existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
         return plan, suggest_batch_name(job, scan.job_id, existing)
-
-    # --------------------------------------------------------------- bridge
-    def _chrome_bridge_window(self, bridge: ScanBridge, total: int) -> None:
-        """Status window of a running bridge: link code, live progress, Cancel / Stop."""
-
-        self._chrome_bridge = bridge
-        window = tk.Toplevel(self.root)
-        window.title(t("chrome.bridge_title"))
-        window.transient(self.root)
-        window.resizable(False, False)
-        frame = ttk.Frame(window, padding=14)
-        frame.pack(fill=tk.BOTH, expand=True)
-        status = tk.StringVar(value=t("chrome.bridge_waiting", total=total))
-        detail = tk.StringVar(value="")
-        ttk.Label(frame, text=t("chrome.bridge_hint"), justify=tk.LEFT, wraplength=460).grid(
-            row=0, column=0, columnspan=3, sticky="w"
-        )
-        code_row = ttk.Frame(frame)
-        code_row.grid(row=1, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Label(code_row, text=t("chrome.bridge_code")).pack(side=tk.LEFT)
-        code_entry = ttk.Entry(code_row, width=44)
-        code_entry.insert(0, bridge.link_code)
-        code_entry.configure(state="readonly")
-        code_entry.pack(side=tk.LEFT, padx=6)
-
-        def copy_code() -> None:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(bridge.link_code)
-
-        ttk.Button(code_row, text=t("chrome.bridge_copy"), command=copy_code).pack(side=tk.LEFT)
-        ttk.Label(frame, textvariable=status, justify=tk.LEFT, wraplength=460).grid(
-            row=2, column=0, columnspan=3, sticky="w", pady=(12, 0)
-        )
-        ttk.Label(frame, textvariable=detail, justify=tk.LEFT, wraplength=460, foreground="#555").grid(
-            row=3, column=0, columnspan=3, sticky="w"
-        )
-        confirm_var = tk.BooleanVar(value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"})
-        ttk.Checkbutton(frame, text=t("chrome.bridge_confirm"), variable=confirm_var).grid(
-            row=4, column=0, columnspan=3, sticky="w", pady=(10, 0)
-        )
-        state = {"closed": False, "total": total}
-
-        def close(message: str | None = None) -> None:
-            state["closed"] = True
-            bridge.stop(notify=False)
-            if self._chrome_bridge is bridge:
-                self._chrome_bridge = None
-            if message:
-                self._write_console(message + "\n")
-            window.destroy()
-
-        def poll() -> None:
-            if state["closed"]:
-                return
-            try:
-                while True:
-                    event = bridge.events.get_nowait()
-                    if event.kind == EVENT_CONNECTED:
-                        status.set(t("chrome.bridge_connected"))
-                    elif event.kind == EVENT_PROGRESS:
-                        data = event.data
-                        status.set(
-                            t(
-                                "chrome.bridge_progress",
-                                index=data.get("index", "?"),
-                                total=data.get("total", state["total"]),
-                                username=data.get("username", ""),
-                            )
-                        )
-                        detail.set(
-                            t(
-                                "chrome.bridge_detail",
-                                urls=data.get("urls_total", 0),
-                                stories=data.get("stories_total", 0),
-                                last=data.get("last_url", "") or "—",
-                            )
-                        )
-                    elif event.kind == EVENT_RESULT:
-                        close()
-                        self._chrome_bridge_import(event.raw, confirm_var.get())
-                        return
-                    elif event.kind in (EVENT_STOPPED, EVENT_EXPIRED):
-                        close(t("chrome.bridge_closed_log", reason=event.kind))
-                        return
-            except queue.Empty:
-                pass
-            window.after(_POLL_MS, poll)
-
-        def cancel() -> None:
-            close(t("chrome.bridge_closed_log", reason="cancel"))
-
-        buttons = ttk.Frame(frame)
-        buttons.grid(row=5, column=0, columnspan=3, sticky="e", pady=(14, 0))
-        ttk.Button(buttons, text=t("chrome.bridge_stop"), command=cancel).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(buttons, text=t("chrome.cancel"), command=cancel).pack(side=tk.LEFT)
-        window.protocol("WM_DELETE_WINDOW", cancel)
-        poll()
-
-    def _chrome_bridge_import(self, raw: str, confirm: bool) -> None:
-        """Final result from Chrome: build and save the batch (preview first when *confirm*)."""
-
-        try:
-            plan, name = self._chrome_scan_plan_from_text(raw)
-        except ResultError as exc:
-            messagebox.showerror(t("chrome.import_title"), t("chrome.invalid", error=str(exc)), parent=self.root)
-            return
-        if not plan.total_urls:
-            messagebox.showinfo(t("chrome.import_title"), self._chrome_preview_text(plan) + "\n\n" + t("chrome.nothing_new"), parent=self.root)
-            return
-        if confirm and not messagebox.askyesno(
-            t("chrome.import_title"),
-            self._chrome_preview_text(plan) + "\n\n" + t("chrome.bridge_save_q", name=name),
-            parent=self.root,
-        ):
-            return
-        self._chrome_scan_apply(self.root, plan, name)
 
     @staticmethod
     def _chrome_preview_text(plan: ImportPlan) -> str:
@@ -652,16 +364,16 @@ class ChromeScanMixin:
             lines.append(t("chrome.pending", names=", ".join(plan.pending)))
         return "\n".join(lines)
 
-    def _chrome_scan_apply(self, window: tk.Toplevel, plan: ImportPlan, name: str) -> bool:
-        """Create the empty batch, fill it and save it; offer to open it. True when created."""
+    def _chrome_scan_apply(self, window: tk.Toplevel, plan: ImportPlan, name: str) -> int:
+        """Create the empty batch, fill it and save it; offer to open it. The batch id (0 when not created)."""
 
         if not name:
             messagebox.showwarning(t("chrome.import_title"), t("chrome.name_required"), parent=window)
-            return False
+            return 0
         draft = build_draft(plan, name, date.today().isoformat())
         if not draft.accounts:
             messagebox.showinfo(t("chrome.import_title"), t("chrome.nothing_new"), parent=window)
-            return False
+            return 0
         owners = [item for item in plan.importable if item.owner_to_save]
         save_owners = bool(owners) and messagebox.askyesno(
             t("chrome.import_title"),
@@ -673,7 +385,7 @@ class ChromeScanMixin:
             save_batch_draft(draft, self.connection, settings=self.settings, batch_id=batch_id)
         except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
             messagebox.showerror(t("chrome.import_title"), str(exc), parent=window)
-            return False
+            return 0
         if save_owners:
             save_owner_ids(self.connection, plan)
         self._write_console(
@@ -701,4 +413,4 @@ class ChromeScanMixin:
                 t("chrome.created", name=name, accounts=len(draft.accounts), urls=plan.total_urls),
                 parent=window,
             )
-        return True
+        return batch_id

@@ -223,6 +223,9 @@ class _App(ChromeScanMixin):
     def _reload_catalog(self) -> None:
         self.reloaded += 1
 
+    def _refresh_catalog(self) -> None:
+        pass
+
 
 def _walk(widget):
     for child in widget.winfo_children():
@@ -244,12 +247,12 @@ def test_dialog_stays_open_disables_controls_and_hides_the_warning(env) -> None:
     try:
         app = _App(conn, db, root)
         plan = plan_job(conn, folder_ids=[folder])
-        app._chrome_scan_dialog(plan, [folder], [], False)
-        window = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+        app._chrome_scan_open_window(plan, [folder], [], False)
+        dialog = app._chrome_scan_window
+        window = dialog.window
         root.update()
         stale = t("chrome.stale", count=2, days=7)
-        assert any(str(root.globalgetvar(str(w.cget("textvariable")))) == stale
-                   for w in _walk(window) if w.winfo_class() == "TLabel" and w.cget("textvariable"))
+        assert dialog.stale_text.get() == stale and dialog.stale_label.winfo_manager() == "pack"
         generate = _button(window, t("chrome.generate"))
         _button(window, t("chrome.sync")).invoke()
         assert generate.instate(["disabled"])  # busy: the rest of the dialog is disabled
@@ -261,12 +264,8 @@ def test_dialog_stays_open_disables_controls_and_hides_the_warning(env) -> None:
         assert window.winfo_exists()  # the dialog did not close
         assert not generate.instate(["disabled"])
         assert plan.stale == []
-        labels = [w for w in _walk(window) if w.winfo_class() == "Label"]
-        status = str(root.globalgetvar(str(labels[0].cget("textvariable"))))
-        assert status.startswith("✔")
-        stale_label = next(w for w in _walk(window) if w.winfo_class() == "TLabel" and w.cget("textvariable")
-                           and str(root.globalgetvar(str(w.cget("textvariable")))) == stale)
-        assert not stale_label.winfo_ismapped()
+        assert dialog.sync_status.get().startswith("✔")
+        assert dialog.stale_label.winfo_manager() == ""  # the warning is gone
         assert app.reloaded == 1
     finally:
         root.destroy()

@@ -65,6 +65,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
     export_batch_to_path,
     import_batch_from_path,
 )
+from ig_orchestrator.chrome_scan.store import highlighted_usernames
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
@@ -194,6 +195,7 @@ class CatalogPanelMixin:
         self.catalog_list = tk.Listbox(
             parent,
             exportselection=False,
+            selectmode=tk.EXTENDED,  # Ctrl/Shift: several accounts (e.g. «Preparar escaneo en Chrome», feat-gui-50)
             width=width_chars,
         )
         self.catalog_list.grid(row=3, column=0, sticky="nsew")
@@ -457,6 +459,17 @@ class CatalogPanelMixin:
         self._reload_catalog()
 
 
+    def _catalog_scanned_recently(self) -> tuple[set[str], str]:
+        """Accounts scanned in Chrome in the last N hours and their text colour (Configuración > Chrome)."""
+
+        if not is_gui_schema(self.connection):
+            return set(), ""
+        try:
+            return highlighted_usernames(self.connection)
+        except Exception:  # noqa: BLE001 - a colour must never break the catalog
+            return set(), ""
+
+
     def _batch_usernames(self) -> set[str]:
         return {account.username.casefold() for account in self.accounts}
 
@@ -487,6 +500,7 @@ class CatalogPanelMixin:
                 )
         self.catalog_list.delete(0, tk.END)
         palette = getattr(self, "catalog_colors", _CATALOG_COLORS)
+        scanned, scanned_color = self._catalog_scanned_recently()
         quarantine = self._quarantine_entries()
         quarantined = {e.username.casefold() for e in quarantine}
         for entry in filtered:
@@ -499,6 +513,8 @@ class CatalogPanelMixin:
             )
             if entry.username.casefold() in quarantined:  # feat-uc2-33: its own colour
                 colors = {**colors, "background": palette.get("quarantine") or "#f9cb9c"}
+            if entry.username.casefold() in scanned and not entry.is_private:  # feat-gui-50: blue text
+                colors = {**colors, "foreground": scanned_color}
             if colors:
                 self.catalog_list.itemconfig(tk.END, **colors)
             visible.append(entry.username)
@@ -552,6 +568,8 @@ class CatalogPanelMixin:
             if color and key != "private_fg":
                 tree.tag_configure(key, background=color)
         tree.tag_configure("private", foreground=self.catalog_colors.get("private_fg") or "#7b1fa2")
+        scanned, scanned_color = self._catalog_scanned_recently()
+        tree.tag_configure("scanned", foreground=scanned_color)
         roots = build_catalog_tree(
             [e for e in entries if e.username.casefold() not in hidden_new],
             unrouted_label=t("label.unrouted"),
@@ -593,6 +611,8 @@ class CatalogPanelMixin:
                         label = f"{node.username}  [{t('quar.flag.in_quarantine')}]"
                     if entry is not None and entry.is_private:
                         tags.append("private")
+                    elif node.username.casefold() in scanned:  # scanned in Chrome recently (feat-gui-50)
+                        tags.append("scanned")
                     tree.insert(
                         parent,
                         tk.END,
@@ -679,9 +699,11 @@ class CatalogPanelMixin:
         index = self.catalog_list.nearest(event.y)
         if index < 0 or index >= self.catalog_list.size():
             return
-        self.catalog_list.selection_clear(0, tk.END)
-        self.catalog_list.selection_set(index)
+        if index not in self.catalog_list.curselection():  # keep a multi-selection when right-clicking inside it
+            self.catalog_list.selection_clear(0, tk.END)
+            self.catalog_list.selection_set(index)
         self.catalog_list.activate(index)
+        self._update_catalog_menu_labels()
         self.catalog_menu.tk_popup(event.x_root, event.y_root)
 
 

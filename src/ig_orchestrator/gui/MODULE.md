@@ -17,6 +17,7 @@
 | Organizar stories | `gui/stories` |
 | i18n, iconos, tema, helpers | `gui/shared` |
 | Cuarentena de cuentas (`07.QUARANTINE`) | `gui/quarantine` |
+| Escaneo en Chrome (ventana con tabla de cuentas, escaneos guardados, importar resultado) | `gui/chrome_scan` (lógica en `ig_orchestrator/chrome_scan`) |
 
 `gui/app.py` es un shim. La clase vive en `gui/shell/app.py`.
 

@@ -32,8 +32,8 @@ class CatalogAdvancedMixin:
         tree = getattr(self, "catalog_tree", None)
         if getattr(self, "catalog_view_mode", "list") == "tree" and tree is not None:
             return [str(i)[5:] for i in tree.selection() if str(i).startswith("user:")]
-        username = self._selected_catalog_username()
-        return [username] if username else []
+        selection = self.catalog_list.curselection()  # several with Ctrl/Shift (feat-gui-50)
+        return [str(self.catalog_list.get(index)) for index in selection]
 
     def _selected_catalog_account_ids(self) -> list[int]:
         ids = []

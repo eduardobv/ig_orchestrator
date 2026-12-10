@@ -1,0 +1,175 @@
+"""Rows of the account table of «Preparar escaneo en Chrome» (feat-gui-50). No Tk: easy to test.
+
+A row joins a candidate of the selection (can be ticked) with what the saved scan job knows about the
+account (status, counts, batch) and with its last Chrome scan in any job (for the «scanned recently» mark).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ig_orchestrator.chrome_scan.job import Candidate
+from ig_orchestrator.chrome_scan.store import PENDING, ScanAccountRow
+from ig_orchestrator.gui.i18n import t
+
+COLUMNS = (
+    "sel", "username", "status", "checked", "stories", "urls_post", "urls_reel", "on_disk",
+    "last_scan", "batch", "folder", "notes",
+)
+WIDTHS = {
+    "sel": 34, "username": 150, "status": 120, "checked": 60, "stories": 70, "urls_post": 72,
+    "urls_reel": 76, "on_disk": 84, "last_scan": 120, "batch": 150, "folder": 180, "notes": 220,
+}
+CENTERED = {"sel", "checked", "stories", "urls_post", "urls_reel", "on_disk"}
+TICK_ON = "☑"
+TICK_OFF = "☐"
+TICK_NONE = "–"  # not available for a new run (no longer a candidate)
+QUEUED = "QUEUED"  # pseudo status: sent in the run that is going on
+
+
+@dataclass(slots=True)
+class TableRow:
+    username: str
+    account_id: int | None
+    folder: str
+    status: str = PENDING
+    selectable: bool = True
+    recent: bool = False  # scanned in Chrome in the last N hours (any job)
+    last_scan: str = ""
+    stories_downloaded: int = 0
+    stories_skipped: int = 0
+    urls_post: int = 0
+    urls_reel: int = 0
+    on_disk: int = 0
+    batch_name: str = ""
+    notes: str = ""
+
+    @property
+    def processed(self) -> bool:
+        return self.status not in (PENDING, QUEUED)
+
+
+def _folder(candidate: Candidate) -> str:
+    rel = candidate.rel_path.replace("/", "\\")
+    return rel.rsplit("\\", 1)[0] if "\\" in rel else ""
+
+
+def build_rows(
+    candidates: list[Candidate],
+    stored: list[ScanAccountRow] | None,
+    *,
+    last_scans: dict[str, str],
+    recent: set[str],
+    running_run: str = "",
+) -> list[TableRow]:
+    """Table rows: the saved job order when there is one (plus new candidates), else the candidates."""
+
+    by_name = {c.username.casefold(): c for c in candidates}
+    rows: list[TableRow] = []
+    seen: set[str] = set()
+    for item in stored or []:
+        key = item.username.casefold()
+        seen.add(key)
+        candidate = by_name.get(key)
+        status = item.status
+        if status == PENDING and running_run and item.run_job_id == running_run:
+            status = QUEUED
+        rows.append(
+            TableRow(
+                username=item.username,
+                account_id=candidate.account_id if candidate else item.account_id,
+                folder=item.folder_rel,
+                status=status,
+                selectable=candidate is not None,
+                recent=key in recent,
+                last_scan=last_scans.get(key, ""),
+                stories_downloaded=item.stories_downloaded,
+                stories_skipped=item.stories_skipped,
+                urls_post=item.urls_post,
+                urls_reel=item.urls_reel,
+                on_disk=item.on_disk,
+                batch_name=item.batch_name,
+                notes=item.notes,
+            )
+        )
+    for candidate in candidates:
+        key = candidate.username.casefold()
+        if key in seen:
+            continue
+        rows.append(
+            TableRow(
+                username=candidate.username,
+                account_id=candidate.account_id,
+                folder=_folder(candidate),
+                recent=key in recent,
+                last_scan=last_scans.get(key, ""),
+            )
+        )
+    return rows
+
+
+def status_text(status: str) -> str:
+    key = f"chrome.st.{status}"
+    text = t(key)
+    return status if text == key else text
+
+
+def stories_text(row: TableRow) -> str:
+    if not row.processed or row.status != "OK":
+        return ""
+    if row.stories_downloaded:
+        return f"✔ {row.stories_downloaded}"
+    if row.stories_skipped:
+        return f"✔ ({row.stories_skipped})"
+    return "—"
+
+
+def _stamp(value: str) -> str:
+    return value[:16].replace("T", " ") if value else ""
+
+
+def row_values(row: TableRow, ticked: bool) -> tuple[str, ...]:
+    """Cell texts in ``COLUMNS`` order."""
+
+    ok = row.status == "OK"
+    return (
+        (TICK_ON if ticked else TICK_OFF) if row.selectable else TICK_NONE,
+        row.username,
+        status_text(row.status),
+        "✔" if row.processed else "",
+        stories_text(row),
+        str(row.urls_post) if ok else "",
+        str(row.urls_reel) if ok else "",
+        str(row.on_disk) if ok else "",
+        _stamp(row.last_scan),
+        row.batch_name,
+        row.folder,
+        row.notes,
+    )
+
+
+def row_tags(row: TableRow) -> tuple[str, ...]:
+    tags: list[str] = []
+    if row.status not in (PENDING, QUEUED, "OK"):
+        tags.append("failed")
+    elif row.status == QUEUED:
+        tags.append("queued")
+    if row.batch_name:
+        tags.append("in_batch")
+    if row.recent and "failed" not in tags:  # both set the text colour: the failure wins
+        tags.append("recent")
+    if not row.selectable:
+        tags.append("unavailable")
+    return tuple(tags)
+
+
+def summary_counts(rows: list[TableRow], ticked: set[int]) -> dict[str, int]:
+    return {
+        "total": len(rows),
+        "ticked": sum(1 for r in rows if r.account_id in ticked and r.selectable),
+        "processed": sum(1 for r in rows if r.processed),
+        "pending": sum(1 for r in rows if not r.processed),
+        "failed": sum(1 for r in rows if r.processed and r.status != "OK"),
+        "urls": sum(r.urls_post + r.urls_reel for r in rows if r.status == "OK" and not r.batch_name),
+        "recent": sum(1 for r in rows if r.recent),
+    }

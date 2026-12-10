@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.3.0 - feat-gui-50: tabla de cuentas en «Preparar escaneo en Chrome», escaneos guardados (parar, lote y continuar) y cuentas escaneadas recientemente
+
+Fecha: 2026-12-10 · Rama: `master`
+
+### Añadido / cambiado
+* **Tabla de cuentas** en *Preparar escaneo en Chrome* (ventana redimensionable, como *Estado de las cuentas*): casilla ✓ para elegir qué cuentas entran, Usuario, Estado (Pendiente / En el job en curso / Procesada / No existe / Privada / Owner distinto / Corte no alcanzado / Error), Hecha, Stories (✔ N bajadas, ✔ (N) ya bajadas, —), URLs post, URLs reels (nuevas, sin lo que ya hay en disco), Ya en disco, Último escaneo, Lote, Carpeta y Notas; cabeceras ordenables. Sustituye al campo «Tope de cuentas».
+* **Selección:** por defecto se marcan las primeras hasta el máximo (50; favoritas: todas) **saltando las escaneadas en las últimas 12 h**; *Marcar las primeras N*, *Marcar/Desmarcar seleccionadas* (o barra espaciadora / clic en la casilla), *Ninguna* y contador. No deja pasar del máximo.
+* **Todo en la ventana:** el puente (código de enlace, progreso con barra) ya no abre *Esperando a Chrome*; progreso, fallos, éxito y lote creado salen en la zona de estado con colores, sin messagebox durante el escaneo. La tabla se redibuja **al terminar o al parar**, no con cada cuenta.
+* **Escaneos guardados** (tablas nuevas `chrome_scan_jobs`, `chrome_scan_job_accounts`, `chrome_scan_runs`): cada cuenta se guarda al llegar; **🛑 Parar en Chrome** entrega lo escaneado (la cuenta a medias vuelve a pendiente); **Crear lote** con lo escaneado (solo cuentas sin lote; casilla para guardar owner ids nuevos) y **Abrir lote**; **Continuar con las marcadas** lanza un job nuevo (`<id>-r2`…) solo con las pendientes marcadas. Nuevo menú **Catálogo > Escaneos de Chrome guardados…** (abrir, borrar). *Archivo > Importar resultado de Chrome…* también rellena el escaneo y apunta el lote.
+* **Cuentas sueltas:** la **lista** del catálogo admite selección múltiple (Ctrl/Mayús; el clic derecho la conserva), igual que el árbol, para preparar el escaneo de 1, 2, 20… cuentas.
+* **Escaneadas recientemente:** texto azul en el catálogo (lista y árbol) y en la tabla; si además están en el lote cargado conservan el fondo naranja. *Configuración > Chrome > Cuentas escaneadas recientemente*: resaltar sí/no, horas (12; 0–720) y color del texto.
+* Una cuenta interrumpida por 🛑/aborto ya no sale como `ERROR` rechazada al importar: queda pendiente.
+* **Userscript v3.6.0:** el progreso del puente incluye la cuenta completa (`account`); 🛑 Parar con puente envía el resultado parcial al GUI y da el job por terminado en Chrome si llega.
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/{store,schema}.py`, `src/ig_orchestrator/gui/chrome_scan/{scan_dialog,table}.py`, `tests/chrome_scan/test_scan_jobs.py`, `tasks/done/v5/feat-gui-50.md`.
+* Modificados: `src/ig_orchestrator/chrome_scan/{job,result}.py`, `src/ig_orchestrator/db/gui_migrations.py`, `src/ig_orchestrator/gui/chrome_scan/mixin.py`, `src/ig_orchestrator/gui/chrome/menubar.py`, `src/ig_orchestrator/gui/catalog/panel.py`, `src/ig_orchestrator/gui/library/catalog_advanced.py`, `src/ig_orchestrator/gui/settings/chrome_tab.py`, `src/ig_orchestrator/gui/shared/locales/{es,en}.json`, `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `tests/chrome_scan/test_stale_sync.py`, `src/ig_orchestrator/chrome_scan/{CLAUDE,MODULE}.md`, `src/ig_orchestrator/gui/MODULE.md`, `inst_sync/CAMBIOS.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v5,arquitectura-v3,plan-v3-features}.md`, versión (`pyproject.toml`, `__init__.py`, `tests/test_package_smoke.py`).
+
+### Pruebas
+* pytest `tests/chrome_scan/test_scan_jobs.py` (13): selección explícita del job; selección por defecto (recientes, procesadas, tope); escaneo con dos runs, parada con cuenta interrumpida pendiente y estados STOPPED/FINISHED; resultado de job desconocido ignorado; puente cerrado sin resultado; lote desde lo guardado y `mark_batch`; ids de job únicos en el mismo minuto; recientes y ajustes; `plan_import` con cuenta interrumpida; filas de la tabla; **ventana Tk real** con el puente HTTP real (progreso guardado sin redibujar, resultado parcial, crear y abrir lote, reabrir con pendientes marcadas); selección múltiple de la lista. `test_stale_sync.py` adaptado a la nueva ventana. Suite completa `python -m pytest -q`.
+* Node `test_pure_core.js` (24): progreso con `account`. `node --check` del script.
+* Captura de la ventana revisada (base temporal). **No probado en Chrome real ni con `G:` real.**
+
 ## v5.2.0 - feat-gui-49: «Sincronizar con disco» del escaneo de Chrome solo para las cuentas desfasadas, sin cerrar el diálogo
 
 Fecha: 2026-12-10 · Rama: `master`

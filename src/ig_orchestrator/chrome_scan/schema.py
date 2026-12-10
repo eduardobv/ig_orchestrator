@@ -1,0 +1,56 @@
+"""Tables of the saved Chrome scan jobs (feat-gui-50). Registered from ``db.gui_migrations``."""
+
+from __future__ import annotations
+
+from sqlite3 import Connection
+
+
+def ensure_chrome_scan_schema(connection: Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS chrome_scan_jobs (
+            id INTEGER PRIMARY KEY,
+            job_id TEXT NOT NULL UNIQUE,
+            source_kind TEXT NOT NULL,
+            source_path TEXT NOT NULL DEFAULT '',
+            state TEXT NOT NULL DEFAULT 'PREPARED',
+            options_json TEXT,
+            runs INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chrome_scan_job_accounts (
+            id INTEGER PRIMARY KEY,
+            scan_job_id INTEGER NOT NULL REFERENCES chrome_scan_jobs(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            account_id INTEGER,
+            username TEXT NOT NULL,
+            folder_rel TEXT NOT NULL DEFAULT '',
+            selected INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            run_job_id TEXT,
+            scanned_at TEXT,
+            stories_downloaded INTEGER NOT NULL DEFAULT 0,
+            stories_skipped INTEGER NOT NULL DEFAULT 0,
+            urls_post INTEGER NOT NULL DEFAULT 0,
+            urls_reel INTEGER NOT NULL DEFAULT 0,
+            on_disk INTEGER NOT NULL DEFAULT 0,
+            notes TEXT NOT NULL DEFAULT '',
+            result_json TEXT,
+            batch_id INTEGER,
+            batch_name TEXT,
+            UNIQUE (scan_job_id, username)
+        );
+        CREATE INDEX IF NOT EXISTS idx_chrome_scan_accounts_user
+            ON chrome_scan_job_accounts(username, scanned_at);
+        CREATE TABLE IF NOT EXISTS chrome_scan_runs (
+            run_job_id TEXT PRIMARY KEY,
+            scan_job_id INTEGER NOT NULL REFERENCES chrome_scan_jobs(id) ON DELETE CASCADE,
+            mode TEXT NOT NULL DEFAULT 'bridge',
+            accounts INTEGER NOT NULL DEFAULT 0,
+            started_at TEXT NOT NULL,
+            finished_at TEXT,
+            aborted TEXT
+        );
+        """
+    )
