@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import queue
 import sqlite3
+import threading
 import tkinter as tk
+from pathlib import Path
 from datetime import date
 from tkinter import messagebox, ttk
 
@@ -39,6 +41,21 @@ from ig_orchestrator.chrome_scan.result import (
     suggest_batch_name,
 )
 from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
+from ig_orchestrator.chrome_scan.stale_sync import (
+    CANCELLED,
+    FAILED,
+    OK,
+    REASON_BUSY,
+    REASON_OFFLINE,
+    REASON_PROCESS,
+    SyncOutcome,
+    outcome_from_error,
+    outcome_from_report,
+    refresh_plan,
+    stale_account_ids,
+    sync_stale_accounts,
+)
+from ig_orchestrator.db import connect
 from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
@@ -101,8 +118,11 @@ class ChromeScanMixin:
         frame.pack(fill=tk.BOTH, expand=True)
 
         summary = tk.StringVar()
-        limit = plan.account_limit  # 50, or the favorite count for a favorites job (feat-gui-48)
-        cap_var = tk.IntVar(value=limit)
+        # 50, or the favorite count for a favorites job (feat-gui-48); it can change after a sync.
+        cap_var = tk.IntVar(value=plan.account_limit)
+        cap_label = tk.StringVar(value=t("chrome.cap", max=plan.account_limit))
+        stale_text = tk.StringVar()
+        sync_status = tk.StringVar()
         like_var = tk.BooleanVar(value=False)
         stories_var = tk.BooleanVar(value=True)
         recent_var = tk.StringVar(value=str(plan.options.recent_check))
@@ -115,7 +135,7 @@ class ChromeScanMixin:
             try:
                 cap = int(cap_var.get())
             except (tk.TclError, ValueError):
-                cap = limit
+                cap = plan.account_limit
             plan.options = JobOptions(
                 stories=stories_var.get(),
                 mark_like=like_var.get(),
@@ -124,7 +144,7 @@ class ChromeScanMixin:
                 delay_between_accounts_s=profiles[speed_labels[speed_var.get()]].accounts_s,
                 delay_between_steps_ms=profiles[speed_labels[speed_var.get()]].steps_ms,
                 speed_mode=speed_labels[speed_var.get()],
-            ).clamped(limit)
+            ).clamped(plan.account_limit)
             profile = profiles[plan.options.speed_mode]
             info = profile.summary()
             if plan.options.speed_mode == "intense" and plan.options.mark_like:
@@ -138,17 +158,14 @@ class ChromeScanMixin:
             summary.set(text)
 
         ttk.Label(frame, textvariable=summary, justify=tk.LEFT).grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Label(frame, text=t("chrome.cap", max=limit)).grid(row=1, column=0, sticky="w", pady=(10, 0))
-        ttk.Spinbox(frame, from_=1, to=limit, width=5, textvariable=cap_var, command=refresh).grid(
-            row=1, column=1, sticky="w", pady=(10, 0)
-        )
+        ttk.Label(frame, textvariable=cap_label).grid(row=1, column=0, sticky="w", pady=(10, 0))
+        spin = ttk.Spinbox(frame, from_=1, to=plan.account_limit, width=5, textvariable=cap_var, command=refresh)
+        spin.grid(row=1, column=1, sticky="w", pady=(10, 0))
         cap_var.trace_add("write", refresh)
-        ttk.Checkbutton(frame, text=t("chrome.like"), variable=like_var, command=refresh).grid(
-            row=2, column=0, columnspan=2, sticky="w", pady=(8, 0)
-        )
-        ttk.Checkbutton(frame, text=t("chrome.stories"), variable=stories_var, command=refresh).grid(
-            row=3, column=0, columnspan=2, sticky="w"
-        )
+        like_check = ttk.Checkbutton(frame, text=t("chrome.like"), variable=like_var, command=refresh)
+        like_check.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        stories_check = ttk.Checkbutton(frame, text=t("chrome.stories"), variable=stories_var, command=refresh)
+        stories_check.grid(row=3, column=0, columnspan=2, sticky="w")
         ttk.Label(frame, text=t("chrome.recent")).grid(row=4, column=0, sticky="w", pady=(8, 0))
         combo = ttk.Combobox(frame, values=_RECENT_CHOICES, textvariable=recent_var, width=5, state="readonly")
         combo.grid(row=4, column=1, sticky="w", pady=(8, 0))
@@ -163,21 +180,30 @@ class ChromeScanMixin:
             row=6, column=0, columnspan=2, sticky="w"
         )
 
-        if plan.stale:
-            ttk.Label(
-                frame,
-                text=t("chrome.stale", count=len(plan.stale), days=STALE_INDEX_DAYS),
-                foreground="#a15c00",
-                justify=tk.LEFT,
-            ).grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
-            ttk.Button(
-                frame,
-                text=t("chrome.sync"),
-                command=lambda: self._chrome_scan_sync(window, plan, folder_ids, account_ids, favorites),
-            ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        # Stale index warning + «Sincronizar con disco» (only the stale accounts, in place; feat-gui-49)
+        stale_label = ttk.Label(frame, textvariable=stale_text, foreground="#a15c00", justify=tk.LEFT, wraplength=460)
+        stale_label.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        sync_row = ttk.Frame(frame)
+        sync_row.grid(row=8, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        sync_button = ttk.Button(sync_row, text=t("chrome.sync"))
+        sync_button.pack(side=tk.LEFT)
+        progress_bar = ttk.Progressbar(sync_row, mode="determinate", length=220)
+        stop_button = ttk.Button(sync_row, text=t("chrome.sync_stop"))
+        status_label = tk.Label(frame, textvariable=sync_status, justify=tk.LEFT, wraplength=460, anchor="w")
+        status_label.grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        status_label.grid_remove()
+
+        def show_stale() -> None:
+            if plan.stale:
+                stale_text.set(t("chrome.stale", count=len(plan.stale), days=STALE_INDEX_DAYS))
+                stale_label.grid()
+                sync_row.grid()
+            else:
+                stale_label.grid_remove()
+                sync_row.grid_remove()
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=9, column=0, columnspan=2, sticky="e", pady=(14, 0))
+        buttons.grid(row=10, column=0, columnspan=2, sticky="e", pady=(14, 0))
 
         def generate() -> None:
             refresh()
@@ -226,28 +252,174 @@ class ChromeScanMixin:
             if skipped:
                 messagebox.showinfo(t("chrome.title"), self._chrome_skipped_text(skipped), parent=self.root)
 
-        ttk.Button(buttons, text=t("chrome.bridge_start"), command=start_bridge).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(buttons, text=t("chrome.generate"), command=generate).pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Button(buttons, text=t("chrome.cancel"), command=window.destroy).pack(side=tk.LEFT)
+        bridge_button = ttk.Button(buttons, text=t("chrome.bridge_start"), command=start_bridge)
+        bridge_button.pack(side=tk.LEFT, padx=(0, 6))
+        generate_button = ttk.Button(buttons, text=t("chrome.generate"), command=generate)
+        generate_button.pack(side=tk.LEFT, padx=(0, 6))
+        cancel_button = ttk.Button(buttons, text=t("chrome.cancel"), command=window.destroy)
+        cancel_button.pack(side=tk.LEFT)
+
+        controls = [spin, like_check, stories_check, sync_button, bridge_button, generate_button, cancel_button]
+        readonly_combos = [combo, speed_combo]
+        sync_state: dict[str, object] = {"running": False, "cancel": None}
+
+        def set_busy(busy: bool) -> None:
+            for widget in controls:
+                widget.state(["disabled"] if busy else ["!disabled"])
+            for widget in readonly_combos:
+                widget.configure(state="disabled" if busy else "readonly")
+            if busy:
+                progress_bar.pack(side=tk.LEFT, padx=(8, 0))
+                stop_button.pack(side=tk.LEFT, padx=(6, 0))
+                stop_button.state(["!disabled"])
+            else:
+                progress_bar.pack_forget()
+                stop_button.pack_forget()
+
+        def show_outcome(outcome: SyncOutcome) -> None:
+            text, colour = self._chrome_sync_outcome_text(outcome)
+            sync_status.set(text)
+            status_label.configure(foreground=colour)
+            status_label.grid()
+
+        def finish(outcome: SyncOutcome) -> None:
+            sync_state["running"] = False
+            set_busy(False)
+            spin.configure(to=plan.account_limit)
+            cap_label.set(t("chrome.cap", max=plan.account_limit))
+            if favorites:
+                cap_var.set(plan.account_limit)
+            refresh()
+            show_stale()
+            show_outcome(outcome)
+
+        def start_sync() -> None:
+            ids = stale_account_ids(plan)
+            if not ids or sync_state["running"]:
+                return
+            blocked = self._chrome_sync_blocker()
+            if blocked:
+                show_outcome(SyncOutcome(status=FAILED, requested=len(ids), reason=blocked))
+                return
+            cancel = threading.Event()
+            sync_state.update(running=True, cancel=cancel)
+            self._scan_running = True  # other syncs wait while this one runs
+            events: queue.Queue = queue.Queue()
+            gui_db = Path(self.settings.sqlite_gui_db_path)
+            progress_bar.configure(maximum=len(ids), value=0)
+            sync_status.set(t("chrome.sync_running", count=len(ids), done=0))
+            status_label.configure(foreground="#333")
+            status_label.grid()
+            set_busy(True)
+            self._write_console(t("chrome.sync_log_start", count=len(ids)) + "\n")
+
+            def work() -> None:
+                try:
+                    connection = connect(gui_db)
+                    try:
+                        report = sync_stale_accounts(
+                            connection, ids, cancel_event=cancel, progress=lambda d, n: events.put(("progress", d))
+                        )
+                    finally:
+                        connection.close()
+                    events.put(("done", report))
+                except Exception as exc:  # noqa: BLE001 - shown in the dialog with hints
+                    events.put(("error", exc))
+
+            def poll() -> None:
+                try:
+                    while True:
+                        kind, payload = events.get_nowait()
+                        if kind == "progress":
+                            progress_bar.configure(value=payload)
+                            sync_status.set(t("chrome.sync_running", count=len(ids), done=payload))
+                            continue
+                        if kind == "error":
+                            outcome = outcome_from_error(payload, len(ids))
+                        else:
+                            refresh_plan(
+                                self.connection, plan, folder_ids=folder_ids, account_ids=account_ids, favorites=favorites
+                            )
+                            outcome = outcome_from_report(payload, len(ids), plan)
+                            try:
+                                self._reload_catalog()
+                            except Exception:  # noqa: BLE001 - the catalog refresh is cosmetic here
+                                pass
+                        self._write_console(t("chrome.sync_log_end", status=outcome.status, checked=outcome.checked,
+                                              count=len(ids), error=outcome.message or "-") + "\n")
+                        self._scan_running = False
+                        if window.winfo_exists():
+                            finish(outcome)
+                        return
+                except queue.Empty:
+                    pass
+                except tk.TclError:
+                    self._scan_running = False
+                    return
+                window.after(200, poll)
+
+            threading.Thread(target=work, name="chrome-stale-sync", daemon=True).start()
+            window.after(200, poll)
+
+        def stop_sync() -> None:
+            cancel = sync_state.get("cancel")
+            if isinstance(cancel, threading.Event):
+                cancel.set()
+                stop_button.state(["disabled"])
+
+        def on_close() -> None:
+            if sync_state["running"]:
+                window.bell()  # wait for the sync (or stop it) before closing
+                return
+            window.destroy()
+
+        sync_button.configure(command=start_sync)
+        stop_button.configure(command=stop_sync)
+        window.protocol("WM_DELETE_WINDOW", on_close)
+        show_stale()
         refresh()
         window.grab_set()
 
-    def _chrome_scan_sync(
-        self, window: tk.Toplevel, plan: JobPlan, folder_ids: list[int], account_ids: list[int], favorites: bool
-    ) -> None:
-        """Re-index the disk for the selection (existing scan), then the user reopens the dialog."""
+    def _chrome_sync_blocker(self) -> str:
+        """Why the stale sync cannot start now ('' when it can)."""
 
-        from ig_orchestrator.library.scanner import ACCOUNT, ALL, CATEGORY
+        if getattr(self, "_scan_running", False):
+            return REASON_BUSY
+        runner = getattr(self, "process_runner", None)
+        if runner is not None and runner.is_running():
+            return REASON_PROCESS
+        if not self._fsops_online():
+            return REASON_OFFLINE
+        return ""
 
-        window.destroy()
-        if folder_ids and len(folder_ids) == 1:
-            folder = self._fsops_service().folder(folder_ids[0])
-            self._run_scan(CATEGORY, rel_scope=folder.rel_path)
-        elif len(account_ids) == 1:
-            self._run_scan(ACCOUNT, account_id=account_ids[0])
-        else:
-            self._run_scan(ALL)
-        messagebox.showinfo(t("chrome.title"), t("chrome.sync_started"), parent=self.root)
+    @staticmethod
+    def _chrome_sync_outcome_text(outcome: SyncOutcome) -> tuple[str, str]:
+        """Status text (with what to do when it went wrong) and its colour."""
+
+        if outcome.status == OK:
+            return t("chrome.sync_ok", checked=outcome.checked, seconds=f"{outcome.seconds:.1f}"), "#1b7f3b"
+        if outcome.status == CANCELLED:
+            return t("chrome.sync_cancelled", checked=outcome.checked, count=outcome.requested), "#a15c00"
+        if outcome.status == FAILED:
+            hint = {
+                REASON_OFFLINE: "chrome.sync_hint_offline",
+                REASON_BUSY: "chrome.sync_hint_busy",
+                REASON_PROCESS: "chrome.sync_hint_process",
+            }.get(outcome.reason, "chrome.sync_hint_other")
+            error = outcome.message or t(f"chrome.sync_reason.{outcome.reason}")
+            return t("chrome.sync_failed", error=error) + "\n" + t(hint), "#b3261e"
+        lines = [t("chrome.sync_partial", checked=outcome.checked, count=outcome.requested)]
+        if outcome.still_stale:
+            shown = ", ".join(outcome.still_stale[:15]) + (" …" if len(outcome.still_stale) > 15 else "")
+            lines.append(t("chrome.sync_still_stale", count=len(outcome.still_stale), names=shown))
+        if outcome.errors:
+            lines.append(t("chrome.sync_errors", count=outcome.errors))
+        if outcome.missing:
+            lines.append(t("chrome.sync_missing", count=outcome.missing))
+        if outcome.findings:
+            lines.append(t("chrome.sync_findings", count=outcome.findings))
+        lines.append(t("chrome.sync_hint_partial"))
+        return "\n".join(lines), "#a15c00"
 
     # --------------------------------------------------------------- import
     def _chrome_scan_import(self) -> None:

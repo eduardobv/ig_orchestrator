@@ -374,7 +374,7 @@ def _patch_library_schema(connection: Connection) -> None:
         );
         CREATE TABLE IF NOT EXISTS scan_runs (
             id INTEGER PRIMARY KEY,
-            scope TEXT NOT NULL,          -- ALL | CATEGORY | ACCOUNT | DEEP
+            scope TEXT NOT NULL,          -- ALL | CATEGORY | ACCOUNT | ACCOUNTS | DEEP
             rel_scope TEXT,
             started_at TEXT NOT NULL,
             finished_at TEXT,

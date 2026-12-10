@@ -13,6 +13,8 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 
 | `speed.py` | Modos de velocidad Intenso/Medio/Moderado: carga/guarda rangos en `app_settings`, valida (feat-gui-47) |
 
+| `stale_sync.py` | Sincroniza con el disco solo las cuentas con índice desfasado del diálogo y clasifica el resultado (feat-gui-49) |
+
 Tests: `tests/chrome_scan/`.
 
 Reparto GUI/script, contrato y reglas: `CLAUDE.md` de esta carpeta.

@@ -121,7 +121,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 
 | Opción | Qué hace / qué abre |
 |---|---|
-| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o, con *(favoritos)*, desde **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas»): diálogo con tope de cuentas (1–50; con favoritos, 1–número de favoritas), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco*. Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Genera el job para el script de Tampermonkey desde la selección (o, con *(favoritos)*, desde **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas»): diálogo con tope de cuentas (1–50; con favoritos, 1–número de favoritas), like a las URLs nuevas (no por defecto), stories desde Chrome (sí), verificar últimos 0/24/48 y aviso de índice desfasado con *Sincronizar con disco* (solo esas cuentas, sin cerrar el diálogo: ver «Sincronizar las cuentas desfasadas»). Copia el job al portapapeles. Las cuentas sin ficheros en disco se omiten y se listan. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
 | **Inactivo** | Cambia el estado a Inactiva. |
@@ -464,6 +464,19 @@ Menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…**. No hac
 * El resto del diálogo es igual (like, stories, verificar últimos N, velocidad, *Iniciar y esperar a Chrome* / *Generar y copiar job*). El lote importado se llama `Chrome_<fecha>_favorites`.
 * **Tiempo:** con muchas favoritas el job dura horas (en Medio, 1–2 min por cuenta aprox.). El puente se cierra solo a las 12 h: si se agotara, Chrome deja el resultado en el modal *Copiar* y lo importas con **Archivo > Importar resultado de Chrome…**. Para jobs muy largos, elige un modo más rápido o baja el tope y escanea en dos tandas.
 * Necesita el script de Chrome **v3.5.0** o superior: un script anterior recorta el job a 50 cuentas.
+
+## Sincronizar las cuentas desfasadas desde «Preparar escaneo en Chrome» (feat-gui-49, v5.2.0)
+
+Si alguna cuenta del escaneo lleva más de 7 días sin indexar, el diálogo avisa *«N cuentas con el índice de disco desfasado…»* y muestra **Sincronizar con disco**.
+
+* **Qué sincroniza:** solo esas N cuentas (relee sus carpetas en `G:` aunque no hayan cambiado). No sincroniza la carpeta entera ni toda la biblioteca.
+* **Mientras sincroniza:** el diálogo **sigue abierto**, con una barra de progreso y *«Sincronizando… x/N»*. Las opciones y los botones (Iniciar, Generar, Cancelar) quedan deshabilitados y la ventana no se puede cerrar; **Detener sincronización** la para (lo ya releído se conserva).
+* **Al terminar** aparece el estado bajo las opciones:
+  * **✔ Sincronización correcta:** el aviso de índice desfasado desaparece y los candidatos se recalculan (una cuenta que ya no tenga ficheros pasa a «omitidas»).
+  * **⚠ Terminada con avisos:** dice qué cuentas siguen desfasadas, cuántas carpetas no se pudieron leer o no existen, y qué hacer (revisar *Catálogo > Sincronizar con el disco > Hallazgos de sincronización…*, comprobar `G:` y reintentar). Se puede escanear igualmente.
+  * **✖ Falló:** el motivo y qué hacer: `G:` no disponible (conéctala y reintenta), otra sincronización en marcha (espera a que acabe), un lote ejecutándose (espera o detenlo) u otro error (mira la consola y reintenta).
+  * **■ Detenida:** cuántas se releyeron; pulsa otra vez para terminar.
+* Al terminar se refresca el catálogo y se anota en la consola.
 
 ## Verificar recientes (feat-gui-45, v4.51.0)
 

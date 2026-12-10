@@ -10,6 +10,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 | `result.py` (GUI) | `parse_result` valida esquema y `job_id` conocido; `plan_import` **filtra contra `media_index` (SQLite, nunca el disco `G:`)**, pliega carruseles, separa estados no OK; `build_draft` (stories siempre off, repetidas unidas con `gui/draft/merge.py`); `save_owner_ids`; `suggest_batch_name` |
 | `bridge.py` (GUI, fase 3) | `ScanBridge`: servidor HTTP en 127.0.0.1 (token por job en `X-Token`, cuerpo ≤ 5 MB, solo datos); `/health`, `/job`, `/progress`, `/result`; eventos en `queue.Queue`, **nunca toca Tk**; se apaga con el resultado final, `stop()` o a las 12 h |
 | `speed.py` (GUI) | Modos de velocidad (Intenso/Medio/Moderado): rangos entre cuentas (s) y entre pasos/likes (ms), editables en *Configuración > Chrome* (`gui/settings/chrome_tab.py`), validados con los suelos del script; el job lleva `options.speed_mode` y los rangos |
+| `stale_sync.py` (GUI) | «Sincronizar con disco» del diálogo (feat-gui-49): `stale_account_ids(plan)` = solo `plan.stale`; `sync_stale_accounts` (scanner ámbito `ACCOUNTS`, relee siempre); `refresh_plan` rehace candidatos en el mismo `JobPlan`; `outcome_from_report`/`outcome_from_error` → `SyncOutcome` (`ok`/`partial`/`failed`/`cancelled` + motivo `offline`/`busy`/`process`/`other`); los textos e indicaciones los pone el mixin (`_chrome_sync_outcome_text`) |
 | `gui/chrome_scan/mixin.py` | Menús «Preparar escaneo en Chrome…» / «Importar resultado de Chrome…», diálogos, copia al portapapeles |
 
 ## Contrato (resumen; ejemplos completos en el prompt de la fase 1)
@@ -21,6 +22,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 - Cambiar un campo del contrato = tocar `job.py`/`result.py`, el userscript (`jobNormalizar`, `jobCuentaAResultado`), `tests/chrome_scan/` y `userscript/tests/test_pure_core.js`.
 
 ## Reglas
+- «Sincronizar con disco» del diálogo: **nunca** sincroniza carpeta/biblioteca entera ni cierra la modal; solo las cuentas de `plan.stale`, en un hilo con su propia conexión. El aviso de desfasado depende de `indexed_at`: por eso el ámbito `ACCOUNTS` relee aunque el `mtime` no cambie.
 - Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
 - **Carruseles:** los ficheros llevan los ids de las diapositivas, no el del post; `plan_import`/`on_disk` aceptan un post como ya descargado si hay un post/reel (kind 0/1) hasta 180 s por debajo de su id. No cambiar a comparación solo por id exacto.
 - `download_stories` del lote importado **siempre False** (las stories las baja Chrome).

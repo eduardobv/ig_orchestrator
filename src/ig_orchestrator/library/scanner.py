@@ -26,6 +26,9 @@ from ig_orchestrator.library.paths import parent_rel, rel_key, to_rel
 from ig_orchestrator.library.rules import LibraryRules
 
 ALL, CATEGORY, ACCOUNT, DEEP = "ALL", "CATEGORY", "ACCOUNT", "DEEP"
+# A given list of accounts, always re-listed (index refreshed even when the folder did not change).
+# Used by «Sincronizar con disco» of the Chrome scan dialog for the stale accounts (feat-gui-49).
+ACCOUNTS = "ACCOUNTS"
 # (sub-folder, media_index kind, mtime column, counter column)
 LOCATIONS = (
     ("", 0, "dir_mtime_root", "posts_count"),
@@ -226,6 +229,7 @@ class LibraryScanner:
         *,
         rel_scope: str = "",
         account_id: int | None = None,
+        account_ids: list[int] | None = None,
         deep: bool = False,
         cancel_event: threading.Event | None = None,
         progress: ProgressCallback | None = None,
@@ -244,12 +248,13 @@ class LibraryScanner:
             ).lastrowid)
             report.run_id = run_id
             self.conn.commit()
-            known = self._known_accounts(scope, rel_scope, account_id)
+            known = self._known_accounts(scope, rel_scope, account_id, account_ids)
             discovered: set[str] = set()
             if scope in (ALL, CATEGORY):
                 base_rel = rel_scope if scope == CATEGORY else ""
                 self._discover(base_rel, known, discovered, report, cancel)
-            self._check_known(known, deep, report, cancel, progress)
+            # ACCOUNTS re-lists every folder: the point is a fresh index, not only the changed folders.
+            self._check_known(known, deep or scope == ACCOUNTS, report, cancel, progress)
             if not cancel.is_set() and report.errors == 0:
                 self._mark_missing(known, discovered, report)
             report.cancelled = cancel.is_set()
@@ -260,16 +265,21 @@ class LibraryScanner:
         return report
 
     # --------------------------------------------------------------- helpers
-    def _known_accounts(self, scope: str, rel_scope: str, account_id: int | None) -> dict[str, sqlite3.Row]:
+    def _known_accounts(
+        self, scope: str, rel_scope: str, account_id: int | None, account_ids: list[int] | None = None
+    ) -> dict[str, sqlite3.Row]:
         rows = self.conn.execute(
             "SELECT a.*, s.code AS status FROM catalog_accounts a JOIN catalog_account_statuses s ON s.id = a.status_id"
             " WHERE a.rel_path IS NOT NULL"
         ).fetchall()
         known: dict[str, sqlite3.Row] = {}
         prefix = rel_key(rel_scope) if rel_scope else ""
+        wanted = {int(i) for i in account_ids or ()}
         for row in rows:
             key = rel_key(str(row["rel_path"]))
             if scope == ACCOUNT and int(row["id"]) != account_id:
+                continue
+            if scope == ACCOUNTS and int(row["id"]) not in wanted:
                 continue
             if scope == CATEGORY and prefix and not (key == prefix or key.startswith(prefix + "\\")):
                 continue
@@ -358,8 +368,8 @@ class LibraryScanner:
             report.accounts_checked += 1
             if index % COMMIT_EVERY == 0:
                 self.conn.commit()
-                if progress is not None:
-                    progress("accounts", index, total)
+            if progress is not None:
+                progress("accounts", index, total)
         self.conn.commit()
         if progress is not None:
             progress("accounts", total, total)

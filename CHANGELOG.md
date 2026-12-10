@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.2.0 - feat-gui-49: «Sincronizar con disco» del escaneo de Chrome solo para las cuentas desfasadas, sin cerrar el diálogo
+
+Fecha: 2026-12-10 · Rama: `master`
+
+### Antes
+* El botón cerraba *Preparar escaneo en Chrome* y lanzaba una sincronización de la carpeta, de la cuenta o **de toda la biblioteca** (varias cuentas o favoritas). Y como la sincronización incremental no relee carpetas sin cambios, el aviso «N cuentas con el índice de disco desfasado» podía seguir saliendo.
+
+### Ahora
+* Sincroniza **solo las cuentas del aviso** y las relee siempre (nuevo ámbito `ACCOUNTS` del scanner), así el índice queda al día.
+* El diálogo **no se cierra**: barra de progreso «x/N», opciones y botones deshabilitados (también la X), botón **Detener sincronización**.
+* Al terminar muestra el estado dentro del diálogo: ✔ correcta (el aviso desaparece y se recalculan las candidatas), ⚠ con avisos (cuentas que siguen desfasadas, carpetas ilegibles o que faltan + qué hacer), ✖ falló (G: no disponible, otra sincronización, lote en ejecución u otro error, cada uno con su indicación) o ■ detenida. Recarga el catálogo y lo anota en la consola.
+* El texto del aviso dice ahora que el botón relee solo esas N cuentas.
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/stale_sync.py`, `tests/chrome_scan/test_stale_sync.py`, `tasks/done/v5/feat-gui-49.md`.
+* Modificados: `src/ig_orchestrator/library/scanner.py` (ámbito `ACCOUNTS`, progreso por cuenta), `src/ig_orchestrator/db/gui_migrations.py` (comentario del ámbito), `src/ig_orchestrator/gui/chrome_scan/mixin.py` (se elimina `_chrome_scan_sync`), `src/ig_orchestrator/gui/shared/locales/{es,en}.json`, `src/ig_orchestrator/chrome_scan/{CLAUDE,MODULE}.md`, `src/ig_orchestrator/library/MODULE.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v5,tutorial-v3,arquitectura-v3,plan-v3-features}.md`, versión.
+
+### Pruebas
+* pytest `tests/chrome_scan/test_stale_sync.py`: solo se sincronizan las desfasadas (la al día no se toca) y el aviso desaparece; relectura aunque la carpeta no cambie; carpeta que falta → parcial con la cuenta aún desfasada; detenida; favoritas recalculan el tope; clasificación de errores y textos con indicación; diálogo Tk real (no se cierra, deshabilita, estado ✔, aviso oculto, catálogo recargado). Suite completa `python -m pytest -q`.
+* Capturas del diálogo revisadas (en curso, correcto, G: no disponible). **No probado contra `G:` real.**
+
 ## v5.1.0 - feat-gui-48: escaneo en Chrome de todas las favoritas sin el tope de 50
 
 Fecha: 2026-12-10 · Rama: `master`

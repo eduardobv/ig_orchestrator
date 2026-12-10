@@ -7,6 +7,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 |---|---|---|
 | Base de v5 · Crear lotes automáticamente desde Chrome | v5.0.0 | [Crear lotes desde Chrome](#1-crear-lotes-automáticamente-desde-chrome-v500) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
+| gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo | v5.2.0 | [Feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520) |
 
 ---
 
@@ -54,7 +55,7 @@ Solo entran cuentas **activas**, fuera de `07.QUARANTINE` y de carpetas `-Delete
 | **Descargar stories desde Chrome** | Baja las stories activas de cada cuenta. El lote importado nunca vuelve a pedir stories al bot. | Sí |
 | **Verificar los últimos N** (0/24/48) | Además de lo nuevo, revisa los N últimos posts y recupera los que Instagram muestra y tú no tienes. | 0 |
 | **Velocidad** | Intenso / Medio / Moderado: esperas entre cuentas y entre pasos (editables en *Configuración > Chrome*). | El de Configuración |
-| Aviso de índice desfasado + **Sincronizar con disco** | Aparece si alguna cuenta lleva más de 7 días sin indexar. | — |
+| Aviso de índice desfasado + **Sincronizar con disco** | Aparece si alguna cuenta lleva más de 7 días sin indexar. El botón relee **solo esas cuentas** sin cerrar el diálogo ([feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520)). | — |
 
 Botones:
 
@@ -128,3 +129,34 @@ Si algo se interrumpe:
 2. Con más de 50 favoritas (o en una copia de la base con favoritas de prueba): el tope llega a su número y *Generar y copiar job* indica ese número de cuentas; al pegarlo en Chrome con **▶ Escanear**, el script v3.5.0 las recorre todas.
 3. Quita todas las favoritas (en una copia) y abre la opción: debe salir el aviso de que no hay favoritas.
 4. Pruebas automáticas: `python -m pytest tests/chrome_scan -q` (`test_favorites_job_has_no_50_cap`, `test_folder_job_keeps_the_50_cap`) y `node userscript/tests/test_pure_core.js` («favoritas sin el tope de 50»).
+
+---
+
+## Feat gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo (v5.2.0)
+
+**Para qué:** antes de escanear en Chrome, poner al día el índice de disco de las cuentas que lo tienen viejo, sin perder el diálogo ni sincronizar toda la biblioteca.
+
+**Por qué importa:** la app calcula el «corte» de cada cuenta con lo último que tiene indexado. Si el índice tiene más de 7 días, el corte puede ser antiguo: Chrome bajaría más páginas de las necesarias (al importar no habría duplicados, pero el escaneo es más largo).
+
+**Antes (hasta v5.1):** el botón cerraba el diálogo y lanzaba una sincronización de la carpeta, de la cuenta o **de toda la biblioteca** (con varias cuentas o favoritas). Además, si la carpeta no había cambiado no se releía, y el aviso podía seguir saliendo.
+
+**Ahora:**
+
+1. Abre **Preparar escaneo en Chrome…** (carpeta, cuentas o favoritas). Si hay cuentas desfasadas verás *«N cuentas con el índice de disco desfasado… «Sincronizar con disco» relee solo esas N cuentas.»*.
+2. Pulsa **Sincronizar con disco**. El diálogo **no se cierra**: aparece una barra de progreso y *«Sincronizando con el disco solo las cuentas desfasadas… x/N»*. Todo lo demás queda deshabilitado (opciones, Iniciar, Generar, Cancelar y la X de la ventana).
+3. Si necesitas pararla: **Detener sincronización** (lo ya releído se queda).
+4. Al terminar verás uno de estos estados:
+
+| Estado | Qué significa | Qué hacer |
+|---|---|---|
+| **✔ Sincronización correcta** (verde) | Todas releídas. El aviso desaparece y la lista de candidatas se recalcula. | Seguir con *Iniciar y esperar a Chrome*. |
+| **⚠ Terminada con avisos** (naranja) | Alguna sigue desfasada: su carpeta no está en disco o no se pudo leer. Lista las cuentas. | Revisar *Catálogo > Sincronizar con el disco > Hallazgos de sincronización…* (carpeta movida o borrada), comprobar `G:` y volver a pulsar. O escanear igualmente. |
+| **✖ Falló** (rojo) | No se pudo sincronizar, con el motivo. | `G:` no disponible → conéctala y reintenta. Otra sincronización en marcha → espera a que acabe. Lote ejecutándose → espera o detenlo. Otro error → mira la consola y reintenta. |
+| **■ Detenida** (naranja) | La paraste: dice cuántas se releyeron. | Pulsa otra vez para terminar las que faltan. |
+
+**Cómo probarlo:**
+
+1. Busca (o fuerza, en una copia de la base) una cuenta con el índice de más de 7 días y ábrela con *Preparar escaneo en Chrome…*: debe salir el aviso con el número de cuentas.
+2. Pulsa **Sincronizar con disco**: mira que la barra avanza, que no puedes tocar nada más y que el diálogo sigue abierto. Al acabar: «✔ …» y sin aviso.
+3. Con `G:` desconectada (o en una instancia sin biblioteca): debe salir «✖ La sincronización falló: la biblioteca (G:) no está disponible» con la indicación de qué hacer, y el diálogo sigue usable.
+4. Pruebas automáticas: `python -m pytest tests/chrome_scan/test_stale_sync.py -q` (solo las desfasadas, relectura aunque la carpeta no cambie, carpeta que falta → avisos, detener, textos con indicaciones y el diálogo real con Tk).

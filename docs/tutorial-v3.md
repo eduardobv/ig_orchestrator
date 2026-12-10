@@ -1518,7 +1518,7 @@ Con **Generate and copy job** el recorrido es el mismo, pero los pasos 3, 4 y 6 
 ### Límites actuales
 
 * Máximo 50 cuentas por job (salvo *Preparar escaneo en Chrome (favoritos)…*, que desde v5.1.0 admite todas las favoritas: ver `tutorial-v5.md`); las cuentas sin ficheros en disco no entran (no hay corte desde el que partir).
-* Si el índice de disco de una cuenta está desfasado (más de 7 días), el corte es antiguo y saldrán URLs que ya tienes (se descartan al importar, pero el escaneo es más largo). El diálogo avisa y ofrece «Sincronizar con disco».
+* Si el índice de disco de una cuenta está desfasado (más de 7 días), el corte es antiguo y saldrán URLs que ya tienes (se descartan al importar, pero el escaneo es más largo). El diálogo avisa y ofrece «Sincronizar con disco» (desde v5.2.0 relee solo esas cuentas sin cerrar el diálogo: ver `tutorial-v5.md`).
 * Un job a la vez. El DOM de Instagram cambia: si deja de detectar el grid de un perfil, la cuenta sale como error, no como «sin novedades».
 
 ## Feat gui-42 · Escaneo de cuentas desde Chrome, fase 1 (v4.48.0)

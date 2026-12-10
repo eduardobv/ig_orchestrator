@@ -49,7 +49,7 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 
 ## Sincronización con el disco (feat 8)
 
-- `scanner.py` — `LibraryScanner(conn).scan(ALL|CATEGORY|ACCOUNT, deep=)` → `ScanReport`. Una `stat` por carpeta de cuenta y por subcarpeta (`root`, `reels`, `story`, `highlights`);
+- `scanner.py` — `LibraryScanner(conn).scan(ALL|CATEGORY|ACCOUNT|ACCOUNTS, account_ids=, deep=)` (`ACCOUNTS`: lista de cuentas siempre releída, feat-gui-49) → `ScanReport`. Una `stat` por carpeta de cuenta y por subcarpeta (`root`, `reels`, `story`, `highlights`);
   solo se relistan las de fecha distinta (`dir_mtime_*`). Primera vez: línea base (confía en la importación). Algoritmo de contadores, id y último contenido portado de `generatedirmap.py`.
   Descubre carpetas nuevas con el mismo recorrido por niveles que `sc1` pero sin reevaluar las cuentas conocidas. No escribe en el disco ni borra cuentas.
 - `scan_findings` (`NEW_FOLDER`, `MOVED_FOLDER`, `MISSING_FOLDER`, `OWNER_CHANGED`, `USERNAME_DUP`): `accept_finding` hace que **la app siga al disco** (crea cuenta archivada, actualiza ruta o id); `ignore_finding` la descarta.
