@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.6.0 - feat-gui-53: botón «Copiar username» en el feed «Para ti» de Instagram
+
+Fecha: 2026-12-11 · Rama: `master`
+
+### Añadido
+* Userscript 3.8.0: en la página principal de Instagram, la botonera de cada post/reel (Me gusta, Comentar, Republicar, Compartir) lleva al final un botón pequeño con icono de copiar. Al pulsarlo copia el username del autor (toast «Copiado a portapapeles»).
+* Username: del `aria-label` «Compartir publicación de X» del botón Compartir; respaldo: primer enlace de perfil del `article`. Se reinyecta al hacer scroll (MutationObserver con debounce).
+
+### Archivos
+* Modificados: `userscript/tampermonkey-save-url.js`, `userscript/CLAUDE.md`, versión (`pyproject.toml`, `__init__.py`, `tests/test_package_smoke.py`), `CLAUDE.md`, `docs/{arquitectura-v3,tutorial-v5,plan-v3-features}.md`. Nuevo: `tasks/done/v5/feat-gui-53.md`.
+
+### Pruebas
+* `python -m pytest -q`: 1108 pasan. `node --check` y `test_pure_core.js` OK. Extracción del username comprobada en el DOM real del feed (4 posts). **No probado:** el botón instalado en Tampermonkey (hay que copiar el script de nuevo).
+
 ## v5.5.0 - feat-gui-52: Modo scan, preparar cuentas para escanear con clics en el catálogo
 
 Fecha: 2026-12-11 · Rama: `master`

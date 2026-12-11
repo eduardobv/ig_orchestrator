@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.7.0
+// @version      3.8.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -3581,6 +3581,50 @@
     window.addEventListener('scroll', programarEscaneoPerfil, true);
     escanearPostsDelPerfil();
     actualizarBotonGetUrls();
+
+    // Botón «Copiar username» en la botonera de cada post/reel del feed
+    // (junto a Compartir). Usuario: aria-label «Compartir publicación de X»;
+    // respaldo: primer enlace de perfil del article.
+    const FEED_COPIAR_ATTR = 'data-tm-copiar-username';
+    function usernameDePostFeed(articulo, botonCompartir) {
+        const label = botonCompartir.getAttribute('aria-label') || '';
+        const m = label.match(/\s(?:de|by)\s+([A-Za-z0-9._]{1,30})\s*$/i);
+        if (m) return m[1];
+        for (const a of articulo.querySelectorAll('a[href^="/"]')) {
+            const h = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9._]{1,30})\/?$/);
+            if (h && !['explore', 'reels', 'direct', 'stories'].includes(h[1])) return h[1];
+        }
+        return '';
+    }
+    function inyectarBotonesCopiarFeed() {
+        document.querySelectorAll('article svg[aria-label="Compartir"], article svg[aria-label="Share"]').forEach((svg) => {
+            const compartir = svg.closest('[role="button"]');
+            const fila = compartir?.parentElement;
+            if (!compartir || !fila || fila.querySelector(`[${FEED_COPIAR_ATTR}]`)) return;
+            const articulo = compartir.closest('article');
+            const boton = document.createElement('div');
+            boton.setAttribute(FEED_COPIAR_ATTR, '1');
+            boton.setAttribute('role', 'button');
+            boton.tabIndex = 0;
+            boton.title = 'Copiar username';
+            boton.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:8px;opacity:.85;';
+            boton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h8"></path></svg>';
+            boton.addEventListener('click', async (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const usuario = usernameDePostFeed(articulo, compartir);
+                if (!usuario) { mostrarToast('No se encontró el username', 2000); return; }
+                await copiarTexto(usuario);
+            });
+            fila.appendChild(boton);
+        });
+    }
+    let feedCopiarTimer = null;
+    new MutationObserver(() => {
+        if (feedCopiarTimer) return;
+        feedCopiarTimer = window.setTimeout(() => { feedCopiarTimer = null; inyectarBotonesCopiarFeed(); }, 300);
+    }).observe(document.body, { childList: true, subtree: true });
+    inyectarBotonesCopiarFeed();
 
     // Si hay un job activo de esta pestaña, continúa donde lo dejó (carga completa de página / F5).
     jobContinuar();

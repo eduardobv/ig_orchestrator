@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.8.0:
+  - Feed «Para ti» (feat-gui-53): botón minimalista «Copiar username» (icono de copiar, `inyectarBotonesCopiarFeed`) al final de la botonera de cada post/reel, junto a Compartir. Username desde el aria-label «Compartir publicación de X»; respaldo: primer enlace de perfil del `article`. Se reinyecta con un MutationObserver con debounce.
 - v3.7.0:
   - Cuentas privadas (feat-gui-51): job con `private`; si la cuenta está marcada o sus códigos son largos (`jobPrivadaActiva`), al cerrar la fase reels baja los nuevos de id > corte (`jobPrivadasPendientes`) con `media/<id>/info/` + `descargarArchivoStory` (`jobPrivadaArchivos`: mejor resolución, `<user>/<pk>.<ext>` y `<user>/reels/<pk>.mp4` para reel con vídeo) en `jobDescargarPrivadas` (estado por URL en `cuenta.privadas`, F5 continúa). Resultado con `private_downloads`. 429/401/403 abortan el job; otro fallo → `failed`.
 - v3.6.0:

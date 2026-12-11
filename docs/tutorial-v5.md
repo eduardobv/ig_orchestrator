@@ -11,6 +11,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-50 · Tabla de cuentas del escaneo, escaneos guardados y cuentas escaneadas recientemente | v5.3.0 | [Feat gui-50](#feat-gui-50--tabla-de-cuentas-escaneos-guardados-y-escaneadas-recientemente-v530) |
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
+| gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
 
 ---
 
@@ -271,3 +272,12 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 4. Pruebas automáticas: `python -m pytest tests/test_scan_mode.py -q`.
 
 **Limitaciones:** el escaneo de favoritas ignora las preparadas; el color azul de preparada sustituye al de otras marcas mientras está activo; no se recuerda entre sesiones.
+
+---
+
+## Feat gui-53 · Copiar username en el feed (v5.6.0)
+
+**Qué es:** en `https://www.instagram.com/` («Para ti»), cada post/reel muestra un botón pequeño de copiar a la derecha de Compartir. Copia el username del autor.
+
+**Cómo probarlo:** reinstala el script (`userscript/tampermonkey-save-url.js`, versión 3.8.0) en Tampermonkey, abre la página principal, haz scroll y pulsa el icono: debe salir «Copiado a portapapeles» y el portapapeles tener solo el username. Si no se encuentra, avisa «No se encontró el username».
+
