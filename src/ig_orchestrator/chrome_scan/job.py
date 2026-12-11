@@ -57,6 +57,7 @@ class Candidate:
     cutoff_media_id: int | None  # None: no files on disk
     index_age_days: int | None
     indexed_at: str | None
+    is_private: bool = False  # catalog mark: Chrome downloads its new posts/reels itself (feat-gui-51)
 
 
 @dataclass(slots=True)
@@ -118,6 +119,7 @@ class JobPlan:
                     "cutoff_date": _cutoff_date(item.indexed_at),
                     "index_age_days": item.index_age_days,
                     "known_recent_ids": known,
+                    "private": item.is_private,
                 }
             )
         return {
@@ -232,6 +234,9 @@ def plan_job(
     ).fetchall()
     rows = sorted(rows, key=lambda r: (str(r[3]).casefold(), str(r[1]).casefold()))
     plan = JobPlan(kind, source_path, options=options, **_stamp(now, source_path or kind))
+    from ig_orchestrator.library.account_card import list_private_usernames  # lazy: library pulls more
+
+    private = list_private_usernames(connection)
     for account_id, username, owner_id, folder in rows:
         if _is_excluded_folder(str(folder)):
             continue
@@ -255,6 +260,7 @@ def plan_job(
                 cutoff_media_id=max(ids),
                 index_age_days=_age_days(indexed_at, now),
                 indexed_at=indexed_at,
+                is_private=str(username).casefold() in private,
             )
         )
     if favorites:

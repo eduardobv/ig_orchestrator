@@ -51,7 +51,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Nuevo lote** | Limpia el editor y la tabla para empezar un lote nuevo (nombre y fecha por defecto). |
 | **Registrar / actualizar lote** | Guarda el lote actual en la base de datos como borrador (DRAFT) o actualiza el existente. |
 | **Lotes / ejecuciones…** | Modal con los lotes guardados y su estado (pendiente, en ejecución, completado, ejecutado en otra instancia…). Abrir, continuar o consultar un lote. |
-| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas, ya en disco, stories, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
+| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas, ya en disco, stories, bajadas en Chrome de cuentas privadas —entran completadas—, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
 | **Salir** | Cierra la app. |
 
 ### Edición
@@ -470,6 +470,13 @@ Se abre con clic derecho en una carpeta o en cuentas del catálogo (lista o árb
 * **Botones:** *Pedir confirmación antes de guardar el lote* (si está desmarcada, el lote se crea solo al recibir el resultado), **Iniciar y esperar a Chrome** (en un escaneo reabierto: **Continuar con las marcadas**), **Generar y copiar job**, **Detener el puente** (solo con el puente activo) y **Cerrar**. Con el puente o una sincronización en marcha la ventana no se cierra.
 * **Parar y continuar:** 🛑 **Parar** en Chrome (script 3.6.0) envía lo escaneado; la cuenta a medias vuelve a *Pendiente*. Crea el lote con lo escaneado y, cuando quieras, **Continuar con las marcadas** (aquí o desde *Escaneos de Chrome guardados…*): el nuevo job (`<id>-r2`…) lleva solo las marcadas con el corte recalculado.
 * El escaneo se guarda al pulsar *Iniciar y esperar a Chrome* o *Generar y copiar job*. Un resultado pegado en **Archivo > Importar resultado de Chrome…** rellena también su tabla y apunta el lote.
+
+### Cuentas privadas en el escaneo (feat-gui-51, v5.4.0)
+
+El bot no puede bajar los posts de una cuenta privada aunque tú la sigas. Ahora:
+* **Al escanear en Chrome** (script 3.7.0) una cuenta marcada *Privada* (ficha de la cuenta) —o cuyos posts tienen el enlace largo de las privadas—, Chrome baja en ese momento sus posts/reels **nuevos** a la carpeta de trabajo (`<cuenta>\` y `<cuenta>\reels\`), igual que las stories. En las notas de la cuenta: «Cuenta privada: N bajada(s) en Chrome, M para HTTP».
+* **Al crear el lote** esas URLs entran ya **completadas** (con sus archivos), así que no se envían al bot; la cuenta se renombra y se mueve con el lote. La vista previa de *Importar resultado de Chrome…* indica «N bajadas en Chrome (privada)». Si Chrome dijo haberlas bajado pero los archivos no están en la carpeta de trabajo, se avisa y quedan pendientes.
+* **Al ejecutar el lote**, las URLs privadas que falten (fallo en Chrome, fijados antiguos, recuperadas) **no van al bot**: se descargan por HTTP con la *Sesión HTTP* de *Configuración > Ejecución* (debe ser una cuenta que siga a la privada). Sin sesión, van al bot como antes (y fallarán).
 
 **Catálogo:** las cuentas escaneadas en Chrome en las últimas N horas (12 por defecto) tienen el **texto azul** en lista y árbol; si además están en el lote cargado conservan el fondo naranja. *Escaneada* no es *descargada*.
 

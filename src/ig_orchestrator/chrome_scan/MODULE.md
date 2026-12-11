@@ -17,6 +17,8 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 
 | `store.py`, `schema.py` | Escaneos guardados (tablas `chrome_scan_*`): crear, runs, registrar cuentas/resultado, lote desde lo guardado, «escaneada recientemente» y sus ajustes (feat-gui-50) |
 
+| `private_downloads.py` | URLs de cuentas privadas que bajó Chrome → COMPLETED con sus archivos al crear el lote; tabla `chrome_downloads` (feat-gui-51) |
+
 Tests: `tests/chrome_scan/`.
 
 Reparto GUI/script, contrato y reglas: `CLAUDE.md` de esta carpeta.

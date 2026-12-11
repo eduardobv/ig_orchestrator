@@ -30,6 +30,7 @@ from ig_orchestrator.chrome_scan.result import (
     is_interrupted,
     parse_account,
     plan_import,
+    private_downloads_json,
 )
 from ig_orchestrator.chrome_scan.schema import ensure_chrome_scan_schema  # noqa: F401 - re-exported
 
@@ -329,6 +330,7 @@ def _account_json(account: AccountResult) -> dict:
                     "dir": account.stories_dir},
         "liked": account.liked,
         "notes": list(account.notes),
+        "private_downloads": private_downloads_json(account),
     }
 
 

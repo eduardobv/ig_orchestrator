@@ -9,6 +9,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
 | gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo | v5.2.0 | [Feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520) |
 | gui-50 · Tabla de cuentas del escaneo, escaneos guardados y cuentas escaneadas recientemente | v5.3.0 | [Feat gui-50](#feat-gui-50--tabla-de-cuentas-escaneos-guardados-y-escaneadas-recientemente-v530) |
+| gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 
 ---
 
@@ -229,3 +230,25 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 5. En el catálogo, la cuenta escaneada aparece en azul; en *Configuración > Chrome* cambia el color o pon 0 horas y desaparece.
 6. Una carpeta con más de 50 cuentas: la tabla las lista todas y marca 50.
 7. Pruebas automáticas: `python -m pytest tests/chrome_scan -q` (`test_scan_jobs.py`: almacén, parada y continuación, lote desde lo guardado, recientes, filas de la tabla, ventana Tk real con puente) y `node userscript/tests/test_pure_core.js`.
+
+---
+
+## Feat gui-51 · Posts y reels de cuentas privadas (v5.4.0)
+
+**Problema:** de una cuenta privada que sigues, Chrome ve y escanea todo y baja las stories, pero el bot no puede con sus posts/reels (siempre «Media not found»). Sus enlaces son largos: `https://www.instagram.com/p/DVrVbqHDT_Gd25OuRolNqzR9IJ4QSvS70Dim4Y0/`.
+
+**Qué hace ahora:**
+1. **Escaneo en Chrome (script 3.7.0):** si la cuenta está marcada *Privada* en su ficha o sus posts tienen enlace largo, tras escanear posts y reels Chrome descarga los **nuevos** (los posteriores al corte) uno a uno, con la pausa entre pasos del modo de velocidad. Van a la carpeta de descarga de Chrome, que es la de trabajo: fotos y posts en `<cuenta>\<id>.jpg`, reels en `<cuenta>\reels\<id>.mp4`; un carrusel, un archivo por diapositiva.
+2. **Crear lote:** esas URLs entran **completadas** (no van al bot); las que Chrome no pudo bajar, los fijados antiguos y las recuperadas entran pendientes.
+3. **Ejecutar:** las pendientes de una cuenta privada se bajan **por HTTP** (sin bot) con la *Sesión HTTP* (*Configuración > Ejecución*), una cada 30 s aprox. Después, renombrar y mover como siempre.
+
+**Requisitos:** script 3.7.0 en Tampermonkey con *Modo de descarga = Browser API* (como para las stories); la carpeta de descarga de Chrome debe ser la carpeta de trabajo de la app; la *Sesión HTTP* de una cuenta que siga a la privada (para lo que Chrome no baje).
+
+### Cómo probarlo
+1. Actualiza el script a **3.7.0**. Comprueba que la cuenta (p. ej. `irene_fit14`) está marcada *Privada* en su ficha.
+2. *Preparar escaneo en Chrome…* sobre esa cuenta > **Iniciar y esperar a Chrome** > en Chrome **🔌 Conectar**. Tras los reels verás «Cuenta privada: descargando 1/N» y los archivos aparecen en `<carpeta de trabajo>\irene_fit14\`.
+3. **Crear lote**: el mensaje dice «N URL(s) de cuentas privadas ya descargadas por Chrome: entran como completadas». Abre el lote: esas URLs están completadas.
+4. Para probar la ruta HTTP: borra uno de los archivos bajados antes de crear el lote (sale el aviso y queda pendiente) y ejecuta el lote: en la consola, «Cuenta privada: … se descarga por HTTP (el bot no puede)».
+5. Pruebas automáticas: `python -m pytest tests/chrome_scan/test_private_downloads.py tests/http_fallback -q` y `node userscript/tests/test_pure_core.js`.
+
+**Limitaciones:** si Chrome baja parte de un carrusel y falla, los archivos parciales quedan en la carpeta y la descarga HTTP posterior los repite con sufijo `_1` (revisar antes de renombrar). Un 429/401/403 al bajar una privada aborta el escaneo entero (como en stories).

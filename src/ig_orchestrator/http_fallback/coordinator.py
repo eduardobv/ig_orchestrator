@@ -45,6 +45,7 @@ from ig_orchestrator.http_fallback.bot_health import BotHealth, BotState
 from ig_orchestrator.http_fallback.config import HttpFallbackConfig
 from ig_orchestrator.http_fallback.schedule import base_interval, with_jitter
 from ig_orchestrator.http_fallback.store import record_http_download
+from ig_orchestrator.input.url_classifier import is_private_post_url
 from ig_orchestrator.logging_config import get_logger
 from ig_orchestrator.models import (
     Account,
@@ -225,6 +226,41 @@ class HttpFallbackCoordinator:
                 self._notify(f"Descarga HTTP desactivada: {NO_SESSION_ADVICE}")
             return False
         return self._http_total < self._config.max_per_run
+
+    async def download_private(
+        self, job: UrlJob, account: Account | None
+    ) -> UrlJobProcessorResult | None:
+        """feat-gui-51: a post/reel of a private account goes over HTTP, never to the bot.
+
+        The bot cannot open those links (it always answers «Media not found»); the session of
+        *Sesión HTTP* can when it follows the account. Returns the job as it ended, or ``None``
+        when HTTP cannot be used now (no session, disabled, cap reached): the caller then sends
+        the URL to the bot as before.
+        """
+
+        if not is_private_post_url(job.url) or not self.applies(job):
+            return None
+        if not self.http_available():
+            logger.warning("Private-account URL but HTTP is not available, sent to the bot: {}", job.url)
+            return None
+        job_id = _job_id(job)
+        if account is not None and account.batch_id is not None:
+            self._batch_id = account.batch_id
+        self._notify(f"Cuenta privada: {job.url} se descarga por HTTP (el bot no puede).")
+        outcome = await self._http_download(job, account)
+        if outcome == "DISABLED":
+            return None
+        fresh = self._jobs.get_by_id(job_id) or job
+        if outcome == "FAILED" and fresh.status not in TERMINAL_URL_STATUSES:
+            fresh = self._jobs.update_error(
+                job_id,
+                status=UrlJobStatus.RETRY_PENDING,
+                last_error="HTTP download failed (private account)",
+                last_error_type="",
+                non_retryable=False,
+                retries=fresh.retries,
+            )
+        return UrlJobProcessorResult(job=fresh)
 
     async def download_job(self, job: UrlJob, account: Account | None) -> str:
         """Download one job over HTTP now (manual use); returns the outcome code."""

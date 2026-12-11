@@ -37,6 +37,7 @@ from ig_orchestrator.chrome_scan.result import (
     save_owner_ids,
     suggest_batch_name,
 )
+from ig_orchestrator.chrome_scan.private_downloads import record_chrome_downloads
 from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
 from ig_orchestrator.chrome_scan.stale_sync import (
     FAILED,
@@ -692,6 +693,9 @@ class ChromeScanDialog:
         except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
             self.say(t("chrome.batch_failed", error=str(exc)), BAD)
             return
+        chrome = record_chrome_downloads(
+            self.connection, batch_id, plan, getattr(self.app.settings, "working_folder", None)
+        )
         owners = 0
         if self.owners_var.get():
             owners = save_owner_ids(self.connection, plan)
@@ -703,6 +707,10 @@ class ChromeScanDialog:
         self.reload_rows()
         self._refresh_catalog()
         lines = [t("chrome.created_inline", name=name, accounts=len(draft.accounts), urls=plan.total_urls)]
+        if chrome.completed:
+            lines.append(t("chrome.private_done", count=chrome.completed))
+        if chrome.missing:
+            lines.append(t("chrome.private_missing", count=len(chrome.missing)))
         if owners:
             lines.append(t("chrome.owners_saved", count=owners))
         if any(i.result.status == "OWNER_MISMATCH" for i in plan.rejected) or any(

@@ -479,3 +479,78 @@ def test_applies_follows_the_post_and_reel_switches(tmp_path, posts, reels, kind
     coordinator, *_ = _build(tmp_path, [], [], config=_config(posts=posts, reels=reels))
 
     assert coordinator.applies(_job(1, kind=kind)) is expected
+
+
+# ---- feat-gui-51: posts/reels of private accounts go over HTTP, never to the bot ----------
+PRIVATE_URL = "https://www.instagram.com/p/DVrVbqHDT_Gd25OuRolNqzR9IJ4QSvS70Dim4Y0/"
+
+
+def _private_job(job_id: int = 1, status=UrlJobStatus.PENDING) -> UrlJob:
+    return dataclasses.replace(_job(job_id, status=status, error=None), url=PRIVATE_URL)
+
+
+def test_private_url_is_downloaded_over_http_without_the_bot(tmp_path) -> None:
+    job, account = _private_job(), _account()
+    coordinator, processor, client, *_ = _build(tmp_path, [job], [account])
+
+    result = asyncio.run(coordinator.download_private(job, account))
+
+    assert result is not None and result.job.status is UrlJobStatus.COMPLETED
+    assert processor.bot_calls == [] and processor.http_done == [1]
+    assert client.fetched == [PRIVATE_URL]
+
+
+def test_public_url_or_story_is_not_taken_by_download_private(tmp_path) -> None:
+    public, story = _job(1, status=UrlJobStatus.PENDING, error=None), _private_job(2)
+    story = dataclasses.replace(story, publication_type=PublicationType.STORY)
+    coordinator, processor, client, *_ = _build(tmp_path, [public, story], [_account()])
+
+    assert asyncio.run(coordinator.download_private(public, _account())) is None
+    assert asyncio.run(coordinator.download_private(story, _account())) is None
+    assert client.fetched == []
+
+
+def test_private_url_without_session_falls_back_to_the_bot(tmp_path) -> None:
+    job, account = _private_job(), _account()
+    coordinator, processor, client, *_ = _build(tmp_path, [job], [account], config=_config(sessionid=""))
+
+    assert asyncio.run(coordinator.download_private(job, account)) is None
+    assert client.fetched == []
+
+
+def test_private_url_failed_over_http_is_left_for_a_retry(tmp_path) -> None:
+    from ig_orchestrator.http_fallback.client import KIND_TRANSIENT
+
+    job, account = _private_job(), _account()
+    errors = [HttpFallbackError(KIND_TRANSIENT, "boom"), HttpFallbackError(KIND_TRANSIENT, "boom")]
+    coordinator, processor, *_ = _build(tmp_path, [job], [account], errors=errors)
+
+    result = asyncio.run(coordinator.download_private(job, account))
+
+    assert result is not None and processor.bot_calls == []
+    assert result.job.status is UrlJobStatus.RETRY_PENDING
+    assert "private account" in (result.job.last_error or "")
+
+
+def test_account_loop_attempt_routes_private_urls_to_http() -> None:
+    from ig_orchestrator.orchestration.account_orchestrator import AccountOrchestrator
+
+    calls: list[str] = []
+    job_private, job_public = _private_job(1), _job(2, status=UrlJobStatus.PENDING, error=None)
+
+    class Fallback:
+        async def download_private(self, job, account):
+            calls.append(f"http:{job.id}")
+            return UrlJobProcessorResult(job=job) if job.id == 1 else None
+
+    class Bot:
+        async def process(self, job_id):
+            calls.append(f"bot:{job_id}")
+            return UrlJobProcessorResult(job=job_public)
+
+    loop = AccountOrchestrator.__new__(AccountOrchestrator)
+    loop._fallback, loop._url_job_processor = Fallback(), Bot()
+
+    assert asyncio.run(loop._attempt(job_private, _account()))[1] is True
+    assert asyncio.run(loop._attempt(job_public, _account()))[1] is False
+    assert calls == ["http:1", "http:2", "bot:2"]

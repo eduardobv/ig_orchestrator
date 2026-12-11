@@ -31,6 +31,7 @@ from ig_orchestrator.chrome_scan.stale_sync import (
     REASON_PROCESS,
     SyncOutcome,
 )
+from ig_orchestrator.chrome_scan.private_downloads import record_chrome_downloads
 from ig_orchestrator.chrome_scan.store import (
     delete_scan_job,
     list_scan_jobs,
@@ -354,6 +355,8 @@ class ChromeScanMixin:
                 extra.append(t("chrome.recovered", count=len(item.recovered)))
             if account.stories_downloaded:
                 extra.append(t("chrome.stories_n", count=account.stories_downloaded))
+            if item.chrome_files:
+                extra.append(t("chrome.private_n", count=len(item.chrome_files)))
             if item.owner_to_save:
                 extra.append(t("chrome.owner_new", owner=item.owner_to_save))
             extra.extend(item.warnings)
@@ -391,6 +394,15 @@ class ChromeScanMixin:
         self._write_console(
             t("chrome.created_log", name=name, accounts=len(draft.accounts), urls=plan.total_urls) + "\n"
         )
+        chrome = record_chrome_downloads(
+            self.connection, batch_id, plan, getattr(self.settings, "working_folder", None)
+        )
+        if chrome.completed:
+            self._write_console(t("chrome.private_done", count=chrome.completed) + "\n")
+        if chrome.missing:
+            messagebox.showwarning(
+                t("chrome.import_title"), t("chrome.private_missing", count=len(chrome.missing)), parent=window
+            )
         if plan.rejected:
             lines = [f"@{i.result.username}: {i.result.status}" for i in plan.rejected]
             if any(i.result.status == "OWNER_MISMATCH" for i in plan.rejected):

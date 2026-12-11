@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.6.0
+// @version      3.7.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -110,6 +110,7 @@
                 cutoff_media_id: corte,
                 known_recent_ids: Array.isArray(cuenta.known_recent_ids)
                     ? cuenta.known_recent_ids.filter((x) => typeof x === 'string' && /^\d+$/.test(x)) : [],
+                private: cuenta.private === true,
             });
         }
         return {
@@ -195,6 +196,54 @@
         return `https://www.instagram.com/${item.tipo === 'reel' ? 'reel' : 'p'}/${item.code}/`;
     }
 
+    // ---- Cuentas privadas (feat-gui-51) ----------------------------------------------
+    // El bot no puede con los posts de una cuenta privada; si la sesión la sigue, Chrome los baja.
+    // Los posts de una privada llevan un código largo (~39 caracteres; los públicos, 11).
+    const JOB_CODIGO_PUBLICO_MAX = 14;
+
+    // ¿Se bajan en Chrome los posts/reels nuevos de la cuenta? Marca del catálogo o códigos largos.
+    function jobPrivadaActiva(cuentaJob, items) {
+        if (cuentaJob && cuentaJob.private === true) return true;
+        return (items || []).some((it) => typeof it.code === 'string' && it.code.length > JOB_CODIGO_PUBLICO_MAX);
+    }
+
+    // De los `nuevos` de jobClasificarGrid, los de id > corte (los fijados antiguos y los huecos van
+    // al lote: el GUI los filtra contra el disco y la ejecución los baja por HTTP).
+    function jobPrivadasPendientes(nuevos, corte) {
+        const limite = BigInt(corte || '0');
+        return (nuevos || []).filter((it) => {
+            const id = jobMediaIdDeCode(it.code);
+            return id !== null && id > limite;
+        }).map((it) => ({ code: it.code, tipo: it.tipo }));
+    }
+
+    // Item de /api/v1/media/<id>/info/ -> [{pk, url, ext, ruta}] (mejor resolución de cada elemento).
+    // Rutas como el GUI: reel con vídeo -> <user>/reels/<pk>.mp4; lo demás -> <user>/<pk>.<ext>.
+    function jobPrivadaArchivos(username, tipo, item) {
+        if (!item || typeof item !== 'object') return [];
+        const elementos = Array.isArray(item.carousel_media) && item.carousel_media.length ? item.carousel_media : [item];
+        const mayor = (lista) => (Array.isArray(lista) ? lista : [])
+            .filter((c) => c && typeof c.url === 'string')
+            .reduce((a, b) => (!a || (b.width || 0) * (b.height || 0) > (a.width || 0) * (a.height || 0) ? b : a), null);
+        const archivos = [];
+        for (const el of elementos) {
+            const pk = typeof el.pk === 'string' && /^\d+$/.test(el.pk) ? el.pk : String(el.id || '').split('_')[0];
+            if (!/^\d+$/.test(pk)) return [];
+            const video = mayor(el.video_versions);
+            const imagen = video ? null : mayor(el.image_versions2 && el.image_versions2.candidates);
+            const medio = video || imagen;
+            if (!medio) return [];
+            let ext = 'mp4';
+            if (!video) {
+                const m = /\.(jpe?g|png|webp)(?:$|[?#])/i.exec(medio.url.split('?')[0] + '?');
+                ext = m ? m[1].toLowerCase() : 'jpg';
+            }
+            const carpeta = video && tipo === 'reel' ? `${username}/reels` : username;
+            archivos.push({ pk, url: medio.url, ext, ruta: `${carpeta}/${pk}.${ext}` });
+        }
+        return archivos;
+    }
+
     // Texto visible de la página -> 'GRID' | 'NOT_FOUND' | 'PRIVATE' | 'RATE' | 'EMPTY' | null (aún cargando).
     function jobClasificarTexto(texto, tieneGrid) {
         if (tieneGrid) return 'GRID';
@@ -226,6 +275,9 @@
             liked: !!cuenta.liked,
             gaps: Array.isArray(cuenta.gaps) ? cuenta.gaps : [],
             notes: Array.isArray(cuenta.notes) ? cuenta.notes : [],
+            private_downloads: cuenta.privadas && typeof cuenta.privadas === 'object'
+                ? { downloaded: cuenta.privadas.downloaded || [], failed: cuenta.privadas.failed || [] }
+                : { downloaded: [], failed: [] },
         };
     }
 
@@ -2374,6 +2426,9 @@
             liked: false,
             gaps: [],
             notes: [],
+            privada: cj.private === true,
+            privadas: null,
+            privadasPendientes: null,
             storiesHecho: false,
             postsItems: null,
             postsEstado: null,
@@ -2637,7 +2692,12 @@
             if (cuenta.postsCorto || cuenta.reelsCorto) cuenta.notes.push(`recent_check ${n}: no se llegaron a ver ${n} no fijados (tope de páginas)`);
         }
         cuenta.status = tope ? 'CUTOFF_NOT_REACHED' : 'OK';
+        if (cuenta.privadasPendientes === null
+            && jobPrivadaActiva({ private: cuenta.privada }, (cuenta.postsItems || []).concat(cuenta.reelsItems || []))) {
+            cuenta.privadasPendientes = jobPrivadasPendientes(clas.nuevos, cuenta.cutoff);
+        }
         jobGuardarEstado(est);
+        if (cuenta.privadasPendientes && cuenta.privadasPendientes.length) await jobDescargarPrivadas(est);
 
         if (est.job.options.mark_like && cuenta.urls.length) {
             cuenta.likeIdx = 0;
@@ -2646,6 +2706,41 @@
             return;
         }
         jobCerrarCuenta(est, null);
+    }
+
+    // ---- Cuenta privada (feat-gui-51): baja en Chrome los posts/reels nuevos ---------------
+    // Misma API y descarga que las stories (sesión del navegador). Un F5 continúa por la siguiente URL
+    // no resuelta. 429/401/403/checkpoint abortan el job (como en stories); otro fallo deja la URL en
+    // `failed` y el lote la descargará por HTTP.
+    async function jobDescargarPrivadas(est) {
+        const cuenta = est.cuenta;
+        if (!cuenta.privadas) cuenta.privadas = { downloaded: [], failed: [] };
+        const resueltas = new Set(cuenta.privadas.downloaded.map((d) => d.url)
+            .concat(cuenta.privadas.failed.map((f) => f.url)));
+        const pendientes = cuenta.privadasPendientes.filter((p) => !resueltas.has(jobUrlDeItem(p)));
+        let n = cuenta.privadasPendientes.length - pendientes.length;
+        for (const p of pendientes) {
+            jobComprobarParada();
+            n += 1;
+            const url = jobUrlDeItem(p);
+            jobEstado(`Cuenta privada: descargando ${n}/${cuenta.privadasPendientes.length}`);
+            try {
+                const id = jobMediaIdDeCode(p.code);
+                const datos = await pedirIG(`/api/v1/media/${id.toString()}/info/`, { headers: { 'x-ig-app-id': IG_APP_ID } });
+                const archivos = jobPrivadaArchivos(cuenta.username, p.tipo, datos && datos.items && datos.items[0]);
+                if (!archivos.length) throw new Error('Respuesta sin medios descargables');
+                for (const a of archivos) await descargarArchivoStory(a.url, a.ruta);
+                cuenta.privadas.downloaded.push({ url, files: archivos.map((a) => a.ruta) });
+            } catch (error) {
+                if (error && (error.abortarJob || error.parada)) throw error;
+                cuenta.privadas.failed.push({ url, error: String((error && error.message) || error) });
+            }
+            jobGuardarEstado(est);
+            if (n < cuenta.privadasPendientes.length) await jobPausa(est, 'Siguiente descarga privada en');
+        }
+        const { downloaded, failed } = cuenta.privadas;
+        cuenta.notes.push(`Cuenta privada: ${downloaded.length} bajada(s) en Chrome, ${failed.length} para HTTP`);
+        jobGuardarEstado(est);
     }
 
     // ---- Fase «like»: solo con options.mark_like ----------------------------------

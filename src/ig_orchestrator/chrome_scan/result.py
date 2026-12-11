@@ -47,8 +47,8 @@ def publication_key(url: str) -> tuple[int, str] | None:
     for index, part in enumerate(parts[:-1]):
         if part.lower() in {"p", "reel", "reels", "tv"}:
             code = parts[index + 1]
-            try:
-                media_id = shortcode_to_media_id(code)
+            try:  # private-account posts carry a long code: the id is in its first 11 characters
+                media_id = shortcode_to_media_id(code[:11])
             except ValueError:
                 return None
             kind = "reel" if part.lower() in {"reel", "reels"} else "p"
@@ -69,6 +69,10 @@ class AccountResult:
     stories_dir: str = ""
     liked: bool = False
     notes: list[str] = field(default_factory=list)
+    # Private accounts (feat-gui-51): posts/reels Chrome downloaded itself. ``url -> files`` relative to
+    # Chrome's download folder (= the working folder), e.g. ``user/123.jpg`` or ``user/reels/456.mp4``.
+    private_downloaded: dict[str, list[str]] = field(default_factory=dict)
+    private_failed: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -142,7 +146,54 @@ def _parse_account(raw: object) -> AccountResult:
         stories_dir=str(stories.get("dir") or ""),
         liked=bool(raw.get("liked")),
         notes=[str(n) for n in (raw.get("notes") or [])],
+        **_parse_private_downloads(username, raw.get("private_downloads")),
     )
+
+
+def _safe_relative_file(username: str, value: object) -> str | None:
+    """``user/x.jpg`` or ``user/reels/x.mp4`` under the account folder; anything else is refused."""
+
+    if not isinstance(value, str):
+        return None
+    parts = value.replace("\\", "/").split("/")
+    if len(parts) not in (2, 3) or parts[0].casefold() != username.casefold():
+        return None
+    if len(parts) == 3 and parts[1] != "reels":
+        return None
+    name = parts[-1]
+    if not re.fullmatch(r"\d+\.(jpg|jpeg|png|webp|mp4)", name, re.IGNORECASE):
+        return None
+    return "/".join(parts)
+
+
+def _parse_private_downloads(username: str, raw: object) -> dict:
+    """``private_downloads`` of a result entry (script >= 3.7.0); malformed items are dropped."""
+
+    downloaded: dict[str, list[str]] = {}
+    failed: list[str] = []
+    if isinstance(raw, dict):
+        for entry in raw.get("downloaded") or []:
+            if not isinstance(entry, dict) or not isinstance(entry.get("url"), str):
+                continue
+            files = [f for f in (_safe_relative_file(username, x) for x in entry.get("files") or []) if f]
+            if files and len(files) == len(entry.get("files") or []):
+                downloaded[entry["url"]] = files
+            else:
+                failed.append(entry["url"])  # a file path we do not trust: let the app download it
+        for entry in raw.get("failed") or []:
+            url = entry.get("url") if isinstance(entry, dict) else entry
+            if isinstance(url, str):
+                failed.append(url)
+    return {"private_downloaded": downloaded, "private_failed": failed}
+
+
+def private_downloads_json(account: AccountResult) -> dict:
+    """``private_downloads`` back to the contract form (saved scans keep it, feat-gui-51)."""
+
+    return {
+        "downloaded": [{"url": url, "files": list(files)} for url, files in account.private_downloaded.items()],
+        "failed": [{"url": url} for url in account.private_failed],
+    }
 
 
 def parse_account(raw: object) -> AccountResult:
@@ -173,6 +224,8 @@ class AccountImport:
     warnings: list[str] = field(default_factory=list)
     importable: bool = False
     owner_to_save: str = ""  # catalog has none and Chrome saw one
+    # Subset of ``urls`` Chrome already downloaded (private accounts, feat-gui-51): canonical URL -> files.
+    chrome_files: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -196,6 +249,12 @@ class ImportPlan:
     @property
     def stories_downloaded(self) -> int:
         return sum(a.result.stories_downloaded for a in self.accounts)
+
+    @property
+    def chrome_downloaded(self) -> int:
+        """URLs of private accounts that Chrome already downloaded (they enter the batch completed)."""
+
+        return sum(len(a.chrome_files) for a in self.importable)
 
 
 def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
@@ -239,6 +298,11 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             continue
         seen: set[int] = set()
         url_ids = {k[0] for k in map(publication_key, account.urls) if k}
+        chrome_by_id = {
+            key[0]: files
+            for key, files in ((publication_key(u), f) for u, f in account.private_downloaded.items())
+            if key
+        }
         for url in [*account.urls, *account.gaps]:
             key = publication_key(url)
             if key is None:
@@ -254,6 +318,8 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             item.urls.append(canonical)
             if media_id not in url_ids:
                 item.recovered.append(canonical)
+            if media_id in chrome_by_id:
+                item.chrome_files[canonical] = list(chrome_by_id[media_id])
         if account.owner_id_seen and not catalog_owner:
             item.owner_to_save = account.owner_id_seen
         item.importable = True
@@ -266,7 +332,11 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
 
 
 def build_draft(plan: ImportPlan, batch_name: str, start_date: str) -> "BatchDraft":
-    """Accounts with new URLs into a draft: stories off (Chrome already got them), repeats merged."""
+    """Accounts with new URLs into a draft: stories off (Chrome already got them), repeats merged.
+
+    The URLs Chrome already downloaded go in too: ``private_downloads.record_chrome_downloads`` marks
+    them completed once the batch is saved (feat-gui-51).
+    """
 
     # Imported here: ``ig_orchestrator.gui`` loads the shell, which loads the Chrome-scan mixin.
     from ig_orchestrator.gui.draft.merge import find_account_index, merge_account_drafts

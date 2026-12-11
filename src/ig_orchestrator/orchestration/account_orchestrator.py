@@ -454,13 +454,13 @@ class AccountOrchestrator:
                     current_job.source.value,
                     current_job.url,
                 )
-                result = await self._url_job_processor.process(_require_job_id(current_job))
-                if await self._quarantined_after(result, account):
+                result, via_http = await self._attempt(current_job, account)
+                if not via_http and await self._quarantined_after(result, account):
                     processed_job_ids.append(_require_job_id(result.job))
                     self._record_attempt(account, result.job, is_retry=False)
                     break
                 park_account = False
-                if self._fallback is not None:
+                if self._fallback is not None and not via_http:
                     outcome = await self._fallback.after_attempt(result, account)
                     result = outcome.result
                     park_account = outcome.park_account
@@ -533,12 +533,12 @@ class AccountOrchestrator:
                     job.retries,
                     job.url,
                 )
-                result = await self._url_job_processor.process(job_id)
-                if await self._quarantined_after(result, account):
+                result, via_http = await self._attempt(job, account)
+                if not via_http and await self._quarantined_after(result, account):
                     processed_job_ids.append(_require_job_id(result.job))
                     self._record_attempt(account, result.job, is_retry=True)
                     break
-                if self._fallback is not None:
+                if self._fallback is not None and not via_http:
                     # A silent retry also counts for the bot-down guard (v4.30.1).
                     result = (await self._fallback.after_attempt(result, account)).result
                 processed_job_ids.append(_require_job_id(result.job))
@@ -605,6 +605,16 @@ class AccountOrchestrator:
         except Exception:
             logger.exception("Account processing failed")
             raise
+
+    async def _attempt(self, job: UrlJob, account: Account) -> tuple[UrlJobProcessorResult, bool]:
+        """One attempt of *job*: ``(result, True)`` when it went over HTTP (private account, feat-gui-51)."""
+
+        private = getattr(self._fallback, "download_private", None) if self._fallback is not None else None
+        if private is not None:
+            result = await private(job, account)
+            if result is not None:
+                return result, True
+        return await self._url_job_processor.process(_require_job_id(job)), False
 
     def _account_is_quarantined(self, account_id: int) -> bool:
         current = self._account_repository.get_by_id(account_id)

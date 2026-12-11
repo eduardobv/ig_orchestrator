@@ -13,7 +13,7 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
-    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -223,7 +223,7 @@ prueba('resultado: contrato ig-scan-result/1', () => {
     const a = resultado.accounts[0];
     assert.deepStrictEqual(plano(Object.keys(a).sort()), [
         'current_username', 'gaps', 'liked', 'newest_media_id', 'notes', 'owner_id_seen',
-        'pages_scanned', 'status', 'stories', 'urls', 'username',
+        'pages_scanned', 'private_downloads', 'status', 'stories', 'urls', 'username',
     ]);
     assert.deepStrictEqual(plano(a.gaps), []);
     assert.strictEqual(a.current_username, null);
@@ -300,6 +300,68 @@ prueba('interruptor Automatic: guardado y job activo', () => {
     assert.strictEqual(nucleo.uiModoAutomatico('0', false), false);
     assert.strictEqual(nucleo.uiModoAutomatico('1', false), true);
     assert.strictEqual(nucleo.uiModoAutomatico('0', true), true); // un job en curso fuerza el automático
+});
+
+// ---- Cuentas privadas (feat-gui-51) ---------------------------------------------
+prueba('privada: el job pasa la marca private', () => {
+    const r = nucleo.jobNormalizar(jobBase({ accounts: [
+        { username: 'irene_fit14', cutoff_media_id: '1', private: true },
+        { username: 'publica', cutoff_media_id: '1' },
+    ] }));
+    assert.ok(r.ok);
+    assert.strictEqual(r.job.accounts[0].private, true);
+    assert.strictEqual(r.job.accounts[1].private, false);
+});
+
+prueba('privada: activa por marca o por códigos largos', () => {
+    const corto = { code: 'DVrVbqHDT_G', tipo: 'post' };
+    const largo = { code: 'DVrVbqHDT_Gd25OuRolNqzR9IJ4QSvS70Dim4Y0', tipo: 'post' };
+    assert.strictEqual(nucleo.jobPrivadaActiva({ private: true }, [corto]), true);
+    assert.strictEqual(nucleo.jobPrivadaActiva({ private: false }, [corto]), false);
+    assert.strictEqual(nucleo.jobPrivadaActiva({}, [corto, largo]), true);
+    // el código largo lleva el id en sus 11 primeros caracteres
+    assert.strictEqual(nucleo.jobMediaIdDeCode(largo.code).toString(), '3849264566136291270');
+});
+
+prueba('privada: solo se bajan los nuevos de id > corte (fijados antiguos al lote)', () => {
+    const nuevos = [
+        { code: 'DVrVbqHDT_Gd25OuRolNqzR9IJ4QSvS70Dim4Y0', tipo: 'post', fijado: false }, // 3849264566136291270
+        { code: 'CWJtN89KJRvKWpaX1Riz17TMg6UMJPJNCBx_uk0', tipo: 'reel', fijado: true }, // 2704891922109469807
+    ];
+    const r = nucleo.jobPrivadasPendientes(nuevos, '3000000000000000000');
+    assert.deepStrictEqual(plano(r), [{ code: nuevos[0].code, tipo: 'post' }]);
+});
+
+prueba('privada: archivos de la API (mejor resolución, rutas como el GUI)', () => {
+    const foto = { pk: '111', image_versions2: { candidates: [
+        { url: 'https://x.fbcdn.net/a_small.jpg?s=1', width: 320, height: 320 },
+        { url: 'https://x.fbcdn.net/a_big.jpg?s=1', width: 1440, height: 1800 },
+    ] } };
+    const video = { pk: '222', video_versions: [
+        { url: 'https://x.fbcdn.net/v_lo.mp4?s=1', width: 480, height: 854 },
+        { url: 'https://x.fbcdn.net/v_hi.mp4?s=1', width: 720, height: 1280 },
+    ], image_versions2: { candidates: [{ url: 'https://x.fbcdn.net/thumb.jpg', width: 720, height: 1280 }] } };
+    const r1 = nucleo.jobPrivadaArchivos('u', 'post', foto);
+    assert.deepStrictEqual(plano(r1), [{ pk: '111', url: 'https://x.fbcdn.net/a_big.jpg?s=1', ext: 'jpg', ruta: 'u/111.jpg' }]);
+    const r2 = nucleo.jobPrivadaArchivos('u', 'reel', video);
+    assert.strictEqual(r2[0].ruta, 'u/reels/222.mp4');
+    assert.strictEqual(r2[0].url, 'https://x.fbcdn.net/v_hi.mp4?s=1');
+    // carrusel en /p/: todo a la raíz de la cuenta (vídeos incluidos), un archivo por diapositiva
+    const carrusel = { pk: '999', carousel_media: [foto, { ...video, pk: undefined, id: '333_47075328888' }] };
+    const r3 = nucleo.jobPrivadaArchivos('u', 'post', carrusel);
+    assert.deepStrictEqual(plano(r3.map((a) => a.ruta)), ['u/111.jpg', 'u/333.mp4']);
+    // un reel que solo trae imagen va a la raíz (como el GUI: REEL sin vídeo = POST)
+    assert.strictEqual(nucleo.jobPrivadaArchivos('u', 'reel', foto)[0].ruta, 'u/111.jpg');
+    assert.deepStrictEqual(plano(nucleo.jobPrivadaArchivos('u', 'post', { pk: '1' })), []);
+    assert.deepStrictEqual(plano(nucleo.jobPrivadaArchivos('u', 'post', null)), []);
+});
+
+prueba('privada: el resultado lleva private_downloads (vacío por defecto)', () => {
+    assert.deepStrictEqual(plano(nucleo.jobCuentaAResultado({ username: 'x' }).private_downloads),
+        { downloaded: [], failed: [] });
+    const privadas = { downloaded: [{ url: 'https://www.instagram.com/p/A/', files: ['x/1.jpg'] }],
+        failed: [{ url: 'https://www.instagram.com/p/B/', error: 'HTTP 404' }] };
+    assert.deepStrictEqual(plano(nucleo.jobCuentaAResultado({ username: 'x', privadas }).private_downloads), privadas);
 });
 
 console.log(`\n${pruebas} pruebas OK`);

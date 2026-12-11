@@ -49,6 +49,19 @@ def test_media_id_from_post_and_reel_urls() -> None:
     assert media_id_from_url("https://www.instagram.com/stories/user/123/") is None
 
 
+def test_media_id_from_private_account_long_shortcode() -> None:
+    # feat-run-<private>: the posts of a private account carry a ~39-character code whose
+    # first 11 characters are the usual shortcode (checked against Instagram in the spike).
+    assert (
+        media_id_from_url("https://www.instagram.com/p/DVrVbqHDT_Gd25OuRolNqzR9IJ4QSvS70Dim4Y0/")
+        == "3849264566136291270"
+    )
+    assert (
+        media_id_from_url("https://www.instagram.com/reel/CWJtN89KJRvKWpaX1Riz17TMg6UMJPJNCBx_uk0/")
+        == "2704891922109469807"
+    )
+
+
 def test_large_file_message_is_parsed_with_the_full_url() -> None:
     assert len(LONG_URL) > 1000
     response = parse_bot_response(f"error_file_too_large_link\n{LONG_URL}")

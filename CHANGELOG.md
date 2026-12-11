@@ -1,5 +1,27 @@
 # Changelog
 
+## v5.4.0 - feat-gui-51: posts y reels de cuentas privadas descargados en Chrome durante el escaneo (y por HTTP si Chrome no puede)
+
+Fecha: 2026-12-11 · Rama: `master`
+
+### Antes
+* Las URLs de una cuenta privada (que la sesión sigue) llevan un código largo (~39 caracteres). El bot no puede abrirlas: siempre «Media not found» → `FAILED_FINAL`. La descarga HTTP tampoco servía: el decodificador rechazaba los códigos de más de 11 caracteres («URL no soportada»), y la HTTP automática solo actúa cuando el bot calla.
+
+### Ahora
+* **En Chrome (script 3.7.0):** al escanear una cuenta privada (marcada *Privada* en el catálogo —el job lleva `private`— o detectada porque sus posts tienen código largo), los posts/reels **nuevos** (id > corte) se descargan en el momento con la sesión del navegador (misma API que las stories): `<cuenta>\<pk>.jpg` y `<cuenta>\reels\<pk>.mp4` en la carpeta de descarga de Chrome (= carpeta de trabajo). Carruseles: un archivo por diapositiva. 429/401/403/checkpoint abortan el job como en stories; otro fallo deja la URL para HTTP. El resultado lleva `private_downloads {downloaded[{url, files}], failed[{url, error}]}`.
+* **Al crear el lote** (ventana de escaneo o *Importar resultado de Chrome…*): las URLs bajadas por Chrome entran **COMPLETADAS**, con sus archivos registrados (`downloaded_files`) y apuntadas en la tabla nueva `chrome_downloads`; si sus archivos no están en la carpeta de trabajo quedan pendientes y se avisa. La vista previa muestra «N bajadas en Chrome (privada)».
+* **Al ejecutar:** una URL privada pendiente **no se envía al bot**: va directa a la descarga HTTP con la cookie de *Configuración > Ejecución > Sesión HTTP* (`HttpFallbackCoordinator.download_private`), con sus pausas; un fallo la deja en reintento. Sin sesión o con HTTP desactivado, va al bot como antes.
+* El decodificador de la app (`telegram/large_file.media_id_from_url`) y el del importador (`result.publication_key`) usan los 11 primeros caracteres de un código largo: *Descargar por HTTP* manual también sirve ya para URLs privadas.
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/chrome_scan/private_downloads.py`, `tests/chrome_scan/test_private_downloads.py`, `tasks/done/v5/feat-gui-51.md`, `tasks/spikes/spike_cuentas_privadas_posts_reels.md`.
+* Modificados: `src/ig_orchestrator/chrome_scan/{job,result,store}.py`, `src/ig_orchestrator/gui/chrome_scan/{mixin,scan_dialog}.py`, `src/ig_orchestrator/gui/shared/locales/{es,en}.json`, `src/ig_orchestrator/http_fallback/coordinator.py`, `src/ig_orchestrator/orchestration/account_orchestrator.py`, `src/ig_orchestrator/telegram/large_file.py`, `userscript/{tampermonkey-save-url.js,CLAUDE.md,tests/test_pure_core.js}`, `tests/http_fallback/test_coordinator.py`, `tests/telegram/test_large_file.py`, `src/ig_orchestrator/chrome_scan/{CLAUDE,MODULE}.md`, `src/ig_orchestrator/http_fallback/CLAUDE.md`, `inst_sync/CAMBIOS.md`, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v5,arquitectura-v3,plan-v3-features}.md`, versión (`pyproject.toml`, `__init__.py`, `tests/test_package_smoke.py`).
+
+### Pruebas
+* pytest `tests/chrome_scan/test_private_downloads.py` (6): marca `private` en el job; código largo → media id real; parseo con rutas sospechosas (pasan a `failed`) y conservación en escaneos guardados; lote con URLs bajadas COMPLETED + archivos + `chrome_downloads` (idempotente); archivos ausentes o sin carpeta de trabajo → pendientes. `tests/http_fallback/test_coordinator.py` (+5): privada por HTTP sin bot, pública/story no, sin sesión → bot, fallo → reintento, enrutado del bucle de cuenta. `tests/telegram/test_large_file.py` (+1). Suite completa `python -m pytest -q`: 1103 passed.
+* Node `test_pure_core.js` (29): marca `private`, detección por código largo, pendientes > corte, archivos de la API (mejor resolución, rutas, carrusel, reel sin vídeo), `private_downloads` en el resultado. `node --check` del script.
+* **Contra Instagram real (sesión del usuario, sin guardar archivos):** API `media/<id>/info/` con 6 publicaciones de `irene_fit14` (foto y reel; códigos de 39 caracteres en el grid) y la función de rutas del script sobre esas respuestas; CDN devuelve `image/jpeg`/`video/mp4`. Cliente HTTP de la app con la cookie guardada: 1 archivo por URL. **No probado:** el script instalado en Tampermonkey de punta a punta (GM_download real), un carrusel privado y una ejecución real del lote con una URL privada.
+
 ## v5.3.0 - feat-gui-50: tabla de cuentas en «Preparar escaneo en Chrome», escaneos guardados (parar, lote y continuar) y cuentas escaneadas recientemente
 
 Fecha: 2026-12-10 · Rama: `master`

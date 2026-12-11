@@ -68,7 +68,8 @@ def media_id_from_url(url: str) -> str | None:
     match = _SHORTCODE_IN_URL.search(url)
     if match is None:
         return None
-    return shortcode_to_media_id(match.group(1))
+    # The long codes of private-account posts (~39 characters) carry the id in the first 11.
+    return shortcode_to_media_id(match.group(1)[:11])
 
 
 def extract_download_url(message: str | None) -> str | None:

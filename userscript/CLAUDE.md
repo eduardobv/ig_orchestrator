@@ -34,7 +34,7 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 - **Por cuenta**: carga perfil → `jobEsperarPagina` (`GRID`/`NOT_FOUND`/`PRIVATE`/`RATE`/`EMPTY`) → owner id (`OWNER_MISMATCH`) → stories (siembra la caché de user_id; respeta el cooldown de «⚙ Story») → `jobEscanear` posts → reels → `jobClasificarGrid` → like opcional → `jobCerrarCuenta` (espera aleatoria `delay_between_accounts_s`).
 - **Corte** `cutoff_media_id` (string; BigInt dentro): se para al **primer post no fijado con id <= corte** (no hace falta que exista el del corte); tope `max_pages` → `CUTOFF_NOT_REACHED`; fin real del grid (3 scrolls sin novedades y sin spinner) → `OK` + nota `FIN_DEL_GRID`. **Todos los fijados entran en `urls`** (nuevos o antiguos): el GUI descarta al importar los que ya están en `media_index`. Un fijado no detectado en las 3 primeras posiciones se infiere por estar fuera de orden.
 - **Abortos** (todo el job): 429/401/403/checkpoint/login (`error.abortarJob`, creado en `errorStory`/`jobErrorAbortar`). **Parada** 🛑 o Escape 1,5 s: `jobSolicitarParada` → `jobErrorParada` → resultado parcial `user_stop`. Con puente (v3.6.0) el parcial va por `POST /result`; si el GUI responde, `est.fase = 'fin'` (se continúa desde el GUI); si no, queda `parado` y sale el modal Copiar. `bridgeProgreso` incluye `account` (entrada completa de la última cuenta).
-- **Cero llamadas API** salvo las de stories. Esperas con suelos de seguridad (`JOB_PASO_MIN_MS`, `JOB_CUENTA_MIN_S`).
+- **Cero llamadas API** salvo las de stories y, en cuentas privadas, una `media/<id>/info/` por post/reel nuevo (v3.7.0). Esperas con suelos de seguridad (`JOB_PASO_MIN_MS`, `JOB_CUENTA_MIN_S`).
 - Todos los media id son **string** en JSON y `BigInt` en cálculo.
 
 ## Pruebas
@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.7.0:
+  - Cuentas privadas (feat-gui-51): job con `private`; si la cuenta está marcada o sus códigos son largos (`jobPrivadaActiva`), al cerrar la fase reels baja los nuevos de id > corte (`jobPrivadasPendientes`) con `media/<id>/info/` + `descargarArchivoStory` (`jobPrivadaArchivos`: mejor resolución, `<user>/<pk>.<ext>` y `<user>/reels/<pk>.mp4` para reel con vídeo) en `jobDescargarPrivadas` (estado por URL en `cuenta.privadas`, F5 continúa). Resultado con `private_downloads`. 429/401/403 abortan el job; otro fallo → `failed`.
 - v3.6.0:
   - Puente: `bridgeProgreso` añade `account` (resultado completo de la última cuenta) para que el GUI la guarde al momento; 🛑 Parar con puente envía el resultado parcial `user_stop` por `POST /result` y, si llega, deja el job en `fin` (las restantes se continúan desde el GUI, feat-gui-50). Sin puente, igual que antes.
 - v3.5.0:
