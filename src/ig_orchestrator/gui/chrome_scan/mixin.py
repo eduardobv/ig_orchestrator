@@ -70,8 +70,13 @@ class ChromeScanMixin:
             current.focus()
             current.say(t("chrome.window_busy"), "#a15c00")
             return
-        folder_ids = [] if favorites else self._selected_catalog_folder_ids()
-        account_ids = [] if favorites or folder_ids else self._selected_catalog_account_ids()
+        prepared = self.scan_prepared.usernames() if self._scan_mode_on() and not favorites else []
+        if prepared:  # feat-gui-52: «Scan mode» accounts replace the current selection
+            folder_ids = []
+            account_ids = self._account_ids_for_usernames(prepared)
+        else:
+            folder_ids = [] if favorites else self._selected_catalog_folder_ids()
+            account_ids = [] if favorites or folder_ids else self._selected_catalog_account_ids()
         if not favorites and not folder_ids and not account_ids:
             messagebox.showinfo(t("chrome.title"), t("chrome.select_something"), parent=self.root)
             return
@@ -89,6 +94,16 @@ class ChromeScanMixin:
             messagebox.showinfo(t("chrome.title"), text, parent=self.root)
             return
         self._chrome_scan_open_window(plan, folder_ids, account_ids, favorites)
+
+    def _account_ids_for_usernames(self, usernames: list[str]) -> list[int]:
+        ids: list[int] = []
+        for username in usernames:
+            row = self.connection.execute(
+                "SELECT id FROM catalog_accounts WHERE username = ? COLLATE NOCASE", (username,)
+            ).fetchone()
+            if row is not None:
+                ids.append(int(row[0]))
+        return ids
 
     def _chrome_scan_open_window(
         self,
@@ -389,6 +404,7 @@ class ChromeScanMixin:
         except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
             messagebox.showerror(t("chrome.import_title"), str(exc), parent=window)
             return 0
+        self._scan_mode_register_batch(batch_id)  # feat-gui-52
         if save_owners:
             save_owner_ids(self.connection, plan)
         self._write_console(

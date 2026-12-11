@@ -66,6 +66,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
     import_batch_from_path,
 )
 from ig_orchestrator.chrome_scan.store import highlighted_usernames
+from ig_orchestrator.gui.chrome_scan.scan_mode import SCAN_PREPARED_COLOR
 from ig_orchestrator.gui.catalog_colors import load_catalog_colors, save_color
 from ig_orchestrator.gui.catalog_tree import build_catalog_tree
 from ig_orchestrator.gui.i18n import current_language, t
@@ -209,6 +210,8 @@ class CatalogPanelMixin:
         self.catalog_list_scroll.grid(row=3, column=1, sticky="ns")
         self.catalog_list.configure(yscrollcommand=self.catalog_list_scroll.set)
         self.catalog_list.bind("<ButtonRelease-1>", self._on_catalog_list_release)
+        self.catalog_list.bind("<ButtonRelease-1>", self._scan_mode_capture, add="+")  # feat-gui-52
+        self.catalog_list.bind("<KeyRelease>", self._scan_mode_capture, add="+")
         self.catalog_list.bind("<Double-Button-1>", self._on_catalog_double_click)
         self.catalog_list.bind("<Button-3>", self._show_catalog_menu)
         self.catalog_tree = ttk.Treeview(
@@ -231,6 +234,8 @@ class CatalogPanelMixin:
         self._setup_catalog_drag_and_drop()
         # After the drag-and-drop release handler (it returns "break" while dragging).
         self.catalog_tree.bind("<ButtonRelease-1>", self._on_catalog_tree_release, add="+")
+        self.catalog_tree.bind("<ButtonRelease-1>", self._scan_mode_capture, add="+")  # feat-gui-52
+        self.catalog_tree.bind("<KeyRelease>", self._scan_mode_capture, add="+")
         self._apply_catalog_view_visibility()
         self.catalog_menu = tk.Menu(self.root, tearoff=False)
         menu = self.catalog_menu
@@ -503,6 +508,7 @@ class CatalogPanelMixin:
         scanned, scanned_color = self._catalog_scanned_recently()
         quarantine = self._quarantine_entries()
         quarantined = {e.username.casefold() for e in quarantine}
+        prepared = self._scan_mode_keys()  # feat-gui-52
         for entry in filtered:
             self.catalog_list.insert(tk.END, entry.username)
             colors = _catalog_entry_colors(
@@ -515,6 +521,8 @@ class CatalogPanelMixin:
                 colors = {**colors, "background": palette.get("quarantine") or "#f9cb9c"}
             if entry.username.casefold() in scanned and not entry.is_private:  # feat-gui-50: blue text
                 colors = {**colors, "foreground": scanned_color}
+            if entry.username.casefold() in prepared:  # feat-gui-52: prepared for the next scan
+                colors = {**colors, "background": SCAN_PREPARED_COLOR}
             if colors:
                 self.catalog_list.itemconfig(tk.END, **colors)
             visible.append(entry.username)
@@ -570,6 +578,7 @@ class CatalogPanelMixin:
         tree.tag_configure("private", foreground=self.catalog_colors.get("private_fg") or "#7b1fa2")
         scanned, scanned_color = self._catalog_scanned_recently()
         tree.tag_configure("scanned", foreground=scanned_color)
+        tree.tag_configure("scan_prepared", background=SCAN_PREPARED_COLOR)
         roots = build_catalog_tree(
             [e for e in entries if e.username.casefold() not in hidden_new],
             unrouted_label=t("label.unrouted"),
@@ -580,6 +589,7 @@ class CatalogPanelMixin:
             only_suffix=None if query.strip() else self._catalog_suffix_filter()[2],
         )
         match = query.strip().casefold()
+        scan_prepared = self._scan_mode_keys()
 
         def insert_nodes(parent: str, nodes) -> None:
             for node in nodes:
@@ -613,6 +623,8 @@ class CatalogPanelMixin:
                         tags.append("private")
                     elif node.username.casefold() in scanned:  # scanned in Chrome recently (feat-gui-50)
                         tags.append("scanned")
+                    if node.username.casefold() in scan_prepared:  # feat-gui-52
+                        tags = ["scan_prepared"]
                     tree.insert(
                         parent,
                         tk.END,

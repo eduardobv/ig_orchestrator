@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.5.0 - feat-gui-52: Modo scan, preparar cuentas para escanear con clics en el catálogo
+
+Fecha: 2026-12-11 · Rama: `master`
+
+### Añadido
+* Casilla **Modo scan** bajo *Modo fácil* (solo sesión). Cada cuenta seleccionada en el catálogo (lista o árbol, clic, Mayús/Ctrl o teclado) se acumula como «preparada» (fondo azul, contador en la casilla; Ctrl+clic la quita). *Preparar escaneo en Chrome…* usa las preparadas en lugar de la selección.
+* Se desactiva al desmarcarla (confirma si hay cuentas), al cargar un lote (aviso; salvo el creado desde la ventana de escaneo) y al terminar de ejecutarse ese lote (no si se cancela, es simulacro o es una ejecución por cuentas).
+
+### Archivos
+* Nuevos: `src/ig_orchestrator/gui/chrome_scan/scan_mode.py`, `tests/test_scan_mode.py`, `tasks/done/v5/feat-gui-52.md`.
+* Modificados: `gui/shell/app.py`, `gui/catalog/panel.py`, `gui/chrome_scan/{mixin,scan_dialog}.py`, `gui/run/controller.py`, locales en/es, `tests/chrome_scan/test_scan_jobs.py` (la app falsa usa el mixin), versión, `docs/{manual-usuario,tutorial-v5,arquitectura-v3,plan-v3-features}.md`.
+
+### Pruebas
+* `python -m pytest -q`: 1107 pasan; `test_window_position::test_new_windows_open_centred_on_the_monitor` falló una vez dentro de la suite completa (temporización de ventanas) y pasa solo y sin el cambio.
+* **No probado:** la ventana real con clics de ratón y Mayús/Ctrl (solo lógica con objetos falsos y el diálogo de escaneo existente).
+
 ## v5.4.0 - feat-gui-51: posts y reels de cuentas privadas descargados en Chrome durante el escaneo (y por HTTP si Chrome no puede)
 
 Fecha: 2026-12-11 · Rama: `master`

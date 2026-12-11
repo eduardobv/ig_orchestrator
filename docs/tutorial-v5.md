@@ -10,6 +10,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo | v5.2.0 | [Feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520) |
 | gui-50 · Tabla de cuentas del escaneo, escaneos guardados y cuentas escaneadas recientemente | v5.3.0 | [Feat gui-50](#feat-gui-50--tabla-de-cuentas-escaneos-guardados-y-escaneadas-recientemente-v530) |
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
+| gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 
 ---
 
@@ -252,3 +253,21 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 5. Pruebas automáticas: `python -m pytest tests/chrome_scan/test_private_downloads.py tests/http_fallback -q` y `node userscript/tests/test_pure_core.js`.
 
 **Limitaciones:** si Chrome baja parte de un carrusel y falla, los archivos parciales quedan en la carpeta y la descarga HTTP posterior los repite con sufijo `_1` (revisar antes de renombrar). Un 429/401/403 al bajar una privada aborta el escaneo entero (como en stories).
+
+---
+
+## Feat gui-52 · Modo scan (v5.5.0)
+
+**Problema:** para escanear las cuentas que ves con stories en Instagram había que buscarlas con la vista en el árbol o la lista y seleccionarlas de golpe.
+
+**Qué hace:** casilla **Modo scan** justo debajo de *Modo fácil* (apagada al arrancar). Con ella activa, cada cuenta que pulses en el catálogo (lista o árbol; Mayús/Ctrl+clic para varias) se **suma** a las cuentas preparadas y se marca en azul; el texto de la casilla muestra cuántas hay. Busca otra en el filtro, púlsala, y así. Al terminar, *Catálogo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas. Ctrl+clic sobre una preparada la quita.
+
+**Cuándo se desactiva:** al desmarcarla (si hay cuentas preparadas, pregunta porque se pierden); al cargar un lote (avisa de que se pierden; el lote creado desde la ventana de escaneo no cuenta); y al terminar de ejecutarse el lote creado con esas cuentas.
+
+### Cómo probarlo
+1. Marca *Modo scan*, pulsa 3 cuentas (una con Mayús+clic en rango): quedan en azul y la casilla dice «Modo scan (N)».
+2. *Catálogo > Preparar escaneo en Chrome…*: la tabla lista exactamente esas cuentas.
+3. Desmarca la casilla: avisa. Cancela y siguen preparadas.
+4. Pruebas automáticas: `python -m pytest tests/test_scan_mode.py -q`.
+
+**Limitaciones:** el escaneo de favoritas ignora las preparadas; el color azul de preparada sustituye al de otras marcas mientras está activo; no se recuerda entre sesiones.

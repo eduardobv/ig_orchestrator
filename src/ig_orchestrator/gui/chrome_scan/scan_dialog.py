@@ -702,6 +702,7 @@ class ChromeScanDialog:
         added = [item.result.username for item in plan.importable if item.urls]
         mark_batch(self.connection, self.scan_job_id, added, batch_id, name)
         self.batch_id = batch_id
+        self.app._scan_mode_register_batch(batch_id)  # feat-gui-52
         self.app._write_console(t("chrome.created_log", name=name, accounts=len(draft.accounts),
                                   urls=plan.total_urls) + "\n")
         self.reload_rows()

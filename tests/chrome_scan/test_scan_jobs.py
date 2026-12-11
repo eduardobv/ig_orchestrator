@@ -44,6 +44,7 @@ from ig_orchestrator.chrome_scan.store import (
     stored_scan,
 )
 from ig_orchestrator.db import connect, init_gui_database
+from ig_orchestrator.gui.chrome_scan.scan_mode import ScanModeMixin
 from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.chrome_scan.table import (
@@ -296,7 +297,7 @@ class _Runner:
         return False
 
 
-class _App(ChromeScanMixin):
+class _App(ChromeScanMixin, ScanModeMixin):
     def __init__(self, conn, db: Path, root: tk.Tk) -> None:
         self.connection = conn
         self.root = root
@@ -304,6 +305,7 @@ class _App(ChromeScanMixin):
         self.process_runner = _Runner()
         self.console: list[str] = []
         self.loaded: list[int] = []
+        self._scan_mode_init()
 
     def _write_console(self, text: str) -> None:
         self.console.append(text)

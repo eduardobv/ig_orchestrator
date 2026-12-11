@@ -187,6 +187,7 @@ class RunControllerMixin:
 
 
     def _load_persisted_draft(self, batch_id: int, draft: BatchDraft) -> None:
+        self._scan_mode_on_batch_loaded(batch_id)  # feat-gui-52
         self.history_readonly = False
         self.batch_name_var.set(draft.batch_name)
         self.default_date_var.set(draft.default_start_now_date)
@@ -209,6 +210,7 @@ class RunControllerMixin:
 
     def _load_historical_batch(self, batch_id: int, draft: BatchDraft) -> None:
         """Open a COMPLETED batch for inspection only."""
+        self._scan_mode_on_batch_loaded(batch_id)  # feat-gui-52
         self.history_readonly = True
         self.batch_name_var.set(draft.batch_name)
         self.default_date_var.set(draft.default_start_now_date)
@@ -593,6 +595,8 @@ class RunControllerMixin:
                 f"Lote {batch_id} finalizado con codigo de salida {exit_code}.\n"
             )
         self._update_pending_button_label()
+        if not account_run and not self.last_run_was_dry_run:
+            self._scan_mode_on_run_finished(batch_id, completed=not cancelled)  # feat-gui-52
         _play_completion_sound(self.root)
 
 

@@ -145,6 +145,7 @@ from ig_orchestrator.gui.batch_accounts.progress import BatchProgressMixin
 from ig_orchestrator.gui.batches.dialog import BatchesDialogMixin
 from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
 from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
+from ig_orchestrator.gui.chrome_scan.scan_mode import ScanModeMixin
 from ig_orchestrator.gui.chrome.menubar import MenubarMixin
 from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
 from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
@@ -203,6 +204,7 @@ def launch_gui(
 class InstagramOrchestratorApp(
     CatalogPanelMixin,
     ChromeScanMixin,
+    ScanModeMixin,
     EditorPanelMixin,
     BatchAccountsPanelMixin,
     BatchProgressMixin,
@@ -269,6 +271,7 @@ class InstagramOrchestratorApp(
         # Easy mode: session-only (never persisted), always off at startup.
         self.easy_mode_var = tk.BooleanVar(value=False)
         self.easy_keys = parse_easy_keys(_gui_setting(connection, EASY_SETTING_KEY, ""))
+        self._scan_mode_init()  # feat-gui-52: «Scan mode», session-only too
         self.active_batch_id: int | None = None
         self.paused_batch_id: int | None = None
         self.cancel_requested = False
@@ -467,6 +470,14 @@ class InstagramOrchestratorApp(
         )
         self.easy_mode_check.grid(row=0, column=13, sticky="e", padx=(12, 0))
         Tooltip(self.easy_mode_check, t("tooltip.easy_mode"))
+        self.scan_mode_check = ttk.Checkbutton(
+            top,
+            textvariable=self.scan_mode_text_var,
+            variable=self.scan_mode_var,
+            command=self._on_scan_mode_toggled,
+        )
+        self.scan_mode_check.grid(row=1, column=13, sticky="e", padx=(12, 0))
+        Tooltip(self.scan_mode_check, t("tooltip.scan_mode"))
 
         body = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
         self.body_region = body
