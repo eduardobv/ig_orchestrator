@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.7.0 - feat-gui-54: marcar como eliminadas las cuentas que el escaneo de Chrome no encuentra
+
+Fecha: 2026-12-12 · Rama: `master`
+
+### Añadido
+* Botón **Marcar como eliminadas (N)…** en la ventana de escaneo (también en escaneos reabiertos) y en *Importar resultado de Chrome…*. Actúa sobre las cuentas *No existe*; en la ventana de escaneo, las filas seleccionadas con fallo tienen preferencia.
+* Reutiliza el flujo del catálogo: destino sugerido (`-Deleted` / `09.DELETED`), cambiar o crear carpeta, diario y deshacer. La fila queda como *No existe · marcada eliminada* y deja de ser candidata.
+
+### Archivos
+* Modificados: `chrome_scan/store.py`, `chrome_scan/MODULE.md`, `gui/chrome_scan/{scan_dialog,mixin,table}.py`, `gui/library/lifecycle_actions.py`, `gui/shared/locales/{es,en}.json`, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v5,arquitectura-v3,plan-v3-features}.md`.
+* Nuevos: `tests/chrome_scan/test_deleted.py`, `tasks/done/v5/feat-gui-54.md`.
+
+### Pruebas
+* `python -m pytest -q` (incluye mover una carpeta en una biblioteca temporal). **No probado:** sobre `G:` real ni con un escaneo real de Chrome.
+
 ## v5.6.0 - feat-gui-53: botón «Copiar username» en el feed «Para ti» de Instagram
 
 Fecha: 2026-12-11 · Rama: `master`

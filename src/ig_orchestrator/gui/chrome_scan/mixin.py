@@ -34,6 +34,7 @@ from ig_orchestrator.chrome_scan.stale_sync import (
 from ig_orchestrator.chrome_scan.private_downloads import record_chrome_downloads
 from ig_orchestrator.chrome_scan.store import (
     delete_scan_job,
+    deleted_usernames,
     list_scan_jobs,
     load_rows,
     load_scan_job,
@@ -299,9 +300,37 @@ class ChromeScanMixin:
             text_box.insert("1.0", clip)
             check()
 
+        def not_found(plan: ImportPlan) -> list[str]:
+            gone = deleted_usernames(self.connection)
+            return [
+                item.result.username
+                for item in plan.accounts
+                if item.result.status == "NOT_FOUND" and item.result.username.casefold() not in gone
+            ]
+
+        def update_delete_button() -> None:
+            names = not_found(state["plan"]) if state["plan"] is not None else []
+            if not names:
+                delete_button.pack_forget()
+                return
+            delete_button.configure(text=t("chrome.mark_deleted", count=len(names)))
+            delete_button.pack(side=tk.LEFT, padx=(0, 18), before=create_button)
+
+        def mark_deleted() -> None:
+            plan = state["plan"]
+            if plan is None:
+                return
+            try:  # the saved scan keeps these results even if no batch is created
+                record_result(self.connection, plan.scan)
+            except sqlite3.Error:
+                pass
+            if self._mark_deleted_for(not_found(plan), parent=window):
+                update_delete_button()
+
         def check() -> None:
             state["plan"] = None
             create_button.configure(state="disabled")
+            update_delete_button()
             try:
                 plan, suggested = self._chrome_scan_plan_from_text(text_box.get("1.0", tk.END))
             except ResultError as exc:
@@ -310,6 +339,7 @@ class ChromeScanMixin:
             state["plan"] = plan
             name_var.set(suggested)
             show(self._chrome_preview_text(plan))
+            update_delete_button()
             if plan.total_urls:
                 create_button.configure(state="normal")
 
@@ -338,6 +368,7 @@ class ChromeScanMixin:
         create_button = ttk.Button(bottom, text=t("chrome.create"), command=create, state="disabled")
         create_button.pack(side=tk.LEFT, padx=(0, 6))
         ttk.Button(bottom, text=t("chrome.cancel"), command=window.destroy).pack(side=tk.LEFT)
+        delete_button = ttk.Button(bottom, command=mark_deleted)  # packed when a result has «No existe»
         text_box.focus_set()
 
     def _chrome_scan_plan_from_text(self, text: str) -> tuple[ImportPlan, str]:

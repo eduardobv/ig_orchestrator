@@ -19,6 +19,8 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 
 | `private_downloads.py` | URLs de cuentas privadas que bajó Chrome → COMPLETED con sus archivos al crear el lote; tabla `chrome_downloads` (feat-gui-51) |
 
+Tras el escaneo, las cuentas `NOT_FOUND` se pueden marcar como eliminadas desde la GUI (feat-gui-54; `store.deleted_usernames`, disco en `library/account_lifecycle.py`).
+
 Tests: `tests/chrome_scan/`.
 
 Reparto GUI/script, contrato y reglas: `CLAUDE.md` de esta carpeta.

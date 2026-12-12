@@ -433,6 +433,17 @@ def mark_batch(connection: Connection, scan_job_id: int, usernames: list[str], b
     connection.commit()
 
 
+# ------------------------------------------------------------------ deleted accounts
+def deleted_usernames(connection: Connection) -> set[str]:
+    """Usernames (casefold) already marked as deleted in the catalog (feat-gui-54)."""
+
+    rows = connection.execute(
+        "SELECT a.username FROM catalog_accounts a JOIN catalog_account_statuses s ON s.id = a.status_id"
+        " WHERE s.code = 'DELETED'"
+    ).fetchall()
+    return {str(r[0]).casefold() for r in rows}
+
+
 # ------------------------------------------------------------------ scanned recently
 def last_scans(connection: Connection) -> dict[str, str]:
     """``username (casefold) -> last scanned_at`` over every scan job (errors and pending excluded)."""

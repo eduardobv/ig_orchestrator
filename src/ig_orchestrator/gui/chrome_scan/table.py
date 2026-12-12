@@ -25,6 +25,7 @@ TICK_ON = "☑"
 TICK_OFF = "☐"
 TICK_NONE = "–"  # not available for a new run (no longer a candidate)
 QUEUED = "QUEUED"  # pseudo status: sent in the run that is going on
+NOT_FOUND = "NOT_FOUND"  # the profile page does not exist: the usual sign of a deleted account
 
 
 @dataclass(slots=True)
@@ -43,6 +44,7 @@ class TableRow:
     on_disk: int = 0
     batch_name: str = ""
     notes: str = ""
+    deleted: bool = False  # already marked as deleted in the catalog (feat-gui-54)
 
     @property
     def processed(self) -> bool:
@@ -61,6 +63,7 @@ def build_rows(
     last_scans: dict[str, str],
     recent: set[str],
     running_run: str = "",
+    deleted: set[str] = frozenset(),
 ) -> list[TableRow]:
     """Table rows: the saved job order when there is one (plus new candidates), else the candidates."""
 
@@ -90,6 +93,7 @@ def build_rows(
                 on_disk=item.on_disk,
                 batch_name=item.batch_name,
                 notes=item.notes,
+                deleted=key in deleted,
             )
         )
     for candidate in candidates:
@@ -135,7 +139,7 @@ def row_values(row: TableRow, ticked: bool) -> tuple[str, ...]:
     return (
         (TICK_ON if ticked else TICK_OFF) if row.selectable else TICK_NONE,
         row.username,
-        status_text(row.status),
+        f"{status_text(row.status)} · {t('chrome.st.deleted')}" if row.deleted else status_text(row.status),
         "✔" if row.processed else "",
         stories_text(row),
         str(row.urls_post) if ok else "",
@@ -161,6 +165,22 @@ def row_tags(row: TableRow) -> tuple[str, ...]:
     if not row.selectable:
         tags.append("unavailable")
     return tuple(tags)
+
+
+def deletion_targets(rows: list[TableRow], marked: list[int]) -> list[str]:
+    """Usernames «Marcar como eliminadas» acts on (feat-gui-54).
+
+    The marked rows the scan could not read (any status but OK) or, when none is marked, every
+    «No existe» row. Accounts already marked as deleted are left out.
+    """
+
+    def usable(row: TableRow) -> bool:
+        return row.processed and row.status != "OK" and not row.deleted
+
+    chosen = [rows[i] for i in marked if usable(rows[i])]
+    if not chosen:
+        chosen = [r for r in rows if usable(r) and r.status == NOT_FOUND]
+    return [r.username for r in chosen]
 
 
 def summary_counts(rows: list[TableRow], ticked: set[int]) -> dict[str, int]:

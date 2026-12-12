@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-54 · Marcar como eliminadas las cuentas que el escaneo no encuentra | v5.7.0 | [Feat gui-54](#feat-gui-54--marcar-eliminadas-tras-el-escaneo-v570) |
 
 ---
 
@@ -281,3 +282,12 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 
 **Cómo probarlo:** reinstala el script (`userscript/tampermonkey-save-url.js`, versión 3.8.0) en Tampermonkey, abre la página principal, haz scroll y pulsa el icono: debe salir «Copiado a portapapeles» y el portapapeles tener solo el username. Si no se encuentra, avisa «No se encontró el username».
 
+## Feat gui-54 · Marcar eliminadas tras el escaneo (v5.7.0)
+
+**Qué es:** las cuentas que Chrome no encuentra (*No existe*) se pueden marcar como eliminadas y mover a su carpeta desde la propia ventana del escaneo.
+
+**Dónde está:** botón **Marcar como eliminadas (N)…**, abajo a la izquierda de *Preparar escaneo en Chrome* (y en *Importar resultado de Chrome…*).
+
+**Ejemplo:** escaneas 20 cuentas y 2 salen *No existe*. Pulsa el botón: cada una trae su destino propuesto (`Modelo-Deleted` si existe; si no, `09.DELETED`). Selecciona una fila > **Cambiar destino…** para elegir o crear otra carpeta. **Ejecutar**.
+
+**Cómo probarlo:** reabre un escaneo con alguna cuenta *No existe* (*Catálogo > Escaneos de Chrome guardados…*), comprueba antes en Chrome que el perfil de verdad no existe, márcala y revisa que la carpeta se movió. Para deshacer: historial de operaciones de disco.

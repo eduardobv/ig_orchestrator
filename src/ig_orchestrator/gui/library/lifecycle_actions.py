@@ -45,26 +45,30 @@ class AccountLifecycleActionsMixin:
             return
         self._mark_deleted_for([username])
 
-    def _mark_deleted_for(self, usernames: list[str]) -> None:
+    def _mark_deleted_for(self, usernames: list[str], parent: tk.Misc | None = None) -> bool:
+        """Destination dialog + move + status. ``True`` when it was executed."""
+
+        parent = parent or self.root
         if not self._fsops_guard():
-            return
+            return False
         ids, unknown = self._accounts_by_username(usernames)
         if unknown:
-            messagebox.showwarning(t("life.title"), t("life.unknown", names=", ".join(unknown[:15])), parent=self.root)
+            messagebox.showwarning(t("life.title"), t("life.unknown", names=", ".join(unknown[:15])), parent=parent)
         if not ids:
-            return
+            return False
         service = self._lifecycle()
-        lifecycle = choose_delete_plan(self.root, service, ids)
+        lifecycle = choose_delete_plan(parent, service, ids)
         if lifecycle is None:
-            return
+            return False
         try:
             service.execute_mark_deleted(lifecycle)
         except FsOpsError as exc:
-            messagebox.showerror(t("life.title"), str(exc), parent=self.root)
-            return
+            messagebox.showerror(t("life.title"), str(exc), parent=parent)
+            return False
         self._write_console(f"{lifecycle.plan.title}: OK\n")
         self._set_status(lifecycle.plan.title)
         self._after_fsops_change()
+        return True
 
     def _catalog_mark_many_deleted(self) -> None:
         window = tk.Toplevel(self.root)

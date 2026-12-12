@@ -53,6 +53,7 @@ from ig_orchestrator.chrome_scan.store import (
     add_candidates,
     create_scan_job,
     default_selection,
+    deleted_usernames,
     finish_run,
     last_scans,
     load_rows,
@@ -75,6 +76,7 @@ from ig_orchestrator.gui.chrome_scan.table import (
     WIDTHS,
     TableRow,
     build_rows,
+    deletion_targets,
     row_tags,
     row_values,
     summary_counts,
@@ -254,6 +256,7 @@ class ChromeScanDialog:
         tree.configure(yscrollcommand=scroll.set)
         tree.bind("<ButtonRelease-1>", self.on_click)
         tree.bind("<space>", lambda _e: self.toggle_marked())
+        tree.bind("<<TreeviewSelect>>", lambda _e: self.update_delete_button())
         self.resort = bind_treeview_sort(tree, COLUMNS, title_for=lambda c: t(f"chrome.col.{c}"))
 
         # ------- run status, link code
@@ -300,6 +303,7 @@ class ChromeScanDialog:
             value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"}
         )
         ttk.Checkbutton(bottom, text=t("chrome.bridge_confirm"), variable=self.confirm_var).pack(side=tk.LEFT)
+        self.delete_button = ttk.Button(bottom, command=self.mark_deleted)  # packed when there is something to mark
         self.close_button = ttk.Button(bottom, text=t("chrome.close"), command=self.on_close)
         self.close_button.pack(side=tk.RIGHT)
         self.disconnect_button = ttk.Button(bottom, text=t("chrome.bridge_stop"), command=self.disconnect)
@@ -343,6 +347,7 @@ class ChromeScanDialog:
             last_scans=last_scans(self.connection),
             recent=self._recent(),
             running_run=self.run_job_id,
+            deleted=deleted_usernames(self.connection),
         )
         self.redraw()
 
@@ -384,6 +389,38 @@ class ChromeScanDialog:
         can_start = counts["ticked"] > 0 and not busy
         self.start_button.state(["!disabled"] if can_start else ["disabled"])
         self.generate_button.state(["!disabled"] if can_start else ["disabled"])
+        self.update_delete_button()
+
+    # ------------------------------------------------------------ deleted accounts
+    def deletion_targets(self) -> list[str]:
+        return deletion_targets(self.rows, [int(i) for i in self.tree.selection()])
+
+    def update_delete_button(self) -> None:
+        names = self.deletion_targets()
+        if not names:
+            self.delete_button.pack_forget()
+            return
+        busy = self.running or bool(self.sync_state["running"])
+        self.delete_button.configure(text=t("chrome.mark_deleted", count=len(names)))
+        self.delete_button.state(["disabled"] if busy else ["!disabled"])
+        self.delete_button.pack(side=tk.LEFT, padx=(12, 0))
+
+    def mark_deleted(self) -> None:
+        """The catalog «mark as deleted» flow (destination, preview, move) for the scanned accounts."""
+
+        names = self.deletion_targets()
+        if self.running or self.sync_state["running"] or not names:
+            return
+        if not self.app._mark_deleted_for(names, parent=self.window):
+            return
+        gone = deleted_usernames(self.connection)
+        self.refresh_plan()  # deleted accounts are no longer candidates
+        self.first_spin.configure(to=self.plan.account_limit)
+        self.ticked &= {c.account_id for c in self.plan.candidates}
+        self.reload_rows()
+        self.refresh_options()
+        self.show_stale()
+        self.say(t("chrome.marked_deleted", count=sum(1 for n in names if n.casefold() in gone)), GOOD)
 
     def set_tick(self, row: TableRow, value: bool) -> bool:
         if not row.selectable or row.account_id is None:
@@ -654,6 +691,9 @@ class ChromeScanDialog:
                        urls=counts["urls"], pending=counts["pending"]))
         if scan.aborted:
             lines.append(t("chrome.resume_hint"))
+        missing = deletion_targets(self.rows, [])
+        if missing:
+            lines.append(t("chrome.not_found_hint", count=len(missing)))
         self.say("\n".join(lines), WARN if scan.aborted else GOOD)
         self.detail.set("")
         self._show_batch_section_if_needed()
