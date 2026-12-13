@@ -52,7 +52,7 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Nuevo lote** | Limpia el editor y la tabla para empezar un lote nuevo (nombre y fecha por defecto). |
 | **Registrar / actualizar lote** | Guarda el lote actual en la base de datos como borrador (DRAFT) o actualiza el existente. |
 | **Lotes / ejecuciones…** | Modal con los lotes guardados y su estado (pendiente, en ejecución, completado, ejecutado en otra instancia…). Abrir, continuar o consultar un lote. |
-| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas, ya en disco, stories, bajadas en Chrome de cuentas privadas —entran completadas—, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
+| **Importar resultado de Chrome…** | Modal para pegar el resultado del escaneo de Chrome (`ig-scan-result/1`): vista previa por cuenta (URLs nuevas; ya en disco, que incluye las publicaciones completadas en lotes anteriores de esa cuenta —si borraste sus archivos, añade la URL a mano—, stories, bajadas en Chrome de cuentas privadas —entran completadas—, avisos), nombre del lote y **Crear lote**; el lote queda guardado y se ofrece abrirlo, listo para RUN. Las cuentas con error (`OWNER_MISMATCH`, `NOT_FOUND`…) no entran y se listan. |
 | **Salir** | Cierra la app. |
 
 ### Edición

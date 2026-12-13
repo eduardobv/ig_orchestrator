@@ -97,6 +97,8 @@ Si algo se interrumpe:
 * Si Chrome vio un owner id que el catálogo no tenía, te ofrece guardarlo.
 * Si no hay nada nuevo, no crea lote.
 
+**Publicaciones ya descargadas (v5.7.1):** además de lo que hay en disco, se descartan las publicaciones que ya se completaron en un lote anterior de la misma cuenta (fijados antiguos y carruseles que antes se volvían a bajar). Se cuentan como *ya en disco*. Si borraste esos archivos y los quieres otra vez, añade la URL a mano en un lote.
+
 ### 1.7 Cómo probarlo
 
 1. Escanea **una** cuenta que acabes de descargar: el resultado debe ser «No hay URLs nuevas».

@@ -19,8 +19,10 @@ _ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 _DIGITS = re.compile(r"^\d+$")
 OK_STATUS = "OK"
 # A carousel post has the id of the *post*, but its files on disk carry the ids of the *slides*,
-# which Instagram allocates a few seconds earlier (1.5-54 s measured). A post is therefore treated as
-# already on disk when a post/reel file of the account has an id within this window below it.
+# which Instagram allocates earlier. A post is therefore treated as already on disk when a post/reel file
+# of the account has an id within this window below it. The window does not cover every case (3.9 % of
+# 16,661 logged posts are further apart, up to days): posts the app downloaded before are recognised by
+# ``_completed_media_ids``; the window is only for files that did not come through a batch.
 CAROUSEL_WINDOW_SECONDS = 180
 _CAROUSEL_WINDOW_IDS = (CAROUSEL_WINDOW_SECONDS * 1000) << 23  # an id is (milliseconds << 23)
 NOT_IMPORTED_STATUSES = {"OWNER_MISMATCH", "NOT_FOUND", "PRIVATE_NO_ACCESS", "CUTOFF_NOT_REACHED", "ERROR"}
@@ -272,6 +274,23 @@ def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, lis
     return ids, str(row[1]), publications
 
 
+def _completed_media_ids(connection: Connection, username: str) -> set[int]:
+    """Post ids of the account's URLs already COMPLETED in any batch (exact, unlike the file ids)."""
+
+    rows = connection.execute(
+        """
+        SELECT DISTINCT u.url
+        FROM batch_urls u
+        JOIN batch_url_statuses s ON s.id = u.status_id
+        JOIN batch_accounts b ON b.id = u.batch_account_id
+        JOIN catalog_accounts a ON a.id = b.catalog_account_id
+        WHERE a.username = ? COLLATE NOCASE AND s.code = 'COMPLETED'
+        """,
+        (username,),
+    ).fetchall()
+    return {key[0] for key in (publication_key(str(r[0])) for r in rows) if key}
+
+
 def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
     """Exact id, or a carousel whose slides (ids just below the post id) are on disk."""
 
@@ -282,7 +301,11 @@ def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
 
 
 def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list[str] | None = None) -> ImportPlan:
-    """Per account: new URLs (not on disk, carousels folded, result order kept) or the reason it is left out."""
+    """Per account: new URLs (carousels folded, result order kept) or the reason it is left out.
+
+    A URL is not new when it is on disk or the app already completed it for that account (both counted
+    in ``already_on_disk``).
+    """
 
     items: list[AccountImport] = []
     interrupted: list[str] = []
@@ -297,6 +320,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             items.append(item)
             continue
         seen: set[int] = set()
+        completed = _completed_media_ids(connection, account.username)
         url_ids = {k[0] for k in map(publication_key, account.urls) if k}
         chrome_by_id = {
             key[0]: files
@@ -312,7 +336,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             if media_id in seen:
                 continue
             seen.add(media_id)
-            if on_disk(media_id, known_ids, publications):
+            if media_id in completed or on_disk(media_id, known_ids, publications):
                 item.already_on_disk += 1
                 continue
             item.urls.append(canonical)

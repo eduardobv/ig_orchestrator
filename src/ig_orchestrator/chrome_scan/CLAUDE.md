@@ -29,6 +29,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 ## Reglas
 - «Sincronizar con disco» del diálogo: **nunca** sincroniza carpeta/biblioteca entera ni cierra la modal; solo las cuentas de `plan.stale`, en un hilo con su propia conexión. El aviso de desfasado depende de `indexed_at`: por eso el ámbito `ACCOUNTS` relee aunque el `mtime` no cambie.
 - Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
+- **Ya descargado = historial o disco:** `plan_import` salta primero las publicaciones `COMPLETED` en `batch_urls` de la cuenta (`_completed_media_ids`, v5.7.1); la ventana de ids de abajo solo cubre lo que no pasó por un lote.
 - **Carruseles:** los ficheros llevan los ids de las diapositivas, no el del post; `plan_import`/`on_disk` aceptan un post como ya descargado si hay un post/reel (kind 0/1) hasta 180 s por debajo de su id. No cambiar a comparación solo por id exacto.
 - `download_stories` del lote importado **siempre False** (las stories las baja Chrome).
 - **Cuentas privadas (feat-gui-51):** el bot nunca puede con sus posts. Lo que Chrome bajó entra en el lote COMPLETED (`private_downloads.py`); lo demás lo baja la ejecución por HTTP (`HttpFallbackCoordinator.download_private`, enrutado en `AccountOrchestrator._attempt`). Los códigos largos (~39) se decodifican con sus 11 primeros caracteres en todos lados.

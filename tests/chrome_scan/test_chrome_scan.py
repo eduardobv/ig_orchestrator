@@ -324,6 +324,31 @@ def test_carousel_posts_whose_slides_are_on_disk_are_not_new(db):
     assert first.urls == urls[3:]  # the story-adjacent post and the far one are new
 
 
+def test_posts_completed_in_a_previous_batch_are_not_new(db):
+    """Real case (batch 398): pinned carousels whose slide ids are far below the post id came back every scan."""
+
+    conn, _, _, _ = db
+    done = 4042460621241374238
+    pending = 4038915297838832914
+    failed = 3924301892360343269
+    urls = [f"https://www.instagram.com/p/{_shortcode(i)}/" for i in (done, pending, failed)]
+    scan = parse_result(_result("j", [{"username": "murbovision", "status": "OK", "urls": urls}]))
+    batch_id = create_empty_draft_batch(conn, "previous")
+    save_batch_draft(build_draft(plan_import(conn, scan), "previous", "2026-12-01"), conn, batch_id=batch_id)
+    for url, status in ((urls[0], "COMPLETED"), (urls[2], "FAILED_FINAL")):
+        conn.execute(
+            "UPDATE batch_urls SET url = ?, status_id = (SELECT id FROM batch_url_statuses WHERE code = ?)"
+            " WHERE url = ?",
+            (url.replace("/p/", "/reel/"), status, url),  # /p/ and /reel/ are the same post
+        )
+    conn.commit()
+    first = plan_import(conn, scan).accounts[0]
+    assert first.urls == urls[1:]  # only the completed one is left out
+    assert first.already_on_disk == 1
+    other = parse_result(_result("j", [{"username": "reels_only", "status": "OK", "urls": urls[:1]}]))
+    assert plan_import(conn, other).accounts[0].urls == urls[:1]  # the history is per account
+
+
 def test_on_disk_window_is_below_the_post_only():
     from ig_orchestrator.chrome_scan.result import on_disk
 

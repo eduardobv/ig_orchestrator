@@ -5,7 +5,7 @@ Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (f
 | Archivo | Qué hace |
 |---|---|
 | `job.py` | `plan_job` elige cuentas (ENABLED, sin `07.QUARANTINE`, con ficheros en disco), corte `max(kind 0/1)`, tope 1–50 (favoritas: 1–número de favoritas, `account_limit`, feat-gui-48); `JobPlan.to_dict` = `ig-scan-job/1`; `save_job_file` → `data/chrome_jobs/<job_id>.json` |
-| `result.py` | `parse_result` valida `ig-scan-result/1` y el `job_id`; `plan_import` descarta lo ya en disco y pliega carruseles; `build_draft` (stories siempre off, repetidas unidas); `save_owner_ids`; `suggest_batch_name` |
+| `result.py` | `parse_result` valida `ig-scan-result/1` y el `job_id`; `plan_import` descarta lo ya en disco o ya completado en un lote y pliega carruseles; `build_draft` (stories siempre off, repetidas unidas); `save_owner_ids`; `suggest_batch_name` |
 
 Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base 64 (`A-Za-z0-9-_`). `result.py` importa `gui.draft` dentro de `build_draft` para evitar un import circular. Fase 2 (runner en el userscript): `userscript/` (feat-gui-43). Fases 3–4 (puente HTTP, verificar recientes): `tasks/spikes/prompts_chrome_batch_automation.md`.
 

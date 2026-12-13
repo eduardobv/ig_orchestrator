@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.7.1 - fix: el escaneo de Chrome volvía a pedir publicaciones ya descargadas
+
+Fecha: 2026-12-13 · Rama: `master`
+
+### Corregido
+* Al importar el escaneo se descartan las URLs que ya están **completadas** en un lote anterior de la misma cuenta (se cuentan como *ya en disco*). Antes, los fijados antiguos y algunos carruseles se volvían a bajar en cada escaneo: en disco quedan los ids de las diapositivas y la ventana de 180 s no siempre alcanza (lote 398: 69 archivos duplicados de 14 publicaciones).
+* Contrapartida: si esos archivos se borran o se pierden, el escaneo ya no los vuelve a pedir; hay que añadir la URL a mano.
+
+### Archivos
+* Modificados: `chrome_scan/{result.py,CLAUDE.md,MODULE.md}`, `tests/chrome_scan/test_chrome_scan.py`, versión, `CLAUDE.md`, `docs/{manual-usuario,tutorial-v5,arquitectura-v3}.md`, `tasks/done/v4/feat-gui-42.md`.
+* Nuevo: `tasks/spikes/spike_duplicados_escaneo_chrome.md` (análisis y medidas).
+
+### Pruebas
+* `python -m pytest -q`. **No probado:** un escaneo real de Chrome posterior al cambio.
+
 ## v5.7.0 - feat-gui-54: marcar como eliminadas las cuentas que el escaneo de Chrome no encuentra
 
 Fecha: 2026-12-12 · Rama: `master`
