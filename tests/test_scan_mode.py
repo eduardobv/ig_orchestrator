@@ -101,3 +101,17 @@ def test_untick_asks_before_discarding(monkeypatch) -> None:
     monkeypatch.setattr(scan_mode.messagebox, "askyesno", lambda *a, **k: True)
     app._on_scan_mode_toggled()
     assert not app.scan_mode_var.get() and len(app.scan_prepared) == 0
+
+
+def test_catalog_menu_adds_and_removes_prepared_accounts() -> None:
+    app = _Fake()
+    app.scan_mode_var.set(True)
+    app._scan_mode_paint = lambda: None
+    app._scan_mode_update_label = lambda: None
+    app.selected = ["Alice", "bob"]
+    app._scan_mode_menu_add()
+    assert app.scan_prepared.usernames() == ["Alice", "bob"]
+    app.selected = ["alice"]
+    app._scan_mode_menu_remove()
+    assert app.scan_prepared.usernames() == ["bob"]
+    assert app.refreshed == 1

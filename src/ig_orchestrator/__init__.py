@@ -1,3 +1,3 @@
 """Instagram manual download orchestrator package."""
 
-__version__ = "5.7.2"
+__version__ = "5.8.0"

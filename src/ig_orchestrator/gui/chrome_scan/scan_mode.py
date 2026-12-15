@@ -130,6 +130,27 @@ class ScanModeMixin:
         else:
             self._scan_mode_paint()
 
+    def _scan_mode_menu_add(self) -> None:
+        """Catalog menu «Añadir al scan»: the selected accounts join the prepared ones (feat-gui-55)."""
+
+        if not self._scan_mode_on():
+            self._set_status(t("scan_mode.menu_off"))
+            return
+        if self.scan_prepared.add_many(self._selected_catalog_usernames()):
+            self._scan_mode_update_label()
+            self._scan_mode_paint()
+
+    def _scan_mode_menu_remove(self) -> None:
+        """Catalog menu «Quitar del scan»: the selected accounts leave the prepared ones (feat-gui-55)."""
+
+        if not self._scan_mode_on():
+            self._set_status(t("scan_mode.menu_off"))
+            return
+        removed = sum(1 for name in self._selected_catalog_usernames() if self.scan_prepared.discard(name))
+        if removed:
+            self._scan_mode_update_label()
+            self._refresh_catalog()
+
     def _scan_mode_clicked_username(self, event: tk.Event | None) -> str:
         if event is None or not hasattr(event, "y"):
             return ""

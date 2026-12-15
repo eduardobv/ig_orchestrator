@@ -236,6 +236,20 @@ def start_run(
     return run_job_id
 
 
+def remove_pending_accounts(connection: Connection, scan_job_id: int, usernames: list[str]) -> int:
+    """Take accounts out of a saved scan job (feat-gui-55). Only rows still ``PENDING`` are removed."""
+
+    removed = 0
+    for username in usernames:
+        cursor = connection.execute(
+            "DELETE FROM chrome_scan_job_accounts WHERE scan_job_id = ? AND status = ? AND username = ? COLLATE NOCASE",
+            (scan_job_id, PENDING, username),
+        )
+        removed += cursor.rowcount
+    connection.commit()
+    return removed
+
+
 def save_selection(connection: Connection, scan_job_id: int, account_ids: list[int]) -> None:
     chosen = set(account_ids)
     for row in load_rows(connection, scan_job_id):

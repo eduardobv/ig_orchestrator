@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.8.0 - feat: abrir cuentas del escaneo en Chrome (doble clic) y añadir/quitar cuentas del scan (feat-gui-55)
+
+Fecha: 2026-12-15 · Rama: `master`
+
+### Añadido
+* Ventana de escaneo: doble clic en una cuenta abre su perfil en Chrome; clic derecho: *Abrir en Chrome* y *Quitar del scan* (solo sin escanear; sale también del escaneo guardado y del Modo scan).
+* Catálogo: *Añadir al scan* / *Quitar del scan* en el clic derecho (Modo scan activo).
+
+### Archivos
+Modificados: `chrome_scan/store.py`, `gui/chrome_scan/{scan_dialog,scan_mode,table}.py`, `gui/catalog/panel.py`, locales es/en, docs. Nuevos: `tests/chrome_scan/test_scan_edit.py`, `tasks/done/v5/feat-gui-55.md`.
+
+### Pruebas
+`python -m pytest -q`: 1114 passed, 1 skipped. No probado con Chrome real.
+
 ## v5.7.2 - fix: «Probar sesión» y la descarga por HTTP fallaban con una cookie válida
 
 Fecha: 2026-12-15 · Rama: `master`

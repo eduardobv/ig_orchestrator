@@ -282,6 +282,8 @@ class CatalogPanelMixin:
         menu.add_command(
             label=t("chrome.verify_recent"), command=lambda: self._chrome_scan_prepare(recent_check=48)
         )
+        menu.add_command(label=t("scan_mode.menu_add"), command=self._scan_mode_menu_add)  # feat-gui-55
+        menu.add_command(label=t("scan_mode.menu_remove"), command=self._scan_mode_menu_remove)
         menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         menu.add_separator()
         # 6. Destructive, on its own

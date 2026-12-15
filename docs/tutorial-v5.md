@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-55 · Doble clic para abrir en Chrome y quitar cuentas del scan | v5.8.0 | [Feat gui-55](#feat-gui-55--abrir-en-chrome-y-quitar-del-scan-v580) |
 | gui-54 · Marcar como eliminadas las cuentas que el escaneo no encuentra | v5.7.0 | [Feat gui-54](#feat-gui-54--marcar-eliminadas-tras-el-escaneo-v570) |
 
 ---
@@ -293,3 +294,18 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 **Ejemplo:** escaneas 20 cuentas y 2 salen *No existe*. Pulsa el botón: cada una trae su destino propuesto (`Modelo-Deleted` si existe; si no, `09.DELETED`). Selecciona una fila > **Cambiar destino…** para elegir o crear otra carpeta. **Ejecutar**.
 
 **Cómo probarlo:** reabre un escaneo con alguna cuenta *No existe* (*Catálogo > Escaneos de Chrome guardados…*), comprueba antes en Chrome que el perfil de verdad no existe, márcala y revisa que la carpeta se movió. Para deshacer: historial de operaciones de disco.
+
+
+---
+
+## Feat gui-55 · Abrir en Chrome y quitar del scan (v5.8.0)
+
+**Qué hace:** en la ventana de escaneo, doble clic en una cuenta (en cualquier columna menos la casilla) abre su perfil de Instagram en Chrome; sirve también para las eliminadas o «No existe». Clic derecho: **Abrir en Chrome** y **Quitar del scan**. En el catálogo, con *Modo scan* activo, el clic derecho tiene **Añadir al scan** y **Quitar del scan**.
+
+**Reglas:** «Quitar del scan» solo vale para cuentas sin escanear; las quita de la tabla, del escaneo guardado y de las cuentas preparadas del Modo scan. Las ya escaneadas se quedan (son historial).
+
+### Cómo probarlo
+1. Modo scan, prepara 3 cuentas, *Preparar escaneo en Chrome…*.
+2. Doble clic en una cuenta: se abre en Chrome.
+3. Clic derecho > *Quitar del scan*: desaparece y deja de estar en azul en el catálogo.
+4. Pruebas: `python -m pytest tests/chrome_scan/test_scan_edit.py tests/test_scan_mode.py -q`.

@@ -183,6 +183,12 @@ def deletion_targets(rows: list[TableRow], marked: list[int]) -> list[str]:
     return [r.username for r in chosen]
 
 
+def removable_usernames(rows: list[TableRow], marked: list[int]) -> list[str]:
+    """Usernames «Quitar del scan» acts on (feat-gui-55): marked rows not scanned yet."""
+
+    return [rows[i].username for i in marked if 0 <= i < len(rows) and not rows[i].processed]
+
+
 def summary_counts(rows: list[TableRow], ticked: set[int]) -> dict[str, int]:
     return {
         "total": len(rows),

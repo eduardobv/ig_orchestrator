@@ -63,6 +63,7 @@ from ig_orchestrator.chrome_scan.store import (
     record_account,
     record_result,
     recently_scanned,
+    remove_pending_accounts,
     save_selection,
     start_run,
     stored_scan,
@@ -77,13 +78,14 @@ from ig_orchestrator.gui.chrome_scan.table import (
     TableRow,
     build_rows,
     deletion_targets,
+    removable_usernames,
     row_tags,
     row_values,
     summary_counts,
 )
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.gui.i18n import t
-from ig_orchestrator.gui.shared.helpers import _gui_setting
+from ig_orchestrator.gui.shared.helpers import _gui_setting, _instagram_profile_url, _open_chrome_tab
 from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
 
 CONFIRM_SETTING = "chrome.confirm_before_save"
@@ -256,6 +258,11 @@ class ChromeScanDialog:
         tree.configure(yscrollcommand=scroll.set)
         tree.bind("<ButtonRelease-1>", self.on_click)
         tree.bind("<space>", lambda _e: self.toggle_marked())
+        tree.bind("<Double-Button-1>", self.on_double_click)  # feat-gui-55
+        tree.bind("<Button-3>", self.on_right_click)
+        self.menu = tk.Menu(window, tearoff=False)
+        self.menu.add_command(label=t("chrome.menu_open"), command=self.open_marked_in_chrome)
+        self.menu.add_command(label=t("chrome.menu_remove"), command=self.remove_from_scan)
         tree.bind("<<TreeviewSelect>>", lambda _e: self.update_delete_button())
         self.resort = bind_treeview_sort(tree, COLUMNS, title_for=lambda c: t(f"chrome.col.{c}"))
 
@@ -446,6 +453,61 @@ class ChromeScanDialog:
         if self.set_tick(row, row.account_id not in self.ticked):
             self._update_row(int(iid))
             self.update_counts()
+
+    # ------------------------------------------------- open in Chrome / remove (feat-gui-55)
+    def on_double_click(self, event: tk.Event) -> None:
+        if self.tree.identify_region(event.x, event.y) != "cell" or self.tree.identify_column(event.x) == "#1":
+            return
+        iid = self.tree.identify_row(event.y)
+        if iid:
+            self.open_in_chrome(self.rows[int(iid)].username)
+
+    def open_in_chrome(self, username: str) -> None:
+        if _open_chrome_tab(_instagram_profile_url(username)):
+            self.say(t("chrome.opened_profile", username=username), INFO)
+        else:
+            self.say(t("chrome.open_profile_failed", username=username), BAD)
+
+    def open_marked_in_chrome(self) -> None:
+        for iid in self.tree.selection()[:10]:  # a few tabs at most
+            self.open_in_chrome(self.rows[int(iid)].username)
+
+    def on_right_click(self, event: tk.Event) -> None:
+        iid = self.tree.identify_row(event.y)
+        if not iid:
+            return
+        if iid not in self.tree.selection():
+            self.tree.selection_set(iid)
+        removable = bool(self.removable_targets()) and not self.running and not self.sync_state["running"]
+        self.menu.entryconfigure(1, state="normal" if removable else "disabled")
+        self.menu.tk_popup(event.x_root, event.y_root)
+
+    def removable_targets(self) -> list[str]:
+        return removable_usernames(self.rows, [int(i) for i in self.tree.selection()])
+
+    def remove_from_scan(self) -> None:
+        """Take the marked accounts (not scanned yet) out of this scan and out of «Scan mode»."""
+
+        names = self.removable_targets()
+        if not names or self.running or self.sync_state["running"]:
+            return
+        gone = {n.casefold() for n in names}
+        removed_ids = {c.account_id for c in self.plan.candidates if c.username.casefold() in gone}
+        self.plan.candidates = [c for c in self.plan.candidates if c.username.casefold() not in gone]
+        self.ticked -= removed_ids
+        self.account_ids = [i for i in self.account_ids if i not in removed_ids]
+        if self.scan_job_id is not None:
+            remove_pending_accounts(self.connection, self.scan_job_id, names)
+        prepared = getattr(self.app, "scan_prepared", None)
+        if prepared is not None:
+            for name in names:
+                prepared.discard(name)
+            self.app._scan_mode_update_label()
+        self.first_spin.configure(to=self.plan.account_limit)
+        self.reload_rows()
+        self.refresh_options()
+        self._refresh_catalog()
+        self.say(t("chrome.removed_from_scan", count=len(names)), GOOD)
 
     def toggle_marked(self) -> None:
         marked = [int(i) for i in self.tree.selection()]
