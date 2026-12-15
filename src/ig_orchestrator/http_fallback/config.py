@@ -48,7 +48,7 @@ class HttpFallbackConfig:
     csrftoken: str = ""
     app_id: str = "936619743392459"
     user_agent: str = DEFAULT_HTTP_USER_AGENT
-    api_host: str = "i.instagram.com"
+    api_host: str = "www.instagram.com"
 
     @property
     def active(self) -> bool:
@@ -96,7 +96,7 @@ class HttpFallbackConfig:
             csrftoken=rs.http_csrftoken.strip(),
             app_id=rs.http_app_id.strip() or "936619743392459",
             user_agent=rs.http_user_agent.strip() or DEFAULT_HTTP_USER_AGENT,
-            api_host=rs.http_api_host.strip() or "i.instagram.com",
+            api_host=rs.http_api_host.strip() or "www.instagram.com",
         )
 
 

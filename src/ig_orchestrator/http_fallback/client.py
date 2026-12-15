@@ -127,6 +127,10 @@ class InstagramHttpClient:
             "cookie": cookie,
             "origin": "https://www.instagram.com",
             "referer": "https://www.instagram.com/",
+            # www.instagram.com answers the web API only to same-origin browser requests.
+            "sec-fetch-dest": "empty",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-site": "same-origin",
             "user-agent": self._config.user_agent,
             "x-ig-app-id": self._config.app_id,
         }
@@ -161,6 +165,9 @@ class InstagramHttpClient:
         if _is_session_problem(str(data.get("message", ""))):
             raise HttpFallbackError(KIND_SESSION, SESSION_ADVICE, status)
         items = data.get("items") or []
+        if not items and data.get("status") == "fail":
+            # An unrecognised session gets a generic 200 {"status": "fail"}.
+            raise HttpFallbackError(KIND_SESSION, SESSION_ADVICE, status)
         if not items:
             raise HttpFallbackError(KIND_NOT_FOUND, "Instagram: sin contenido.", status)
         files = extract_media_files(items[0])

@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.7.2 - fix: «Probar sesión» y la descarga por HTTP fallaban con una cookie válida
+
+Fecha: 2026-12-15 · Rama: `master`
+
+### Corregido
+* `i.instagram.com` (API móvil) ya no acepta la cookie `sessionid` del navegador: responde `200 {"status":"fail"}` igual que a una cookie falsa. El cliente lo leía como «sin contenido» y mostraba un consejo de cookie caducada que no ayudaba.
+* Servidor por defecto (`run.httpsession.api_host`) → `www.instagram.com`, que con la misma cookie devuelve el post. Allí hace falta la cabecera `sec-fetch-site: same-origin`; se envían también `sec-fetch-mode: cors` y `sec-fetch-dest: empty`.
+* Un `200` con `status: "fail"` y sin `items` se trata ya como sesión rechazada (`KIND_SESSION`, con el consejo de renovar la cookie).
+
+### Archivos
+* Modificados: `http_fallback/{client.py,config.py,CLAUDE.md}`, `orchestration/run_settings.py`, `gui/shared/locales/{es,en}.json`, `tests/http_fallback/test_client_and_schedule.py`, versión, `docs/{manual-usuario,arquitectura-v3}.md`, `tasks/done/v4/feat-run-31.md`.
+
+### Pruebas
+* `python -m pytest -q`: 1111 passed; `test_file_watcher` falló una vez por tiempos y pasa en aislado (no relacionado).
+* Contra Instagram real con la sesión guardada: `check_session` → 1 archivo y descarga de un `.jpg` (542 KB). No se probó una descarga completa de un lote real.
+
 ## v5.7.1 - fix: el escaneo de Chrome volvía a pedir publicaciones ya descargadas
 
 Fecha: 2026-12-13 · Rama: `master`

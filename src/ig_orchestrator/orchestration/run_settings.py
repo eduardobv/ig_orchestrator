@@ -265,7 +265,7 @@ RUN_SETTING_SPECS: tuple[RunSettingSpec, ...] = (
     RunSettingSpec("run.httpsession.user_agent", "http_user_agent", KIND_TEXT, GROUP_HTTPSESSION,
                    lambda s: DEFAULT_HTTP_USER_AGENT),
     RunSettingSpec("run.httpsession.api_host", "http_api_host", KIND_TEXT, GROUP_HTTPSESSION,
-                   lambda s: "i.instagram.com"),
+                   lambda s: "www.instagram.com"),
 )
 
 SPECS_BY_KEY = {spec.key: spec for spec in RUN_SETTING_SPECS}

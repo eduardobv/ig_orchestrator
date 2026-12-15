@@ -88,11 +88,13 @@ def test_fetch_builds_the_request_and_returns_files() -> None:
     files = client.fetch_media_files(POST_URL)
 
     assert [f.name for f in files] == ["5"]
-    assert seen["url"] == "https://i.instagram.com/api/v1/media/3633219519706980772/info/"
+    assert seen["url"] == "https://www.instagram.com/api/v1/media/3633219519706980772/info/"
     headers = seen["headers"]
     assert headers["x-ig-app-id"] == "936619743392459"
     assert "sessionid=SECRETSESSION" in headers["cookie"]
     assert "csrftoken=CSRF" in headers["cookie"]
+    assert headers["sec-fetch-site"] == "same-origin"
+    assert headers["sec-fetch-mode"] == "cors"
 
 
 @pytest.mark.parametrize(
@@ -105,6 +107,7 @@ def test_fetch_builds_the_request_and_returns_files() -> None:
         (429, {}, KIND_RATE_LIMIT),
         (404, {}, KIND_NOT_FOUND),
         (200, {"items": []}, KIND_NOT_FOUND),
+        (200, {"status": "fail", "message": "Se ha producido un error."}, KIND_SESSION),
         (500, {}, KIND_TRANSIENT),
     ],
 )

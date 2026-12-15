@@ -942,7 +942,7 @@
   "run.http_user_agent": "User-Agent",
   "run.http_user_agent.help": "Browser presented to Instagram. Best to match the Chrome where you got the cookie.",
   "run.http_api_host": "API host",
-  "run.http_api_host.help": "Instagram API host (normally i.instagram.com).",
+  "run.http_api_host.help": "Instagram API host (normally www.instagram.com; i.instagram.com rejects the browser cookie).",
   "run.group.http": "HTTP fallback download",
   "run.group.night": "Night window",
   "run.group.botdown": "Bot down",

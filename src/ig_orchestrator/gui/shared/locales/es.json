@@ -942,7 +942,7 @@
   "run.http_user_agent": "User-Agent",
   "run.http_user_agent.help": "Navegador que se presenta ante Instagram. Conviene que sea el del Chrome donde sacaste la cookie.",
   "run.http_api_host": "Servidor de la API",
-  "run.http_api_host.help": "Servidor de la API de Instagram (normalmente i.instagram.com).",
+  "run.http_api_host.help": "Servidor de la API de Instagram (normalmente www.instagram.com; i.instagram.com rechaza la cookie del navegador).",
   "run.group.http": "Descarga de respaldo por HTTP",
   "run.group.night": "Franja nocturna",
   "run.group.botdown": "Bot caído",
