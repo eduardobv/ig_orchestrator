@@ -32,3 +32,12 @@ def test_retry_targets_marked_then_all_failed():
     assert retry_targets(rows, [1]) == [1]
     assert retry_targets(rows, [0, 3]) == [1, 2]  # marked ones are not failed: all failed rows
     assert retry_targets(rows, []) == [1, 2]
+
+
+def test_auto_flow_failures_only_counts_the_run_accounts():
+    from ig_orchestrator.gui.chrome_scan.table import auto_flow_failures
+
+    rows = [row("a", "OK"), row("b", "NOT_FOUND"), row("c", "PENDING"), row("old", "ERROR")]
+    sent = {"a", "b", "c"}  # «old» failed in an earlier run: it does not stop this flow
+    assert [r.username for r in auto_flow_failures(rows, sent)] == ["b", "c"]
+    assert auto_flow_failures(rows[:1], sent) == []

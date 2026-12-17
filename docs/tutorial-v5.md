@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-58 · Flujo automático escanear → lote → ejecutar | v5.11.0 | [Feat gui-58](#feat-gui-58--flujo-automático-escanear--crear-lote--ejecutar-v5110) |
 | gui-57 · Añadir a un lote existente y abrir lote | v5.10.0 | [Feat gui-57](#feat-gui-57--añadir-a-un-lote-existente-y-abrir-lote-v5100) |
 | gui-56 · Motivo del fallo y reintentar fallidas | v5.9.0 | [Feat gui-56](#feat-gui-56--motivo-del-fallo-y-reintentar-fallidas-v590) |
 | gui-55 · Doble clic para abrir en Chrome y quitar cuentas del scan | v5.8.0 | [Feat gui-55](#feat-gui-55--abrir-en-chrome-y-quitar-del-scan-v580) |
@@ -340,3 +341,18 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 2. Escanea, elige *Añadir a un lote guardado…*, selecciona el lote y pulsa *Añadir al lote*.
 3. *Abrir lote*: se carga y la ventana se cierra.
 4. Pruebas: `python -m pytest tests/chrome_scan/test_append_batch.py -q`.
+
+
+---
+
+## Feat gui-58 · Flujo automático escanear → crear lote → ejecutar (v5.11.0)
+
+**Qué hace:** marca **Automático: escanear → crear lote → ejecutar** antes de *Iniciar* (puente). Al acabar el escaneo, si todo fue bien, crea el lote, cierra la ventana y lo ejecuta.
+
+**Se detiene** (aviso rojo «Flujo automático detenido: …») si el escaneo se interrumpe, si alguna cuenta del run no salió OK (incluida «No existe»), si no hay URLs nuevas, si falla la creación del lote o si ya hay una ejecución en curso. Entonces puedes mirar *Motivo*, *Reintentar fallidas* y crear el lote a mano. Solo actúa en escaneos por puente (no con *Generar job* / pegar el resultado).
+
+### Cómo probarlo
+1. Marca 2-3 cuentas, activa *Automático* e *Iniciar*, conecta Chrome.
+2. Con todo OK: se crea el lote y empieza a ejecutarse.
+3. Repite incluyendo una cuenta inexistente: el flujo se detiene antes de crear el lote.
+4. Pruebas: `python -m pytest tests/chrome_scan/test_retry.py -q`.

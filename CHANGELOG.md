@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.11.0 - feat: flujo automático escanear → crear lote → ejecutar (feat-gui-58)
+
+Fecha: 2026-12-17 · Rama: `master`
+
+### Añadido
+* Casilla **Automático: escanear → crear lote → ejecutar** (abajo en la ventana de escaneo, desmarcada por defecto, no se guarda). Con ella, al terminar el escaneo por el puente: si todas las cuentas del run salieron OK y hay URLs nuevas, crea un lote nuevo con el nombre propuesto (sin pedir confirmación), carga el lote, cierra la ventana y lo ejecuta en la ventana principal.
+* El flujo se **detiene** (mensaje rojo en la zona de estado) si el escaneo se interrumpe, si cualquier cuenta del run no salió OK (también «No existe»), si no hay URLs nuevas, si falla la creación del lote o si ya hay un lote ejecutándose (en ese caso el lote queda creado). Las cuentas fallidas de runs anteriores no cuentan.
+* `create_batch` devuelve éxito/fallo (lo usa el flujo).
+
+### Archivos
+Modificados: `gui/chrome_scan/{table,scan_dialog}.py`, locales es/en, docs. Nuevos: `tasks/done/v5/feat-gui-58.md`; test en `tests/chrome_scan/test_retry.py`.
+
+### Pruebas
+`python -m pytest -q`: 1122 passed. El flujo completo (puente real + ejecución con Telegram) no se probó.
+
 ## v5.10.0 - feat: añadir el escaneo a un lote guardado sin ejecutar y «Abrir lote» cierra la ventana (feat-gui-57)
 
 Fecha: 2026-12-17 · Rama: `master`

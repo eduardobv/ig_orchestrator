@@ -223,6 +223,15 @@ def deletion_targets(rows: list[TableRow], marked: list[int]) -> list[str]:
     return [r.username for r in chosen]
 
 
+def auto_flow_failures(rows: list[TableRow], sent: set[str]) -> list[TableRow]:
+    """Rows of the run (usernames in *sent*, casefolded) that did not end ``OK`` (feat-gui-58).
+
+    Any of them (not found, private, error, not reached…) stops the automatic scan → batch → run flow.
+    """
+
+    return [r for r in rows if r.username.casefold() in sent and r.status != "OK"]
+
+
 def removable_usernames(rows: list[TableRow], marked: list[int]) -> list[str]:
     """Usernames «Quitar del scan» acts on (feat-gui-55): marked rows not scanned yet."""
 

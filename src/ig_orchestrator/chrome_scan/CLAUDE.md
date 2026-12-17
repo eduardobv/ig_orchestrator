@@ -15,6 +15,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 | `private_downloads.py` (GUI, feat-gui-51) | `record_chrome_downloads(conn, batch_id, plan, working_root)` tras guardar el lote: URLs que Chrome bajó (cuentas privadas, `AccountImport.chrome_files`) → COMPLETED + `downloaded_files` + tabla `chrome_downloads`, solo si sus archivos existen en la carpeta de trabajo (si no, pendientes → HTTP en la ejecución) |
 | `gui/chrome_scan/scan_dialog.py` | `ChromeScanDialog`: tabla con casillas (`JobPlan.chosen`), opciones, sincronizar desfasadas, puente, estado en la ventana (sin messagebox), lote y continuar |
 | `gui/chrome_scan/table.py` (feat-gui-56) | `reason_text(status, notes)` = columna *Motivo* (los textos `chrome.reason.*`; para `ERROR` se deduce de las notas del script) y `retry_targets` (filas fallidas marcadas, o todas) |
+| `gui/chrome_scan/scan_dialog.py` flujo automático (feat-gui-58) | Casilla `auto_var` (apagada, no se guarda); `auto_continue` tras `on_result` (solo run por puente): aborto / `table.auto_flow_failures` (cuentas del run ≠ OK) / sin URLs / `create_batch()` → `_load_persisted_draft` → cierra → `app._start_batch`. Cualquier fallo → `auto_stop` y la ventana queda abierta |
 | `gui/chrome_scan/mixin.py` | Menús «Preparar escaneo en Chrome…», «Escaneos de Chrome guardados…», «Importar resultado de Chrome…» (que también registra el resultado en su escaneo) |
 
 ## Contrato (resumen; ejemplos completos en el prompt de la fase 1)

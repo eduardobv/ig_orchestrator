@@ -80,6 +80,7 @@ from ig_orchestrator.gui.chrome_scan.table import (
     COLUMNS,
     WIDTHS,
     TableRow,
+    auto_flow_failures,
     build_rows,
     deletion_targets,
     removable_usernames,
@@ -335,6 +336,12 @@ class ChromeScanDialog:
             value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"}
         )
         ttk.Checkbutton(bottom, text=t("chrome.bridge_confirm"), variable=self.confirm_var).pack(side=tk.LEFT)
+        # feat-gui-58: scan -> new batch -> run, stopping at the first problem (off by default, not saved)
+        self.auto_var = tk.BooleanVar(value=False)
+        self.auto_check = ttk.Checkbutton(bottom, text=t("chrome.auto"), variable=self.auto_var)
+        self.auto_check.pack(side=tk.LEFT, padx=(12, 0))
+        self.auto_run = False  # the flow of the run going on (fixed when it starts)
+        self.run_sent: set[str] = set()
         self.delete_button = ttk.Button(bottom, command=self.mark_deleted)  # packed when there is something to mark
         self.close_button = ttk.Button(bottom, text=t("chrome.close"), command=self.on_close)
         self.close_button.pack(side=tk.RIGHT)
@@ -616,7 +623,7 @@ class ChromeScanDialog:
         state = ["!disabled"] if enabled else ["disabled"]
         for widget in (self.like_check, self.stories_check, self.first_button, self.first_spin,
                        self.skip_recent_check, self.tick_button, self.untick_button, self.none_button,
-                       self.sync_button, self.retry_button):
+                       self.sync_button, self.retry_button, self.auto_check):
             widget.state(state)
         for combo in (self.recent_combo, self.speed_combo):
             combo.configure(state="readonly" if enabled else "disabled")
@@ -655,6 +662,8 @@ class ChromeScanDialog:
         self.bridge = bridge
         self.app._chrome_bridge = bridge
         self.run_job_id = run_job_id
+        self.auto_run = bool(self.auto_var.get())
+        self.run_sent = {c.username.casefold() for c in self.plan.selected}
         total = len(self.plan.selected)
         self.app._write_console(t("chrome.bridge_log", job=run_job_id, port=bridge.port, path=str(path)) + "\n")
         self.code_entry.configure(state="normal")
@@ -757,6 +766,8 @@ class ChromeScanDialog:
         if getattr(self.app, "_chrome_bridge", None) is bridge:
             self.app._chrome_bridge = None
         self.bridge = None
+        if aborted:
+            self.auto_run = False
         if aborted and self.run_job_id:
             finish_run(self.connection, self.run_job_id, aborted)
             self.app._write_console(t("chrome.bridge_closed_log", reason=aborted) + "\n")
@@ -778,11 +789,13 @@ class ChromeScanDialog:
         try:
             scan = parse_result(raw, jobs_directory=self.app._chrome_scan_jobs_dir())
         except ResultError as exc:
+            self.auto_run = False
             self.say(t("chrome.invalid", error=str(exc)), BAD)
             return
         try:
             record_result(self.connection, scan)
         except sqlite3.Error as exc:
+            self.auto_run = False
             self.say(t("chrome.start_failed", error=str(exc)), BAD)
             return
         self.run_job_id = ""
@@ -803,8 +816,45 @@ class ChromeScanDialog:
         self.say("\n".join(lines), WARN if scan.aborted else GOOD)
         self.detail.set("")
         self._show_batch_section_if_needed()
+        if self.auto_run:
+            self.auto_run = False
+            self.auto_continue(scan.aborted, counts["urls"])
+            return
         if counts["urls"] and not self.confirm_var.get():
             self.create_batch()
+
+    # ------------------------------------------------------------- automatic flow (feat-gui-58)
+    def auto_stop(self, key: str, **params: object) -> None:
+        self.say(t("chrome.auto_stop", reason=t(key, **params)), BAD)
+
+    def auto_continue(self, aborted: str | None, new_urls: int) -> None:
+        """After the scan: every account OK -> new batch -> run it. Any problem stops the flow."""
+
+        if aborted:
+            return self.auto_stop("chrome.auto_stop_aborted", reason=aborted)
+        failed = auto_flow_failures(self.rows, self.run_sent)
+        if failed:
+            names = ", ".join(r.username for r in failed[:8]) + (" …" if len(failed) > 8 else "")
+            return self.auto_stop("chrome.auto_stop_failed", count=len(failed), names=names)
+        if not new_urls:
+            return self.auto_stop("chrome.auto_stop_nothing")
+        self.target_var.set("new")
+        self._refresh_target()
+        if not self.name_var.get().strip():
+            return self.auto_stop("chrome.auto_stop_name")
+        if not self.create_batch():
+            return self.auto_stop("chrome.auto_stop_batch", error=self.status.get())
+        runner = getattr(self.app, "process_runner", None)
+        if runner is not None and runner.is_running():
+            return self.auto_stop("chrome.open_busy")
+        batch_id, name = self.batch_id, self._batch_name()
+        try:
+            self.app._load_persisted_draft(batch_id, load_batch_draft(self.connection, batch_id))
+        except (ValueError, sqlite3.Error) as exc:
+            return self.auto_stop("chrome.auto_stop_batch", error=str(exc))
+        self.app._write_console(t("chrome.auto_running_log", name=name) + "\n")
+        self.on_close()
+        self.app._start_batch(batch_id)
 
     # ------------------------------------------------------------------- batch
     def _show_batch_section_if_needed(self) -> None:
@@ -843,25 +893,25 @@ class ChromeScanDialog:
             return None
         return self.target_ids.get(self.target_choice.get())
 
-    def create_batch(self) -> None:
+    def create_batch(self) -> bool:
         """A batch with the scanned accounts not yet in a batch (also after a stop: what was scanned)."""
 
         if self.scan_job_id is None:
-            return
+            return False
         target_id = self._target_batch_id()
         if self.target_var.get() == "existing" and target_id is None:
             self.say(t("chrome.target_pick"), WARN)
-            return
+            return False
         name = self.name_var.get().strip()
         if target_id is None and not name:
             self.say(t("chrome.name_required"), WARN)
-            return
+            return False
         scan = stored_scan(self.connection, self.scan_job_id)
         plan = plan_import(self.connection, scan)
         draft = build_draft(plan, name, date.today().isoformat())
         if not draft.accounts:
             self.say(t("chrome.nothing_new"), WARN)
-            return
+            return False
         try:
             if target_id is None:
                 batch_id = create_empty_draft_batch(self.connection, name)
@@ -869,7 +919,7 @@ class ChromeScanDialog:
                 if target_id not in {i for i, _n in list_appendable_batches(self.connection)}:
                     self.reload_targets()
                     self.say(t("chrome.target_gone"), BAD)
-                    return
+                    return False
                 batch_id = target_id
                 existing = load_batch_draft(self.connection, batch_id)
                 name = existing.batch_name
@@ -877,7 +927,7 @@ class ChromeScanDialog:
             save_batch_draft(draft, self.connection, settings=self.app.settings, batch_id=batch_id)
         except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
             self.say(t("chrome.batch_failed", error=str(exc)), BAD)
-            return
+            return False
         chrome = record_chrome_downloads(
             self.connection, batch_id, plan, getattr(self.app.settings, "working_folder", None)
         )
@@ -909,6 +959,7 @@ class ChromeScanDialog:
         self.name_var.set("")
         self.reload_targets()
         self.open_button.state(["!disabled"])
+        return True
 
     def open_batch(self) -> None:
         if self.batch_id is None:
