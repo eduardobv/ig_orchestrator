@@ -14,11 +14,11 @@ from ig_orchestrator.gui.i18n import t
 
 COLUMNS = (
     "sel", "username", "status", "checked", "stories", "urls_post", "urls_reel", "on_disk",
-    "last_scan", "batch", "folder", "notes",
+    "last_scan", "batch", "folder", "reason", "notes",
 )
 WIDTHS = {
     "sel": 34, "username": 150, "status": 120, "checked": 60, "stories": 70, "urls_post": 72,
-    "urls_reel": 76, "on_disk": 84, "last_scan": 120, "batch": 150, "folder": 180, "notes": 220,
+    "urls_reel": 76, "on_disk": 84, "last_scan": 120, "batch": 150, "folder": 180, "reason": 260, "notes": 220,
 }
 CENTERED = {"sel", "checked", "stories", "urls_post", "urls_reel", "on_disk"}
 TICK_ON = "☑"
@@ -118,6 +118,45 @@ def status_text(status: str) -> str:
     return status if text == key else text
 
 
+def reason_text(status: str, notes: str) -> str:
+    """Plain explanation of why an account could not be scanned (feat-gui-56); empty when it was fine.
+
+    ``notes`` is the «; »-joined list the script sends. The status gives the main reason; for ``ERROR``
+    the notes tell which step failed.
+    """
+
+    if status in (PENDING, QUEUED, "OK"):
+        return ""
+    if status == "ERROR":
+        low = notes.casefold()
+        for marker, key in (
+            ("job detenido", "interrupted"),
+            ("job abortado", "interrupted"),
+            ("navegacion", "navigation"),
+            ("pagina_no_cargo", "page_timeout"),
+        ):
+            if marker in low:
+                return t(f"chrome.reason.ERROR.{key}")
+        detail = notes.split(";")[0].strip()
+        return t("chrome.reason.ERROR.other", detail=detail or "—")
+    key = f"chrome.reason.{status}"
+    text = t(key)
+    return status if text == key else text
+
+
+def retry_targets(rows: list[TableRow], marked: list[int]) -> list[int]:
+    """Row indexes «Reintentar» acts on (feat-gui-56): the marked rows that failed, or all failed rows.
+
+    Failed = scanned (any status but OK), still a candidate and not marked as deleted.
+    """
+
+    def usable(row: TableRow) -> bool:
+        return row.processed and row.status != "OK" and row.selectable and not row.deleted
+
+    chosen = [i for i in marked if 0 <= i < len(rows) and usable(rows[i])]
+    return chosen or [i for i, row in enumerate(rows) if usable(row)]
+
+
 def stories_text(row: TableRow) -> str:
     if not row.processed or row.status != "OK":
         return ""
@@ -148,6 +187,7 @@ def row_values(row: TableRow, ticked: bool) -> tuple[str, ...]:
         _stamp(row.last_scan),
         row.batch_name,
         row.folder,
+        reason_text(row.status, row.notes),
         row.notes,
     )
 

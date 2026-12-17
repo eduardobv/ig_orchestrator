@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.9.0 - feat: motivo del fallo de escaneo y «Reintentar fallidas» (feat-gui-56)
+
+Fecha: 2026-12-17 · Rama: `master`
+
+### Añadido
+* Ventana de escaneo: columna **Motivo** con la causa en claro de cada cuenta no escaneada (no existe, privada sin acceso, owner distinto, corte no alcanzado, Chrome no pudo abrir el perfil, página sin cargar, escaneo detenido, error del script).
+* Botón **Reintentar fallidas** y clic derecho **Reintentar escaneo**: marca las cuentas fallidas seleccionadas (o todas las fallidas si no hay selección) y lanza un nuevo run en el mismo escaneo guardado. Ya no hace falta crear y ejecutar el lote para repetir una cuenta. Se excluyen las marcadas como eliminadas.
+
+### Archivos
+Modificados: `gui/chrome_scan/{table,scan_dialog}.py`, locales es/en, docs. Nuevos: `tests/chrome_scan/test_retry.py`, `tasks/done/v5/feat-gui-56.md`.
+
+### Pruebas
+`python -m pytest -q`: 1118 passed, 1 skipped. No probado con Chrome real.
+
 ## v5.8.0 - feat: abrir cuentas del escaneo en Chrome (doble clic) y añadir/quitar cuentas del scan (feat-gui-55)
 
 Fecha: 2026-12-15 · Rama: `master`

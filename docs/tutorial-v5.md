@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-56 · Motivo del fallo y reintentar fallidas | v5.9.0 | [Feat gui-56](#feat-gui-56--motivo-del-fallo-y-reintentar-fallidas-v590) |
 | gui-55 · Doble clic para abrir en Chrome y quitar cuentas del scan | v5.8.0 | [Feat gui-55](#feat-gui-55--abrir-en-chrome-y-quitar-del-scan-v580) |
 | gui-54 · Marcar como eliminadas las cuentas que el escaneo no encuentra | v5.7.0 | [Feat gui-54](#feat-gui-54--marcar-eliminadas-tras-el-escaneo-v570) |
 
@@ -309,3 +310,17 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 2. Doble clic en una cuenta: se abre en Chrome.
 3. Clic derecho > *Quitar del scan*: desaparece y deja de estar en azul en el catálogo.
 4. Pruebas: `python -m pytest tests/chrome_scan/test_scan_edit.py tests/test_scan_mode.py -q`.
+
+
+---
+
+## Feat gui-56 · Motivo del fallo y reintentar fallidas (v5.9.0)
+
+**Qué hace:** la tabla de la ventana de escaneo tiene una columna **Motivo** que explica por qué una cuenta no se escaneó (p. ej. «El perfil no existe en Instagram», «Cuenta privada y la sesión de Chrome no la sigue», «La página del perfil no terminó de cargar»). **Reintentar fallidas** (botón, o clic derecho > *Reintentar escaneo*) vuelve a escanear solo las cuentas fallidas marcadas, o todas las fallidas si no marcas ninguna, como un run nuevo del mismo escaneo guardado.
+
+**Reglas:** las cuentas marcadas como eliminadas y las que ya no son candidatas no se reintentan. Al repetirse una cuenta se sustituye su resultado anterior.
+
+### Cómo probarlo
+1. Escanea cuentas incluyendo una inexistente y otra con red lenta.
+2. Mira la columna *Motivo*; marca una fallida y pulsa *Reintentar fallidas*.
+3. Pruebas: `python -m pytest tests/chrome_scan/test_retry.py -q`.

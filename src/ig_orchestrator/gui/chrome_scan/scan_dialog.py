@@ -79,6 +79,7 @@ from ig_orchestrator.gui.chrome_scan.table import (
     build_rows,
     deletion_targets,
     removable_usernames,
+    retry_targets,
     row_tags,
     row_values,
     summary_counts,
@@ -217,6 +218,8 @@ class ChromeScanDialog:
         self.untick_button.pack(side=tk.LEFT, padx=(4, 0))
         self.none_button = ttk.Button(buttons_row, text=t("chrome.select_none"), command=self.select_none)
         self.none_button.pack(side=tk.LEFT, padx=(4, 0))
+        self.retry_button = ttk.Button(buttons_row, text=t("chrome.retry"), command=self.retry_failed)
+        self.retry_button.pack(side=tk.LEFT, padx=(12, 0))
         self.ticked_text = tk.StringVar()
         ttk.Label(selection, textvariable=self.ticked_text, font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(4, 0))
         legend = tk.Label(selection, text=t("chrome.legend", hours=self.scanned.hours), justify=tk.LEFT,
@@ -263,6 +266,7 @@ class ChromeScanDialog:
         self.menu = tk.Menu(window, tearoff=False)
         self.menu.add_command(label=t("chrome.menu_open"), command=self.open_marked_in_chrome)
         self.menu.add_command(label=t("chrome.menu_remove"), command=self.remove_from_scan)
+        self.menu.add_command(label=t("chrome.menu_retry"), command=self.retry_failed)
         tree.bind("<<TreeviewSelect>>", lambda _e: self.update_delete_button())
         self.resort = bind_treeview_sort(tree, COLUMNS, title_for=lambda c: t(f"chrome.col.{c}"))
 
@@ -480,6 +484,8 @@ class ChromeScanDialog:
             self.tree.selection_set(iid)
         removable = bool(self.removable_targets()) and not self.running and not self.sync_state["running"]
         self.menu.entryconfigure(1, state="normal" if removable else "disabled")
+        idle = not self.running and not self.sync_state["running"]
+        self.menu.entryconfigure(2, state="normal" if idle and self._retry_indices() else "disabled")
         self.menu.tk_popup(event.x_root, event.y_root)
 
     def removable_targets(self) -> list[str]:
@@ -508,6 +514,23 @@ class ChromeScanDialog:
         self.refresh_options()
         self._refresh_catalog()
         self.say(t("chrome.removed_from_scan", count=len(names)), GOOD)
+
+    def _retry_indices(self) -> list[int]:
+        return retry_targets(self.rows, [int(i) for i in self.tree.selection()])
+
+    def retry_failed(self) -> None:
+        """Scan again the marked failed accounts (all failed ones when none is marked) as a new run."""
+
+        if self.running or self.sync_state["running"]:
+            return
+        indices = self._retry_indices()
+        if not indices:
+            self.say(t("chrome.retry_none"), WARN)
+            return
+        self.ticked = {self.rows[i].account_id for i in indices}
+        self.redraw()
+        self.refresh_options()
+        self.start_bridge()
 
     def toggle_marked(self) -> None:
         marked = [int(i) for i in self.tree.selection()]
@@ -572,7 +595,7 @@ class ChromeScanDialog:
         state = ["!disabled"] if enabled else ["disabled"]
         for widget in (self.like_check, self.stories_check, self.first_button, self.first_spin,
                        self.skip_recent_check, self.tick_button, self.untick_button, self.none_button,
-                       self.sync_button):
+                       self.sync_button, self.retry_button):
             widget.state(state)
         for combo in (self.recent_combo, self.speed_combo):
             combo.configure(state="readonly" if enabled else "disabled")
