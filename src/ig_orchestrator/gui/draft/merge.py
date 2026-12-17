@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ig_orchestrator.gui.draft.models import AccountDraft
+from ig_orchestrator.gui.draft.models import AccountDraft, BatchDraft
 from ig_orchestrator.gui.draft.priority import username_key
 from ig_orchestrator.gui.draft.service import normalize_url_lines
 
@@ -82,3 +82,16 @@ __all__ = [
     "merge_account_drafts",
     "preview_merge",
 ]
+
+
+def append_accounts(existing: BatchDraft, incoming: list[AccountDraft]) -> BatchDraft:
+    """*existing* plus *incoming* accounts: new usernames go last, repeated ones are merged (feat-gui-57)."""
+
+    accounts = list(existing.accounts)
+    for account in incoming:
+        index = find_account_index(accounts, account.username)
+        if index is None:
+            accounts.append(account)
+        else:
+            accounts[index] = merge_account_drafts(accounts[index], account)
+    return replace(existing, accounts=accounts)

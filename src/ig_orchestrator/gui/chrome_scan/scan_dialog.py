@@ -69,7 +69,11 @@ from ig_orchestrator.chrome_scan.store import (
     stored_scan,
 )
 from ig_orchestrator.db import connect
-from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
+from ig_orchestrator.gui.batches.manage import (
+    BatchManageError,
+    create_empty_draft_batch,
+    list_appendable_batches,
+)
 from ig_orchestrator.gui.batches.resume import load_batch_draft
 from ig_orchestrator.gui.chrome_scan.table import (
     CENTERED,
@@ -84,6 +88,7 @@ from ig_orchestrator.gui.chrome_scan.table import (
     row_values,
     summary_counts,
 )
+from ig_orchestrator.gui.draft.merge import append_accounts
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import _gui_setting, _instagram_profile_url, _open_chrome_tab
@@ -295,14 +300,30 @@ class ChromeScanDialog:
         # ------- batch creation (after a result)
         self.batch_box = ttk.LabelFrame(frame, text=t("chrome.batch_box"), padding=6)
         self.batch_box.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 0))
-        ttk.Label(self.batch_box, text=t("chrome.batch_name")).pack(side=tk.LEFT)
+        self.target_var = tk.StringVar(value="new")  # "new" or "existing" (feat-gui-57)
+        self.target_ids: dict[str, int] = {}
+        self.target_choice = tk.StringVar()
+        target_row = ttk.Frame(self.batch_box)
+        target_row.pack(fill=tk.X)
+        ttk.Radiobutton(target_row, text=t("chrome.target_new"), value="new", variable=self.target_var,
+                        command=self._refresh_target).pack(side=tk.LEFT)
+        self.target_radio = ttk.Radiobutton(target_row, text=t("chrome.target_existing"), value="existing",
+                                            variable=self.target_var, command=self._refresh_target)
+        self.target_radio.pack(side=tk.LEFT, padx=(14, 0))
+        self.target_combo = ttk.Combobox(target_row, textvariable=self.target_choice, width=38, state="disabled")
+        self.target_combo.pack(side=tk.LEFT, padx=6)
+        name_row = ttk.Frame(self.batch_box)
+        name_row.pack(fill=tk.X, pady=(4, 0))
+        self.name_label = ttk.Label(name_row, text=t("chrome.batch_name"))
+        self.name_label.pack(side=tk.LEFT)
         self.name_var = tk.StringVar()
-        ttk.Entry(self.batch_box, textvariable=self.name_var, width=40).pack(side=tk.LEFT, padx=6)
+        self.name_entry = ttk.Entry(name_row, textvariable=self.name_var, width=40)
+        self.name_entry.pack(side=tk.LEFT, padx=6)
         self.owners_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(self.batch_box, text=t("chrome.save_owners"), variable=self.owners_var).pack(side=tk.LEFT)
-        self.create_button = ttk.Button(self.batch_box, text=t("chrome.create"), command=self.create_batch)
+        ttk.Checkbutton(name_row, text=t("chrome.save_owners"), variable=self.owners_var).pack(side=tk.LEFT)
+        self.create_button = ttk.Button(name_row, text=t("chrome.create"), command=self.create_batch)
         self.create_button.pack(side=tk.LEFT, padx=(10, 0))
-        self.open_button = ttk.Button(self.batch_box, text=t("chrome.open_batch"), command=self.open_batch,
+        self.open_button = ttk.Button(name_row, text=t("chrome.open_batch"), command=self.open_batch,
                                       state="disabled")
         self.open_button.pack(side=tk.LEFT, padx=(6, 0))
         self.batch_box.grid_remove()
@@ -795,15 +816,44 @@ class ChromeScanDialog:
             info = {"created_at": job.created_at if job else "",
                     "source": {"kind": job.source_kind if job else "", "path": job.source_path if job else ""}}
             self.name_var.set(suggest_batch_name(info, job.job_id if job else "", existing))
+        self.reload_targets()
         self.batch_box.grid()
+
+    # feat-gui-57: add to a saved batch that never ran instead of creating one
+    def reload_targets(self) -> None:
+        targets = list_appendable_batches(self.connection)
+        self.target_ids = {f"{name}  (#{batch_id})": batch_id for batch_id, name in targets}
+        labels = list(self.target_ids)
+        self.target_combo.configure(values=labels)
+        if self.target_choice.get() not in self.target_ids:
+            self.target_choice.set(labels[0] if labels else t("chrome.target_none"))
+        if not labels:
+            self.target_var.set("new")
+        self.target_radio.state(["!disabled"] if labels else ["disabled"])
+        self._refresh_target()
+
+    def _refresh_target(self) -> None:
+        existing = self.target_var.get() == "existing"
+        self.target_combo.configure(state="readonly" if existing else "disabled")
+        self.name_entry.configure(state="disabled" if existing else "normal")
+        self.create_button.configure(text=t("chrome.add") if existing else t("chrome.create"))
+
+    def _target_batch_id(self) -> int | None:
+        if self.target_var.get() != "existing":
+            return None
+        return self.target_ids.get(self.target_choice.get())
 
     def create_batch(self) -> None:
         """A batch with the scanned accounts not yet in a batch (also after a stop: what was scanned)."""
 
         if self.scan_job_id is None:
             return
+        target_id = self._target_batch_id()
+        if self.target_var.get() == "existing" and target_id is None:
+            self.say(t("chrome.target_pick"), WARN)
+            return
         name = self.name_var.get().strip()
-        if not name:
+        if target_id is None and not name:
             self.say(t("chrome.name_required"), WARN)
             return
         scan = stored_scan(self.connection, self.scan_job_id)
@@ -813,7 +863,17 @@ class ChromeScanDialog:
             self.say(t("chrome.nothing_new"), WARN)
             return
         try:
-            batch_id = create_empty_draft_batch(self.connection, name)
+            if target_id is None:
+                batch_id = create_empty_draft_batch(self.connection, name)
+            else:
+                if target_id not in {i for i, _n in list_appendable_batches(self.connection)}:
+                    self.reload_targets()
+                    self.say(t("chrome.target_gone"), BAD)
+                    return
+                batch_id = target_id
+                existing = load_batch_draft(self.connection, batch_id)
+                name = existing.batch_name
+                draft = append_accounts(existing, draft.accounts)
             save_batch_draft(draft, self.connection, settings=self.app.settings, batch_id=batch_id)
         except (BatchManageError, BatchDraftValidationError, sqlite3.Error, ValueError) as exc:
             self.say(t("chrome.batch_failed", error=str(exc)), BAD)
@@ -828,11 +888,13 @@ class ChromeScanDialog:
         mark_batch(self.connection, self.scan_job_id, added, batch_id, name)
         self.batch_id = batch_id
         self.app._scan_mode_register_batch(batch_id)  # feat-gui-52
-        self.app._write_console(t("chrome.created_log", name=name, accounts=len(draft.accounts),
-                                  urls=plan.total_urls) + "\n")
+        adding = target_id is not None
+        self.app._write_console(t("chrome.added_log" if adding else "chrome.created_log", name=name,
+                                  accounts=len(added), urls=plan.total_urls) + "\n")
         self.reload_rows()
         self._refresh_catalog()
-        lines = [t("chrome.created_inline", name=name, accounts=len(draft.accounts), urls=plan.total_urls)]
+        lines = [t("chrome.added_inline" if adding else "chrome.created_inline", name=name,
+                   accounts=len(added) if adding else len(draft.accounts), urls=plan.total_urls)]
         if chrome.completed:
             lines.append(t("chrome.private_done", count=chrome.completed))
         if chrome.missing:
@@ -845,6 +907,7 @@ class ChromeScanDialog:
             lines.append(t("chrome.owner_mismatch_hint"))
         self.say("\n".join(lines), GOOD)
         self.name_var.set("")
+        self.reload_targets()
         self.open_button.state(["!disabled"])
 
     def open_batch(self) -> None:
@@ -855,7 +918,8 @@ class ChromeScanDialog:
             self.say(t("chrome.open_busy"), WARN)
             return
         self.app._load_persisted_draft(self.batch_id, load_batch_draft(self.connection, self.batch_id))
-        self.say(t("chrome.opened", name=self._batch_name()), GOOD)
+        self.app._write_console(t("chrome.opened", name=self._batch_name()) + "\n")
+        self.on_close()  # feat-gui-57: «Abrir lote» loads the batch and closes the window
 
     def _batch_name(self) -> str:
         row = self.connection.execute("SELECT name FROM batches WHERE id = ?", (self.batch_id,)).fetchone()

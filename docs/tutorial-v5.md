@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-57 · Añadir a un lote existente y abrir lote | v5.10.0 | [Feat gui-57](#feat-gui-57--añadir-a-un-lote-existente-y-abrir-lote-v5100) |
 | gui-56 · Motivo del fallo y reintentar fallidas | v5.9.0 | [Feat gui-56](#feat-gui-56--motivo-del-fallo-y-reintentar-fallidas-v590) |
 | gui-55 · Doble clic para abrir en Chrome y quitar cuentas del scan | v5.8.0 | [Feat gui-55](#feat-gui-55--abrir-en-chrome-y-quitar-del-scan-v580) |
 | gui-54 · Marcar como eliminadas las cuentas que el escaneo no encuentra | v5.7.0 | [Feat gui-54](#feat-gui-54--marcar-eliminadas-tras-el-escaneo-v570) |
@@ -324,3 +325,18 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 1. Escanea cuentas incluyendo una inexistente y otra con red lenta.
 2. Mira la columna *Motivo*; marca una fallida y pulsa *Reintentar fallidas*.
 3. Pruebas: `python -m pytest tests/chrome_scan/test_retry.py -q`.
+
+
+---
+
+## Feat gui-57 · Añadir a un lote existente y abrir lote (v5.10.0)
+
+**Qué hace:** al terminar un escaneo, el recuadro *Lote con lo escaneado* permite crear un lote nuevo o **añadir las cuentas a un lote guardado que aún no se ejecutó**. **Abrir lote** carga el lote en la ventana principal y cierra la ventana de escaneo.
+
+**Reglas:** solo aparecen lotes en estado GUARDADO sin ejecuciones ni URLs procesadas (si no, se perderían al regrabarlo). Una cuenta ya presente en el lote recibe solo las URLs nuevas (sin duplicar); las demás se añaden al final.
+
+### Cómo probarlo
+1. Guarda un lote vacío (o con cuentas) sin ejecutarlo.
+2. Escanea, elige *Añadir a un lote guardado…*, selecciona el lote y pulsa *Añadir al lote*.
+3. *Abrir lote*: se carga y la ventana se cierra.
+4. Pruebas: `python -m pytest tests/chrome_scan/test_append_batch.py -q`.

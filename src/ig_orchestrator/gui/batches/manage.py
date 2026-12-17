@@ -131,6 +131,21 @@ def list_draft_targets(connection: Connection, exclude_batch_id: int) -> list[tu
     return [(int(row["id"]), str(row["name"])) for row in rows]
 
 
+def list_appendable_batches(connection: Connection) -> list[tuple[int, str]]:
+    """Saved (DRAFT) batches nothing ever ran in, as (id, name): they can still receive accounts."""
+    if not is_gui_schema(connection):
+        return []
+    rows = connection.execute(
+        """
+        SELECT b.id, b.name FROM batches b
+        JOIN batch_statuses bs ON bs.id = b.status_id
+        WHERE bs.code = 'DRAFT'
+        ORDER BY b.id DESC
+        """
+    ).fetchall()
+    return [(int(r["id"]), str(r["name"])) for r in rows if is_batch_unstarted(connection, int(r["id"]))]
+
+
 def is_batch_unstarted(connection: Connection, batch_id: int) -> bool:
     """True when nothing ever ran: no runs, every account and URL still PENDING."""
     if not is_gui_schema(connection):

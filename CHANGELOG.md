@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.10.0 - feat: añadir el escaneo a un lote guardado sin ejecutar y «Abrir lote» cierra la ventana (feat-gui-57)
+
+Fecha: 2026-12-17 · Rama: `master`
+
+### Añadido
+* Recuadro *Lote con lo escaneado*: elige **Lote nuevo** o **Añadir a un lote guardado sin ejecutar** (lista de lotes GUARDADO sin runs ni URLs procesadas). Si la cuenta ya está en ese lote se le suman solo las URLs nuevas; el resto de cuentas se añaden al final. El botón pasa a **Añadir al lote**.
+* **Abrir lote** carga el lote en la ventana principal y **cierra** la ventana de escaneo.
+
+### Archivos
+Modificados: `gui/chrome_scan/scan_dialog.py`, `gui/batches/manage.py` (`list_appendable_batches`), `gui/draft/merge.py` (`append_accounts`), locales es/en, docs. Nuevos: `tests/chrome_scan/test_append_batch.py`, `tasks/done/v5/feat-gui-57.md`.
+
+### Pruebas
+`python -m pytest -q`: 1120 passed, 1 skipped. Interfaz no probada a mano con Chrome real.
+
 ## v5.9.0 - feat: motivo del fallo de escaneo y «Reintentar fallidas» (feat-gui-56)
 
 Fecha: 2026-12-17 · Rama: `master`
