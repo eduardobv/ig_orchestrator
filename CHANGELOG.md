@@ -1,5 +1,23 @@
 # Changelog
 
+## v5.13.0 - feat: escaneo del feed «Para ti», fase 2: puente con /check (feat-gui-60)
+
+Fecha: 2026-12-18 · Rama: `master`
+
+Fase 2 de 5 de `tasks/spikes/spike_foryou_scan.md`. **Sin cambios visibles** (ni menú ni botón; el runner es la fase 3).
+
+### Añadido
+* `ScanBridge` acepta también un `ig-feed-job/1` (con `checker` obligatorio). Para ese job existe **`POST /check`** `{job_id, posts:[{shortcode, username}]}` → `{results:[{shortcode, state[, candidate_known]}]}`: token y `job_id` como el resto, hasta 100 posts por llamada (`MAX_CHECK_POSTS`), solo se pasan al `checker` `shortcode` y `username`; un fallo interno responde `500` sin detalles. Un job de escaneo normal sigue sin `/check` (404).
+* `POST /result` de un job de feed valida con `parse_feed_result` (esquema, ids string…); `/progress` se admite tal cual (el script envía `phase`, `counters`, `limits`, `steps`, `username`).
+* `feed.database_checker(db_path)`: el `checker` para la GUI; cada llamada abre **su propia conexión** SQLite (el servidor corre en otros hilos) y las llamadas se serializan con un cerrojo.
+* Userscript (núcleo puro): `feedCuerposCheck` (lotes de 100), `feedRespuestasCheck`, `feedProgreso`; cliente `feedConsultarPosts` / `feedEnviarProgreso` sobre `bridgeLlamar`. Sin puente o con respuesta inválida, `feedConsultarPosts` devuelve `{ok:false}` (P4: el runner parará). `@version` sin cambio (3.8.0).
+
+### Archivos
+Nuevos: `tests/chrome_scan/test_bridge_feed.py`, `tasks/done/v5/feat-gui-60.md`. Modificados: `chrome_scan/{bridge,feed}.py`, `userscript/tampermonkey-save-url.js`, `userscript/tests/test_pure_core.js`, documentación y versión.
+
+### Pruebas
+`python -m pytest -q`: 1138 passed y 1 fallo intermitente ajeno (`tests/filesystem/test_file_watcher.py::test_watch_downloaded_files_returns_new_stable_files`, de tiempos; pasa suelto, con y sin este cambio); `node --check` y `node userscript/tests/test_pure_core.js`: 38 OK. `GM_xmlhttpRequest` real con Tampermonkey y el servidor del GUI no se probó (fase 3).
+
 ## v5.12.0 - feat: escaneo del feed «Para ti», fase 1: contrato y núcleo puro (feat-gui-59)
 
 Fecha: 2026-12-18 · Rama: `master`

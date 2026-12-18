@@ -1,7 +1,9 @@
 """Local HTTP bridge between the GUI and the Tampermonkey runner (feat-gui-44; no Tk).
 
 * Binds **127.0.0.1 only**, on an ephemeral port, with a random per-job token required in ``X-Token``.
-* Endpoints: ``GET /health`` (no token, no data), ``GET /job``, ``POST /progress``, ``POST /result``.
+* Endpoints: ``GET /health`` (no token, no data), ``GET /job``, ``POST /progress``, ``POST /result``
+  and, for an ``ig-feed-job/1`` only, ``POST /check`` (state of the posts the «Para ti» feed shows,
+  answered by the ``checker`` the GUI gives; feat-gui-60).
 * Data only: bodies are size-capped, parsed as JSON and validated; nothing received is ever executed.
 * The server thread never touches Tk: it puts :class:`BridgeEvent` items on ``events`` (a ``queue.Queue``)
   and the window drains them with ``after()``.
@@ -15,15 +17,20 @@ import json
 import queue
 import secrets
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from ig_orchestrator.chrome_scan.feed import FEED_JOB_SCHEMA, FeedError, parse_feed_result
 from ig_orchestrator.chrome_scan.job import JOB_SCHEMA
 from ig_orchestrator.chrome_scan.result import RESULT_SCHEMA
 
 HOST = "127.0.0.1"
 MAX_BODY_BYTES = 5 * 1024 * 1024
 DEFAULT_TTL_SECONDS = 12 * 60 * 60
+MAX_CHECK_POSTS = 100  # posts per ``POST /check`` (a PageDown step shows 4–9)
+
+Checker = Callable[[list[dict]], list[dict]]  # ``feed.check_posts`` bound to a database (own connection)
 
 EVENT_CONNECTED = "connected"  # the script fetched the job
 EVENT_PROGRESS = "progress"
@@ -54,10 +61,16 @@ class ScanBridge:
         port: int = 0,
         max_body: int = MAX_BODY_BYTES,
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
+        checker: Checker | None = None,
     ) -> None:
-        if job.get("schema") != JOB_SCHEMA or not job.get("job_id"):
-            raise ValueError("The bridge needs a valid ig-scan-job/1")
+        if job.get("schema") not in (JOB_SCHEMA, FEED_JOB_SCHEMA) or not job.get("job_id"):
+            raise ValueError("The bridge needs a valid ig-scan-job/1 or ig-feed-job/1")
+        if job["schema"] == FEED_JOB_SCHEMA and checker is None:
+            raise ValueError("A feed job needs a checker for POST /check")
         self.job = job
+        self.is_feed = job["schema"] == FEED_JOB_SCHEMA
+        self.checker = checker
+        self._check_lock = threading.Lock()  # one check at a time: the checker uses the database
         self.job_id = str(job["job_id"])
         self.token = token or secrets.token_urlsafe(24)
         self.events: queue.Queue[BridgeEvent] = queue.Queue()
@@ -130,6 +143,11 @@ class ScanBridge:
     # ----------------------------------------------------------- request API
     def check_token(self, supplied: str | None) -> bool:
         return bool(supplied) and hmac.compare_digest(str(supplied), self.token)
+
+    def check(self, posts: list[dict]) -> list[dict]:
+        with self._check_lock:
+            assert self.checker is not None
+            return self.checker(posts)
 
     def accept_progress(self, data: dict) -> None:
         self.events.put(BridgeEvent(EVENT_PROGRESS, data))
@@ -207,7 +225,8 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
-        if path not in {"/progress", "/result"}:
+        allowed = {"/progress", "/result"} | ({"/check"} if self.owner.is_feed else set())
+        if path not in allowed:
             self._send(404, {"error": "not found"})
             self.close_connection = True
             return
@@ -221,11 +240,40 @@ class _Handler(BaseHTTPRequestHandler):
         if str(data.get("job_id") or "") != self.owner.job_id:
             self._send(400, {"error": "unknown job_id"})
             return
+        if path == "/check":
+            self._check(data)
+            return
         if path == "/result":
-            if data.get("schema") != RESULT_SCHEMA or not isinstance(data.get("accounts"), list):
+            if not self._valid_result(data, raw):
                 self._send(400, {"error": "invalid result"})
                 return
             self.owner.accept_result(data, raw)
         else:
             self.owner.accept_progress(data)
         self._send(200, {"ok": True})
+
+    def _valid_result(self, data: dict, raw: str) -> bool:
+        if not self.owner.is_feed:
+            return data.get("schema") == RESULT_SCHEMA and isinstance(data.get("accounts"), list)
+        try:
+            parse_feed_result(raw)
+        except FeedError:
+            return False
+        return True
+
+    def _check(self, data: dict) -> None:
+        posts = data.get("posts")
+        if (
+            not isinstance(posts, list)
+            or len(posts) > MAX_CHECK_POSTS
+            or not all(isinstance(p, dict) for p in posts)
+        ):
+            self._send(400, {"error": "posts: list of objects expected"})
+            return
+        wanted = [{"shortcode": str(p.get("shortcode") or ""), "username": str(p.get("username") or "")} for p in posts]
+        try:
+            results = self.owner.check(wanted)
+        except Exception:  # noqa: BLE001 - the script only needs to know it failed; no details leave the app
+            self._send(500, {"error": "check failed"})
+            return
+        self._send(200, {"results": results})

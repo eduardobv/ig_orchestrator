@@ -9,7 +9,7 @@ Puente entre la GUI y el script de Tampermonkey que escanea cuentas en Chrome (f
 
 Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base 64 (`A-Za-z0-9-_`). `result.py` importa `gui.draft` dentro de `build_draft` para evitar un import circular. Fase 2 (runner en el userscript): `userscript/` (feat-gui-43). Fases 3–4 (puente HTTP, verificar recientes): `tasks/spikes/prompts_chrome_batch_automation.md`.
 
-| `bridge.py` | `ScanBridge`: puente HTTP local (127.0.0.1, token por job, eventos por cola; feat-gui-44) |
+| `bridge.py` | `ScanBridge`: puente HTTP local (127.0.0.1, token por job, eventos por cola; feat-gui-44). Con un `ig-feed-job/1` añade `POST /check` y valida el resultado del feed (feat-gui-60) |
 
 | `speed.py` | Modos de velocidad Intenso/Medio/Moderado: carga/guarda rangos en `app_settings`, valida (feat-gui-47) |
 

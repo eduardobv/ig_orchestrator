@@ -16,7 +16,7 @@ const nombres = [
     'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
     'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
     'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
-    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado',
+    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -487,6 +487,32 @@ prueba('feed: resultado ig-feed-result/1 (sin campos internos)', () => {
     const parada = plano(nucleo.feedConstruirResultado(ctx, 'user_stop', null, 'a', 'b'));
     assert.strictEqual(parada.aborted, 'user_stop');
     assert.strictEqual(parada.stopped_by, 'user_stop');
+});
+
+prueba('feed: cuerpos de /check por lotes y respuesta del GUI', () => {
+    const job = feedJob();
+    const posts = Array.from({ length: 205 }, (_, i) => ({ shortcode: `S${i}`, username: 'ana', media_id: '1', follow: true }));
+    const cuerpos = plano(nucleo.feedCuerposCheck(job, posts));
+    assert.deepStrictEqual(cuerpos.map((c) => c.posts.length), [100, 100, 5]);
+    assert.deepStrictEqual(cuerpos[0].posts[0], { shortcode: 'S0', username: 'ana' }); // solo lo que el GUI lee
+    assert.strictEqual(cuerpos[2].job_id, 'f1');
+    assert.deepStrictEqual(plano(nucleo.feedCuerposCheck(job, [])), []);
+    const mapa = plano(nucleo.feedRespuestasCheck(JSON.stringify({ results: [
+        { shortcode: 'A', state: 'pending' }, { shortcode: 'B', state: 'unknown_account', candidate_known: true }, { state: 'x' }] })));
+    assert.deepStrictEqual(Object.keys(mapa), ['A', 'B']);
+    assert.strictEqual(mapa.B.candidate_known, true);
+    assert.strictEqual(nucleo.feedRespuestasCheck('no json'), null);
+    assert.strictEqual(nucleo.feedRespuestasCheck('{"results": 5}'), null);
+});
+
+prueba('feed: progreso para el GUI', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob());
+    nucleo.feedRegistrarStory(ctx, 'ana', { downloaded: 1 });
+    nucleo.feedRegistrarPaso(ctx, true);
+    assert.deepStrictEqual(plano(nucleo.feedProgreso(ctx, 'stories', 'ana')), {
+        job_id: 'f1', phase: 'stories', counters: { stories: 1, posts: 0, new_accounts: 0 },
+        limits: { stories: 2, posts: 2, new_accounts: 1 }, steps: 1, username: 'ana' });
+    assert.strictEqual(nucleo.feedProgreso(ctx, 'posts').username, '');
 });
 
 console.log(`\n${pruebas} pruebas OK`);

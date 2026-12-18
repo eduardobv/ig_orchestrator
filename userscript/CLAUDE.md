@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- Sin subir `@version` (feat-gui-60, v5.13.0):
+  - Puente del feed: `feedCuerposCheck`, `feedRespuestasCheck`, `feedProgreso` (núcleo puro) y `feedConsultarPosts`/`feedEnviarProgreso` sobre `bridgeLlamar` (`POST /check`, lotes de 100). Sin runner todavía (fase 3).
 - Sin subir `@version` (feat-gui-59, v5.12.0):
   - Núcleo puro del feed «Para ti» (`feedNormalizar`, `feedPostDeDatos`, `feedHistoriaDeAria`, `feedElegirStories`, contadores `feedRegistrar*`, `feedMotivoFin`, `feedConstruirResultado`, `FEED_SEL`). Aún sin runner ni botón (fase 3 de `tasks/spikes/spike_foryou_scan.md`).
 - v3.8.0:

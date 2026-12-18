@@ -538,6 +538,45 @@
             })),
         };
     }
+
+    // ---- Puente del feed (feat-gui-60): cuerpos de POST /check y /progress ----
+    const FEED_CHECK_MAX = 100; // posts por POST /check (tope del GUI: MAX_CHECK_POSTS)
+
+    // Posts [{shortcode, username, ...}] -> cuerpos de /check de hasta FEED_CHECK_MAX (solo los campos que el GUI lee).
+    function feedCuerposCheck(job, posts) {
+        const cuerpos = [];
+        for (let i = 0; i < posts.length; i += FEED_CHECK_MAX) {
+            cuerpos.push({
+                job_id: job.job_id,
+                posts: posts.slice(i, i + FEED_CHECK_MAX).map((p) => ({ shortcode: p.shortcode, username: p.username })),
+            });
+        }
+        return cuerpos;
+    }
+
+    // Texto de la respuesta de /check -> { shortcode: {state, candidate_known?} }, o null si no es válida.
+    function feedRespuestasCheck(texto) {
+        let datos;
+        try { datos = JSON.parse(texto); } catch (error) { return null; }
+        if (!datos || !Array.isArray(datos.results)) return null;
+        const mapa = {};
+        for (const r of datos.results) {
+            if (r && typeof r.shortcode === 'string' && typeof r.state === 'string') mapa[r.shortcode] = r;
+        }
+        return mapa;
+    }
+
+    // Cuerpo de POST /progress del feed: fase ('stories' | 'posts'), contadores y último usuario tratado.
+    function feedProgreso(ctx, fase, ultimoUsuario) {
+        return {
+            job_id: ctx.job.job_id,
+            phase: fase,
+            counters: { stories: ctx.contadores.stories, posts: ctx.contadores.posts, new_accounts: ctx.contadores.nuevas },
+            limits: ctx.job.limits,
+            steps: ctx.pasos,
+            username: ultimoUsuario || '',
+        };
+    }
     // <<PURE-CORE-FIN>>
 
     const DELAY_MS = 1000;
@@ -2733,6 +2772,23 @@
                 resolve({ ok: false, status: 0, texto: '' });
             }
         });
+    }
+
+    // Feed «Para ti» (feat-gui-60): consulta de posts al GUI. Con el puente caído devuelve {ok:false}: el
+    // runner (fase 3) debe parar, porque sin la base no se puede saber qué está descargado.
+    async function feedConsultarPosts(puente, job, posts) {
+        const respuestas = {};
+        for (const cuerpo of feedCuerposCheck(job, posts)) {
+            const r = await bridgeLlamar(puente, 'POST', '/check', cuerpo);
+            const mapa = r.ok ? feedRespuestasCheck(r.texto) : null;
+            if (!mapa) return { ok: false, status: r.status, respuestas };
+            Object.assign(respuestas, mapa);
+        }
+        return { ok: true, status: 200, respuestas };
+    }
+
+    function feedEnviarProgreso(puente, ctx, fase, ultimoUsuario) {
+        return bridgeLlamar(puente, 'POST', '/progress', feedProgreso(ctx, fase, ultimoUsuario));
     }
 
     function jobEnviarProgreso(est) {

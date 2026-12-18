@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -209,6 +210,22 @@ def check_posts(
             answer["candidate_known"] = key in candidates
         answers.append(answer)
     return answers
+
+
+def database_checker(database_path: str | Path) -> Callable[[list[dict]], list[dict]]:
+    """``POST /check`` handler for the bridge: each call opens its own connection (the server runs on
+    other threads than the GUI's, and a SQLite connection must not cross threads)."""
+
+    from ig_orchestrator.db import connect  # lazy: keeps this module importable without the db package
+
+    def checker(posts: list[dict]) -> list[dict]:
+        connection = connect(database_path)
+        try:
+            return check_posts(connection, posts)
+        finally:
+            connection.close()
+
+    return checker
 
 
 # --------------------------------------------------------------------------- result

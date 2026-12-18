@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-60 · Escaneo del feed «Para ti», fase 2 (puente `/check`) | v5.13.0 | [Feat gui-60](#feat-gui-60--escaneo-del-feed-para-ti-fase-2-v5130) |
 | gui-59 · Escaneo del feed «Para ti», fase 1 (contrato y núcleo, sin UI) | v5.12.0 | [Feat gui-59](#feat-gui-59--escaneo-del-feed-para-ti-fase-1-v5120) |
 | gui-58 · Flujo automático escanear → lote → ejecutar | v5.11.0 | [Feat gui-58](#feat-gui-58--flujo-automático-escanear--crear-lote--ejecutar-v5110) |
 | gui-57 · Añadir a un lote existente y abrir lote | v5.10.0 | [Feat gui-57](#feat-gui-57--añadir-a-un-lote-existente-y-abrir-lote-v5100) |
@@ -370,3 +371,16 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 1. `python -m pytest tests/chrome_scan/test_feed.py -q`
 2. `node --check userscript/tampermonkey-save-url.js` y `node userscript/tests/test_pure_core.js`
 3. Pendiente (fase 3): comprobar a mano el aria-label exacto de una story ya vista y la paginación de la bandeja.
+
+---
+
+## Feat gui-60 · Escaneo del feed «Para ti», fase 2 (v5.13.0)
+
+**Qué es:** el puente local aprende a atender el escaneo del feed. **Sin menú ni botón todavía.**
+
+**Qué hay:** `POST /check` (el script pregunta por cada post que ve si ya está descargado, es pendiente, de cuenta desconocida…), validación del resultado `ig-feed-result/1` y el cliente del script (`feedConsultarPosts`). El GUI contestará con su propia conexión a SQLite (`feed.database_checker`).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_bridge_feed.py -q`
+2. `node userscript/tests/test_pure_core.js`
+3. Pendiente (fase 3): probar `GM_xmlhttpRequest` → `/check` con Tampermonkey real.
