@@ -28,6 +28,7 @@ from ig_orchestrator.chrome_scan.feed import (
     FeedError,
     FeedLimits,
     FeedResult,
+    already_by_account,
     controlled_usernames,
     database_checker,
     feed_scan_plan,
@@ -39,6 +40,7 @@ from ig_orchestrator.chrome_scan.feed import (
     save_feed_settings,
     to_scan_result,
 )
+from ig_orchestrator.chrome_scan.feed_report import save_report
 from ig_orchestrator.chrome_scan.job import JobOptions, jobs_dir
 from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
 from ig_orchestrator.gui.i18n import t
@@ -320,6 +322,18 @@ class FeedScanDialog:
             return
         summary = self.summary(feed, created)
         self.app._write_console(summary.replace("\n", " · ") + "\n")
+        if feed.seen:  # feat-gui-64: the report comes first, the batch is prepared from it
+            try:
+                report_id = save_report(self.connection, feed, raw)
+            except sqlite3.Error as exc:
+                self.say(t("chrome.start_failed", error=str(exc)), BAD)
+                return
+            self.app._chrome_feed_report_open(report_id, auto=auto, job_options=self.job_options)
+            report = getattr(self.app, "_chrome_feed_report_window", None)
+            if report is not None and report.alive():
+                report.say((report.status.get() + "\n" if report.status.get() else "") + t("feed.candidates_saved", count=len(created)), GOOD)
+            self.on_close()
+            return
         scan_result = to_scan_result(feed)
         if not scan_result["accounts"]:
             self.say(summary + "\n" + t("feed.nothing_to_import"), WARN if feed.aborted else GOOD)
@@ -333,7 +347,7 @@ class FeedScanDialog:
             self.say(summary + "\n" + t("chrome.start_failed", error=str(exc)), BAD)
             return
         if dialog.alive():  # the scan window shows the table; the candidates note goes there too
-            dialog.say(dialog.status.get() + "\n" + t("feed.candidates_saved", count=len(created)), GOOD)
+            dialog.say(dialog.status.get() + "\n" + summary, GOOD)
         self.on_close()
 
     @staticmethod
@@ -341,8 +355,12 @@ class FeedScanDialog:
         lines = [
             t("feed.finished", reason=feed.aborted or feed.stopped_by or "-", steps=feed.steps),
             t("feed.result_counts", stories=len(feed.stories), posts=len(feed.posts), new=len(feed.new_accounts)),
-            t("feed.candidates_saved", count=len(created)),
         ]
+        existing = already_by_account(feed)
+        if existing:
+            names = ", ".join(f"{name} ({number})" for name, number in sorted(existing.values(), key=lambda v: v[0].casefold()))
+            lines.append(t("feed.already_downloaded", count=len(feed.already), accounts=names))
+        lines.append(t("feed.candidates_saved", count=len(created)))
         return "\n".join(lines)
 
     # ------------------------------------------------------------------ close

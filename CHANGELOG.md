@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.17.0 - feat: informe del feed «Para ti» (todo lo visto, qué se descargó y por qué) (feat-gui-64)
+
+Fecha: 2026-12-18 · Rama: `master` · Userscript 3.10.0 · Diseño: `tasks/spikes/spike_feed_report.md`
+
+Al escanear el feed el usuario no sabe qué hay en él: si veía un post «interesante» y no aparecía en la modal de escaneo, no sabía por qué. Ahora todo lo que el feed mostró hasta el corte va a un informe, con su veredicto y su explicación.
+
+### Añadido
+* **Informe del feed** (`gui/chrome_scan/feed_report_dialog.py`, `FeedReportDialog`): se abre solo al terminar un *Escanear Para ti…* y desde **Catálogo > Informes del feed…** (los guardados). Una fila por historia de la bandeja o post visto, en orden del feed: tipo, cuenta, post, **resultado** (descargada/añadida al lote, ya existente, no descargada, cuenta nueva…), estado de candidata y **por qué** (también en una línea de detalle al seleccionar). Filtros *Todo / Descargado-al lote / Ya existente-sin novedad / No descargado / Cuentas nuevas* con contadores, columnas ordenables, doble clic abre el perfil, clic derecho abre el post.
+* Cuentas que no están en la base de datos (de posts **o de historias**): **Guardar cuenta** / **Descartar cuenta** (las crea como candidatas si no lo eran, aunque el límite de cuentas nuevas estuviera lleno).
+* **Preparar lote…** abre la ventana de escaneo de siempre solo con lo importable (`apply_scan_result`); con *Automático* se prepara y ejecuta solo y el informe queda abierto. Un informe guardado puede volver a preparar su lote (se vuelve a filtrar contra `media_index`).
+* Persistencia: tablas `feed_reports` / `feed_report_rows` (con el resultado crudo) en `chrome_scan/schema.py`; lógica sin Tk en `chrome_scan/feed_report.py` (`save_report`, `list_reports`, `load_report`, `resolve_verdicts` —separa «cuenta desconocida» de «en el catálogo pero no controlada»—, `mark_unknown_accounts`, `report_counts`).
+* `ig-feed-result/1`: nuevo campo opcional `seen[]` (`kind`, `username`, `shortcode`, `verdict`, `count`) y `already_downloaded[]`. Un resultado sin `seen` (script antiguo) sigue el camino anterior (directo a la ventana de escaneo).
+* **Userscript 3.10.0**: registra cada historia de la bandeja y cada post visto con su veredicto (`feedAnotarBandeja`, `feedRegistro`); la **bandeja se lee de forma perezosa** (solo pulsa «Siguiente» si no queda ninguna cuenta controlada sin tratar entre las montadas: con límite 2 y 6 visibles ya no navega); **el límite de posts manda** (con posts > 0 el escaneo se corta al llegar a él; con 0 manda el de cuentas nuevas); en `https://www.instagram.com/robots.txt` (página ligera, «pestaña en blanco») el modo Automatic va siempre activo para ver los botones sin cargar el feed (▶ Feed navega a instagram.com).
+
+### Medido en Instagram real (Chrome, 2560 px)
+Al cargar el feed hay 3 posts montados (+ un hueco de anuncio); tras un PageDown, unos 7; la bandeja monta ~12 historias. La primera historia que «no se bajaba» era de una cuenta no controlada (no era un fallo).
+
+### Archivos
+Nuevos: `chrome_scan/feed_report.py`, `gui/chrome_scan/feed_report_dialog.py`, `tests/chrome_scan/test_feed_report.py`, `tests/chrome_scan/conftest.py` (raíz de Tk de sesión: una por módulo era intermitente en Windows), `tasks/done/v5/feat-gui-64.md`, `tasks/spikes/spike_feed_report.md`. Modificados: `chrome_scan/{feed,schema}.py`, `gui/chrome_scan/{feed_dialog,mixin}.py`, `gui/chrome/menubar.py`, locales es/en (`fr.*`, `feed.already_downloaded`), `userscript/tampermonkey-save-url.js` (+ test Node), `tests/chrome_scan/{test_feed,test_feed_gui}.py`, manual, tutorial, arquitectura, MODULE/CLAUDE y versión.
+
+### Pruebas
+`python -m pytest -q`: 1154 passed (incluye los 6 nuevos del informe) y `node userscript/tests/test_pure_core.js` (39 OK). Ventana con Tk real (filtros, marcar cuentas, preparar lote, flujo automático, informes guardados). **No se probó** el escaneo completo con el userscript instalado ni abrir Chrome de verdad; el DOM de la bandeja y del feed solo se midió a mano en Instagram real.
+
 ## v5.16.0 - feat: escaneo del feed «Para ti», fase 5: «Posibles cuentas a seguir» (feat-gui-63)
 
 Fecha: 2026-12-18 · Rama: `master`

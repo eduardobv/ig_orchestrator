@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from ig_orchestrator.chrome_scan.feed import (
+    already_by_account,
     FEED_JOB_SCHEMA,
     FEED_RESULT_SCHEMA,
     FeedError,
@@ -212,6 +213,26 @@ def test_to_scan_result_reuses_plan_import_and_draft(db):
     draft = build_draft(plan, "Feed_test", "2026-12-18")
     assert [a.username for a in draft.accounts] == ["ana"]  # bea has no URLs: not a batch row
     assert draft.accounts[0].download_stories is False
+
+
+def test_already_downloaded_posts_are_reported_not_imported():
+    feed = parse_feed_result(
+        json.dumps(
+            _feed(
+                stories=[{"username": "ana", "downloaded": 2}],
+                posts=[],
+                already_downloaded=[
+                    {"shortcode": ON_DISK, "username": "ana"},
+                    {"shortcode": ON_DISK, "username": "ana"},  # duplicate folded
+                    {"shortcode": NEW_CODE, "username": "bea"},
+                ],
+            )
+        )
+    )
+    assert len(feed.already) == 2
+    assert already_by_account(feed) == {"ana": ("ana", 1), "bea": ("bea", 1)}
+    account = to_scan_result(feed)["accounts"][0]
+    assert account["urls"] == [] and any("ya descargado" in n for n in account["notes"])
 
 
 def test_to_scan_result_keeps_abort_reason():

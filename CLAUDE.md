@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v5.16.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v5.17.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
 

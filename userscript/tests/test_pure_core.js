@@ -16,7 +16,7 @@ const nombres = [
     'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
     'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
     'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
-    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso',
+    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso', 'feedAnotarBandeja',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -441,6 +441,7 @@ prueba('feed: contadores independientes de posts y cuentas nuevas', () => {
     assert.strictEqual(reg('GGGGGGGGGGG', 'guardada', 'unknown_account', { candidate_known: true }), 'known_account');
     assert.deepStrictEqual(plano(ctx.contadores), { stories: 0, posts: 1, nuevas: 1 });
     assert.strictEqual(nucleo.feedPostsLlenos(ctx), false); // faltan posts
+    assert.deepStrictEqual(plano(ctx.existentes), [{ shortcode: 'AAAAAAAAAAA', username: 'ana' }]);
     assert.strictEqual(reg('HHHHHHHHHHH', 'bea', 'pending'), 'added');
     assert.strictEqual(reg('IIIIIIIIIII', 'bea', 'pending'), 'full'); // ya hay 2 posts
     assert.strictEqual(nucleo.feedPostsLlenos(ctx), true);
@@ -467,6 +468,15 @@ prueba('feed: fin por FIN_DEL_FEED, MAX_STEPS y límites a 0', () => {
     nucleo.feedRegistrarPaso(tope, true);
     nucleo.feedRegistrarPaso(tope, true);
     assert.strictEqual(nucleo.feedMotivoFin(tope), 'MAX_STEPS');
+    // El límite de posts manda: lleno aunque falten cuentas nuevas
+    const manda = nucleo.feedCrearContexto(feedJob({ limits: { stories: 0, posts: 1, new_accounts: 5 } }));
+    nucleo.feedRegistrarPost(manda, { shortcode: 'AAAAAAAAAAA', media_id: '1', username: 'ana' }, { state: 'pending' });
+    assert.strictEqual(nucleo.feedMotivoFin(manda), 'limits');
+    // con posts = 0 manda el de cuentas nuevas
+    const soloNuevas = nucleo.feedCrearContexto(feedJob({ limits: { stories: 0, posts: 0, new_accounts: 1 } }));
+    assert.strictEqual(nucleo.feedMotivoFin(soloNuevas), null);
+    nucleo.feedRegistrarPost(soloNuevas, { shortcode: 'AAAAAAAAAAA', media_id: '1', username: 'n' }, { state: 'unknown_account' });
+    assert.strictEqual(nucleo.feedMotivoFin(soloNuevas), 'limits');
     const sinPosts = nucleo.feedCrearContexto(feedJob({ limits: { stories: 5, posts: 0, new_accounts: 0 } }));
     assert.strictEqual(nucleo.feedMotivoFin(sinPosts), 'limits'); // solo stories: no hay bucle de posts
 });
@@ -483,10 +493,36 @@ prueba('feed: resultado ig-feed-result/1 (sin campos internos)', () => {
     assert.strictEqual(r.stopped_by, 'limits');
     assert.strictEqual(r.steps, 1);
     assert.deepStrictEqual(r.posts, [{ shortcode: 'BBBBBBBBBBB', media_id: '77', username: 'ana' }]);
+    assert.deepStrictEqual(r.already_downloaded, []);
     assert.deepStrictEqual(r.new_accounts, [{ username: 'nova', example_shortcode: 'DDDDDDDDDDD', follow: true, posts_seen: 1 }]);
     const parada = plano(nucleo.feedConstruirResultado(ctx, 'user_stop', null, 'a', 'b'));
     assert.strictEqual(parada.aborted, 'user_stop');
     assert.strictEqual(parada.stopped_by, 'user_stop');
+});
+
+prueba('feed: registro de todo lo visto con su veredicto (informe)', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob({ known_accounts: ['ana', 'bea', 'cris'], limits: { stories: 1, posts: 1, new_accounts: 1 } }));
+    const bandeja = [{ username: 'ana', vista: false }, { username: 'zed', vista: false }, { username: 'bea', vista: true }, { username: 'cris', vista: false }];
+    assert.strictEqual(nucleo.feedAnotarBandeja(ctx, bandeja), 4);
+    assert.strictEqual(nucleo.feedAnotarBandeja(ctx, bandeja), 0); // sin repetir
+    nucleo.feedRegistrarStory(ctx, 'ana', { downloaded: 2 });
+    const post = (sc, u) => ({ shortcode: sc, media_id: '1', username: u, follow: false });
+    const reg = (sc, u, state, extra = {}) => nucleo.feedRegistrarPost(ctx, post(sc, u), { state, ...extra });
+    reg('AAAAAAAAAAA', 'ana', 'downloaded');
+    reg('BBBBBBBBBBB', 'ana', 'pending');
+    reg('CCCCCCCCCCC', 'ana', 'pending'); // límite de posts (1) lleno
+    reg('DDDDDDDDDDD', 'nova', 'unknown_account');
+    reg('EEEEEEEEEEE', 'otra', 'unknown_account'); // límite de cuentas nuevas (1) lleno
+    reg('FFFFFFFFFFF', 'vieja', 'unknown_account', { candidate_known: true });
+    reg('GGGGGGGGGGG', 'off', 'uncontrolled');
+    const r = plano(nucleo.feedConstruirResultado(ctx, null, 'limits', 'a', 'b'));
+    assert.deepStrictEqual(r.seen.map((x) => `${x.kind}:${x.username}:${x.verdict}`), [
+        'story:ana:story_downloaded', 'story:zed:story_uncontrolled', 'story:bea:story_seen', 'story:cris:story_over_limit',
+        'post:ana:post_downloaded', 'post:ana:post_added', 'post:ana:post_over_limit', 'post:nova:post_unknown_saved',
+        'post:otra:post_unknown_over_limit', 'post:vieja:post_unknown_known', 'post:off:post_uncontrolled',
+    ]);
+    assert.strictEqual(r.seen[0].count, 2);
+    assert.strictEqual(r.seen[4].shortcode, 'AAAAAAAAAAA');
 });
 
 prueba('feed: cuerpos de /check por lotes y respuesta del GUI', () => {

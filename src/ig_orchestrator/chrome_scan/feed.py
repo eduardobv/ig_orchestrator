@@ -264,6 +264,17 @@ class FeedNewAccount:
     posts_seen: int = 1
 
 
+@dataclass(frozen=True, slots=True)
+class FeedSeen:
+    """One thing the script saw in the feed (feat-gui-64): a tray story or a post, with its verdict."""
+
+    kind: str  # "story" | "post"
+    username: str
+    verdict: str  # ``story_*`` / ``post_*`` (see ``feed_report``)
+    shortcode: str = ""
+    count: int = 0  # stories downloaded
+
+
 @dataclass(slots=True)
 class FeedResult:
     job_id: str
@@ -274,6 +285,8 @@ class FeedResult:
     stories: list[FeedStory] = field(default_factory=list)
     posts: list[FeedPost] = field(default_factory=list)  # pending posts of controlled accounts
     new_accounts: list[FeedNewAccount] = field(default_factory=list)  # every unknown account seen
+    already: list[FeedPost] = field(default_factory=list)  # posts of controlled accounts already downloaded (not imported)
+    seen: list[FeedSeen] = field(default_factory=list)  # everything seen up to the cut, in feed order (feat-gui-64)
     steps: int = 0
 
 
@@ -287,7 +300,7 @@ def parse_feed_result(text: str) -> FeedResult:
     job_id = data.get("job_id")
     if not isinstance(job_id, str) or not job_id or re.search(r"[\\/]|\.\.", job_id):
         raise FeedError("job_id ausente o inválido")
-    for key in ("stories", "posts", "new_accounts"):
+    for key in ("stories", "posts", "new_accounts", "already_downloaded", "seen"):
         if not isinstance(data.get(key, []), list):
             raise FeedError(f"{key} debe ser una lista")
     aborted = data.get("aborted")
@@ -322,6 +335,29 @@ def parse_feed_result(text: str) -> FeedResult:
             continue
         seen.add(shortcode)
         result.posts.append(FeedPost(shortcode=shortcode, media_id=media_id, username=username))
+    seen_existing: set[str] = set()
+    for raw in data.get("already_downloaded") or []:
+        username = _username(raw, "already_downloaded")
+        shortcode = str(raw.get("shortcode") or "")
+        if not _SHORTCODE.match(shortcode) or shortcode in seen_existing:
+            continue
+        seen_existing.add(shortcode)
+        result.already.append(FeedPost(shortcode=shortcode, media_id="", username=username))
+    for raw in data.get("seen") or []:
+        kind = raw.get("kind") if isinstance(raw, dict) else None
+        verdict = raw.get("verdict") if isinstance(raw, dict) else None
+        if kind not in ("story", "post") or not isinstance(verdict, str) or not verdict:
+            raise FeedError("seen: entrada sin kind/verdict válidos")
+        shortcode = raw.get("shortcode")
+        result.seen.append(
+            FeedSeen(
+                kind=kind,
+                username=_username(raw, "seen"),
+                verdict=verdict[:40],
+                shortcode=shortcode if isinstance(shortcode, str) and _SHORTCODE.match(shortcode) else "",
+                count=_clamp(raw.get("count"), 0, 0, 100_000),
+            )
+        )
     names: set[str] = set()
     for raw in data.get("new_accounts") or []:
         username = _username(raw, "new_accounts")
@@ -392,6 +428,11 @@ def to_scan_result(feed: FeedResult) -> dict:
         item["urls"].append(f"https://www.instagram.com/p/{post.shortcode}/")  # reels also come as /p/ (P5)
         if item["newest_media_id"] is None or int(post.media_id) > int(item["newest_media_id"]):
             item["newest_media_id"] = post.media_id
+    existing = already_by_account(feed)
+    for item in entries.values():
+        count = existing.get(item["username"].casefold(), ("", 0))[1]
+        if count:
+            item["notes"].append(f"{count} post(s) del feed ya descargado(s)")
     return {
         "schema": RESULT_SCHEMA,
         "job_id": feed.job_id,
@@ -400,6 +441,17 @@ def to_scan_result(feed: FeedResult) -> dict:
         "finished_at": feed.finished_at,
         "accounts": list(entries.values()),
     }
+
+
+def already_by_account(feed: FeedResult) -> dict[str, tuple[str, int]]:
+    """``casefolded username -> (username, posts)`` of the feed posts that were already downloaded."""
+
+    counts: dict[str, tuple[str, int]] = {}
+    for post in feed.already:
+        key = post.username.casefold()
+        name, number = counts.get(key, (post.username, 0))
+        counts[key] = (name, number + 1)
+    return counts
 
 
 # --------------------------------------------------------------------------- candidate accounts

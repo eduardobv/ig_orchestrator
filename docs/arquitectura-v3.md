@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.16.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.17.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -111,6 +111,7 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 | Disco | `fs_operations` (diario), `scan_runs`, `scan_findings`, `library_import_issues`, `trash_items` |
 | Ajustes del feed (v5.15.0) | `app_settings`: `chrome.feed.stories/posts/new_accounts/skip_seen_stories` (últimos límites usados) y `no_news_presses`/`max_steps`/`wait_new_s` (*Configuración > Chrome*) |
 | Cuentas candidatas del feed (v5.12.0) | `feed_candidate_accounts` (`username` único, `status` NEW/APPROVED/DISMISSED, `times_seen`, `example_shortcode/url`, `follow_seen`, `first/last_seen_at`, `first/last_run_job_id`): «posibles cuentas a seguir» del escaneo del feed «Para ti» (`chrome_scan/feed.py`, feat-gui-59; se crea con `ensure_chrome_scan_schema`) |
+| Informes del feed (v5.17.0) | `feed_reports` (`job_id`, `created_at`, `stopped_by`, `aborted`, `steps`, `result_json` = el `ig-feed-result/1` crudo para repetir «Preparar lote») y `feed_report_rows` (`report_id`, `position`, `kind` story/post, `username`, `shortcode`, `verdict`, `count`): todo lo que el feed mostró hasta el corte y su veredicto (`chrome_scan/feed_report.py`, feat-gui-64; se crean con `ensure_chrome_scan_schema`). El estado de candidata se lee en vivo de `feed_candidate_accounts` |
 | Descargas de Chrome (v5.4.0) | `chrome_downloads` (`url_job_id` PK, `files_count`, `downloaded_at`): URLs de cuentas privadas que bajó Chrome (como `http_downloads`; se crea sola, solo base v2). Esquema en `chrome_scan/private_downloads.py` |
 | Escaneos de Chrome (v5.3.0) | `chrome_scan_jobs` (`job_id` del primer envío, `source_kind/path`, `state` PREPARED/RUNNING/STOPPED/FINISHED, `runs`, `options_json`), `chrome_scan_job_accounts` (una fila por cuenta candidata: `selected`, `status` PENDING o el del resultado, `run_job_id`, `scanned_at`, `stories_downloaded/skipped`, `urls_post/urls_reel` nuevas, `on_disk`, `notes`, `result_json` = la entrada del `ig-scan-result/1`, `batch_id/batch_name`), `chrome_scan_runs` (cada envío: `run_job_id` = `<job_id>` o `<job_id>-rN`, `mode` bridge/clipboard, `aborted`). Esquema en `chrome_scan/schema.py` |
 | Índice | `media_index`, `media_index_state` |

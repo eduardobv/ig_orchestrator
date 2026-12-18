@@ -45,6 +45,7 @@ from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
 from ig_orchestrator.gui.chrome_scan.candidates_dialog import CandidatesDialog
+from ig_orchestrator.gui.chrome_scan.feed_report_dialog import FeedReportDialog
 from ig_orchestrator.gui.chrome_scan.feed_dialog import FeedScanDialog
 from ig_orchestrator.gui.chrome_scan.scan_dialog import ChromeScanDialog
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
@@ -55,6 +56,7 @@ class ChromeScanMixin:
     _chrome_scan_window: ChromeScanDialog | None = None
     _chrome_feed_window: FeedScanDialog | None = None
     _chrome_candidates_window: CandidatesDialog | None = None
+    _chrome_feed_report_window: FeedReportDialog | None = None
 
     # ------------------------------------------------------------ selection
     def _chrome_scan_jobs_dir(self):
@@ -111,6 +113,22 @@ class ChromeScanMixin:
             current.focus()
             return
         self._chrome_feed_window = FeedScanDialog(self)
+
+    def _chrome_feed_report_open(self, report_id: int | None = None, *, auto: bool = False, job_options=None) -> None:
+        """Menu action «Informes del feed…» and end of a feed scan (feat-gui-64): what the feed showed and why."""
+
+        if not is_gui_schema(self.connection):
+            messagebox.showinfo(t("chrome.title"), t("chrome.only_gui"), parent=self.root)
+            return
+        current = getattr(self, "_chrome_feed_report_window", None)
+        if current is not None and current.alive():
+            if job_options is not None:
+                current.job_options = job_options
+            current.focus(report_id)
+            if auto:
+                current.prepare_batch(auto=True)
+            return
+        self._chrome_feed_report_window = FeedReportDialog(self, report_id, auto=auto, job_options=job_options)
 
     def _chrome_candidates_open(self) -> None:
         """Menu action «Posibles cuentas a seguir…» (feat-gui-63): review the accounts the feed scan found."""

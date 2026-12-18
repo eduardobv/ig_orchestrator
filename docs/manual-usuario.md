@@ -561,14 +561,25 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 
 ## Ventana «Escanear Para ti» (feat-gui-62, v5.15.0)
 
-**Catálogo > Escanear Para ti…** (necesita el script de Tampermonkey 3.9.0 y la sesión de Instagram iniciada en Chrome).
+**Catálogo > Escanear Para ti…** (necesita el script de Tampermonkey 3.10.0 y la sesión de Instagram iniciada en Chrome).
 
 1. Elige los **límites** (se recuerdan): **Stories** (cuentas de la app con stories nuevas que bajar; 0 = no bajar), **Posts/reels sin descargar** (solo de cuentas de la app) y **Cuentas nuevas** (usernames que no están en la app ni guardados antes; una cuenta cuenta una vez aunque salgan varios posts suyos y sus posts nunca entran al lote). *Saltar stories ya vistas* (marcada) ignora las cuentas cuya historia la bandeja marca como vista. Elige la **velocidad**.
-2. **Iniciar**: aparece el **código de enlace**. En instagram.com, con el interruptor *Automatic* del script, pulsa **▶ Feed** y pégalo. El script recarga instagram.com, baja las stories (sin abrirlas, no se marcan como vistas) y recorre el feed con una pulsación de PageDown por paso. La ventana muestra el progreso.
-3. Termina al llenarse **ambos** contadores de posts, al no aparecer posts nuevos tras varias pulsaciones seguidas o al llegar al máximo de pasos (los dos últimos, en **Configuración > Chrome > Escanear Para ti**). 🛑 Parar en Chrome envía lo hecho.
-4. Al terminar: las cuentas nuevas se guardan como **posibles cuentas a seguir** (aún no hay ventana para revisarlas) y se abre la **ventana de escaneo** con las cuentas de la app marcadas y su resultado, lista para **Crear lote**. Con *Automático: escanear → crear lote → ejecutar* se crea el lote y se ejecuta solo (se detiene ante cualquier problema, como en el escaneo normal).
+2. **Iniciar**: aparece el **código de enlace**. Abre una pestaña con `https://www.instagram.com/robots.txt` (página de texto de Instagram, sin feed: sirve de «pestaña en blanco»; ahí el modo *Automatic* va activado solo y se ven los botones), pulsa **▶ Feed** y pega el código. (También vale cualquier página de instagram.com con *Automatic* activado.) El script va a instagram.com, baja las stories de la bandeja (solo avanza la bandeja si no quedan cuentas por tratar entre las visibles). Recarga instagram.com, baja las stories (sin abrirlas, no se marcan como vistas) y recorre el feed con una pulsación de PageDown por paso. La ventana muestra el progreso.
+3. Termina al llegar al **límite de posts** (si lo pones a 0, al de cuentas nuevas), al no aparecer posts nuevos tras varias pulsaciones seguidas o al llegar al máximo de pasos (los dos últimos, en **Configuración > Chrome > Escanear Para ti**). 🛑 Parar en Chrome envía lo hecho.
+4. Al terminar: las cuentas nuevas con posts se guardan como **posibles cuentas a seguir** y se abre el **Informe del feed** (ver abajo). Desde él, **Preparar lote…** abre la **ventana de escaneo** con las cuentas de la app y su resultado, lista para **Crear lote**. Con *Automático: escanear → crear lote → ejecutar* se prepara, se crea el lote y se ejecuta solo (se detiene ante cualquier problema, como en el escaneo normal); el informe queda abierto.
 
 Sin el puente conectado el modo no funciona: el script consulta a la app qué posts están ya descargados.
+
+## Informe del feed (feat-gui-64, v5.17.0)
+
+Se abre solo al terminar un *Escanear Para ti…* y desde **Catálogo > Informes del feed…** (elige otro informe guardado en el desplegable de arriba). Responde a «¿qué había en mi feed y qué pasó con cada cosa?»: una fila por **historia de la bandeja** o **post/reel** visto, en el orden del feed, hasta donde se cortó el escaneo.
+
+* **Columnas:** #, tipo, cuenta, post, **resultado**, candidata (estado en *Posibles cuentas a seguir*) y **por qué**. Al seleccionar una fila, el texto completo sale debajo.
+* **Resultados:** *Descargada (n)* / *Añadido al lote*; *Ya descargado*, *Sin novedades* u *Omitida (vista)*; *No añadido (límite)* / *No tratada (límite)*; *Cuenta no controlada* (está en el catálogo, pero su estado no es ENABLED o está en cuarentena/-Deleted/-Inactive); *Cuenta nueva* (no está en la base de datos: guardada, ya candidata o sin guardar por el límite de cuentas nuevas).
+* **Filtros** (con contador): Todo · Descargado / al lote · Ya existente / sin novedad · No descargado · Cuentas nuevas. Cabeceras ordenables.
+* **Cuentas nuevas:** selecciona filas y pulsa **Guardar cuenta** (queda como candidata aprobada, para descargar todo su contenido cuando exista el escáner de cuentas nuevas) o **Descartar cuenta** (no vuelve a salir como nueva). Funciona también con cuentas que solo salieron en historias. Doble clic abre el perfil en Chrome; *Abrir post* (botón o clic derecho) abre el post.
+* **Preparar lote…:** abre la ventana de escaneo con lo importable (stories descargadas y posts nuevos de cuentas controladas). En un informe guardado se puede repetir; el GUI vuelve a filtrar lo ya descargado.
+* Un resultado de un script antiguo (sin el detalle de lo visto) no genera informe: va directo a la ventana de escaneo, como antes.
 
 ## Ventana «Posibles cuentas a seguir» (feat-gui-63, v5.16.0)
 

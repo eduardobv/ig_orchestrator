@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.9.0
+// @version      3.10.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -442,14 +442,52 @@
             posts: [],
             nuevas: [], // toda cuenta desconocida vista; `contada` = suma al límite (no estaba guardada, P2)
             vistos: {}, // shortcode -> true
+            existentes: [], // posts de cuentas controladas que ya estaban descargados (se informan, no suman)
+            registro: [], // TODO lo visto, en orden, con su veredicto (informe del feed, feat-gui-64)
+            bandeja: {}, // username en minúsculas -> true: historias de la bandeja ya anotadas
             pasos: 0,
             sinNovedades: 0,
         };
     }
 
+    function feedRegistro(ctx) {
+        if (!Array.isArray(ctx.registro)) ctx.registro = [];
+        if (!ctx.bandeja || typeof ctx.bandeja !== 'object') ctx.bandeja = {};
+        return ctx.registro;
+    }
+
+    // Anota las historias de la bandeja que aún no se habían visto (una fila por cuenta, en orden).
+    // Veredicto inicial: no controlada / vista (se omite) / pendiente (se resuelve al tratarla o, al final, es «fuera de límite»).
+    function feedAnotarBandeja(ctx, entradas) {
+        const registro = feedRegistro(ctx);
+        const controladas = new Set(ctx.job.known_accounts.map((n) => n.toLowerCase()));
+        let nuevas = 0;
+        for (const e of Array.isArray(entradas) ? entradas : []) {
+            if (!e || typeof e.username !== 'string') continue;
+            const clave = e.username.toLowerCase();
+            if (ctx.bandeja[clave]) continue;
+            ctx.bandeja[clave] = true;
+            nuevas += 1;
+            let veredicto = 'story_pending';
+            if (!controladas.has(clave)) veredicto = 'story_uncontrolled';
+            else if (ctx.job.options.skip_seen_stories && e.vista === true) veredicto = 'story_seen';
+            registro.push({ kind: 'story', username: e.username, verdict: veredicto });
+        }
+        return nuevas;
+    }
+
     // Una cuenta suma al límite de stories solo si bajó >= 1 story nueva (decisión 3).
     function feedRegistrarStory(ctx, username, resumen) {
         const bajadas = Number(resumen && resumen.downloaded) || 0;
+        const registro = feedRegistro(ctx);
+        const fila = registro.find((r) => r.kind === 'story' && r.username.toLowerCase() === String(username).toLowerCase());
+        const veredicto = bajadas >= 1 ? 'story_downloaded' : 'story_no_new';
+        if (fila) {
+            fila.verdict = veredicto;
+            fila.count = bajadas;
+        } else {
+            registro.push({ kind: 'story', username, verdict: veredicto, count: bajadas });
+        }
         if (bajadas < 1) return false;
         ctx.contadores.stories += 1;
         ctx.stories.push({
@@ -471,24 +509,44 @@
         if (ctx.vistos[post.shortcode]) return 'duplicate';
         ctx.vistos[post.shortcode] = true;
         const estado = respuesta && respuesta.state;
-        if (estado === 'downloaded') return 'downloaded';
+        const nota = (veredicto) => {
+            feedRegistro(ctx).push({ kind: 'post', username: post.username, shortcode: post.shortcode, verdict: veredicto });
+        };
+        if (estado === 'downloaded') {
+            nota('post_downloaded');
+            if (!Array.isArray(ctx.existentes)) ctx.existentes = [];
+            ctx.existentes.push({ shortcode: post.shortcode, username: post.username });
+            return 'downloaded';
+        }
         if (estado === 'pending') {
-            if (ctx.contadores.posts >= ctx.job.limits.posts) return 'full';
+            if (ctx.contadores.posts >= ctx.job.limits.posts) {
+                nota('post_over_limit');
+                return 'full';
+            }
+            nota('post_added');
             ctx.contadores.posts += 1;
             ctx.posts.push({ shortcode: post.shortcode, media_id: post.media_id, username: post.username });
             return 'added';
         }
-        if (estado !== 'unknown_account') return 'ignored'; // uncontrolled / invalid
+        if (estado !== 'unknown_account') { // uncontrolled / invalid
+            nota(estado === 'uncontrolled' ? 'post_uncontrolled' : 'post_invalid');
+            return 'ignored';
+        }
         // Sus posts nunca entran al batch (P3): solo se guarda la cuenta.
         const clave = post.username.toLowerCase();
         const previa = ctx.nuevas.find((n) => n.username.toLowerCase() === clave);
         if (previa) {
             previa.posts_seen += 1;
             previa.follow = previa.follow || !!post.follow;
+            nota(previa.contada ? 'post_unknown_saved' : 'post_unknown_known');
             return 'seen_again';
         }
         const guardada = !!(respuesta && respuesta.candidate_known);
-        if (!guardada && ctx.contadores.nuevas >= ctx.job.limits.new_accounts) return 'full';
+        if (!guardada && ctx.contadores.nuevas >= ctx.job.limits.new_accounts) {
+            nota('post_unknown_over_limit');
+            return 'full';
+        }
+        nota(guardada ? 'post_unknown_known' : 'post_unknown_saved');
         if (!guardada) ctx.contadores.nuevas += 1;
         ctx.nuevas.push({
             username: post.username,
@@ -500,9 +558,12 @@
         return guardada ? 'known_account' : 'new_account';
     }
 
-    // Un límite a 0 desactiva esa parte (ya está «lleno»).
+    // El límite de posts manda: con posts > 0 el escaneo se corta al llegar a él (las cuentas nuevas solo
+    // se recogen por el camino). Con posts = 0 manda el de cuentas nuevas; con ambos a 0 no hay bucle.
     function feedPostsLlenos(ctx) {
-        return ctx.contadores.posts >= ctx.job.limits.posts && ctx.contadores.nuevas >= ctx.job.limits.new_accounts;
+        const lim = ctx.job.limits;
+        if (lim.posts > 0) return ctx.contadores.posts >= lim.posts;
+        return ctx.contadores.nuevas >= lim.new_accounts;
     }
 
     // Tras UNA pulsación de PageDown: ¿aparecieron posts nuevos?
@@ -530,6 +591,8 @@
             steps: ctx.pasos,
             stories: ctx.stories,
             posts: ctx.posts,
+            already_downloaded: Array.isArray(ctx.existentes) ? ctx.existentes : [],
+            seen: feedRegistro(ctx).map((r) => (r.verdict === 'story_pending' ? { ...r, verdict: 'story_over_limit' } : r)),
             new_accounts: ctx.nuevas.map((n) => ({
                 username: n.username,
                 example_shortcode: n.example_shortcode,
@@ -3337,23 +3400,14 @@
         return null;
     }
 
-    async function feedLeerBandejaCompleta() {
-        const mapa = new Map();
-        const sumar = () => feedLeerBandeja().forEach((e) => {
-            if (!mapa.has(e.username.toLowerCase())) mapa.set(e.username.toLowerCase(), e);
-        });
-        sumar();
-        for (let pagina = 0; pagina < FEED_BANDEJA_PAGINAS_MAX; pagina += 1) {
-            jobComprobarParada();
-            const boton = feedBotonSiguienteBandeja();
-            if (!boton) break;
-            const antes = mapa.size;
-            boton.click();
-            await jobEsperar(aleatorioEntre(700, 1300), 'Leyendo la bandeja de stories');
-            sumar();
-            if (mapa.size === antes) break;
-        }
-        return Array.from(mapa.values());
+    // Bandeja perezosa: solo se pulsa «Siguiente» cuando no queda ninguna cuenta controlada sin tratar
+    // en las que ya están montadas (con 2 stories y 6 visibles no se navega). Devuelve false si no hay más.
+    async function feedAvanzarBandeja(ctx) {
+        const boton = feedBotonSiguienteBandeja();
+        if (!boton) return false;
+        boton.click();
+        await jobEsperar(aleatorioEntre(700, 1300), 'Leyendo la bandeja de stories');
+        return feedAnotarBandeja(ctx, feedLeerBandeja()) > 0;
     }
 
     function feedTieneSeguir(articulo) {
@@ -3406,12 +3460,24 @@
         const job = ctx.job;
         if (job.limits.stories <= 0) return;
         estadoStory('Feed: leyendo la bandeja de stories…');
-        const entradas = await feedLeerBandejaCompleta();
         const hechas = new Set(est.procesadas);
-        const lista = feedElegirStories(entradas, job).filter((u) => !hechas.has(u.toLowerCase()));
-        console.log(`[Feed] Bandeja: ${entradas.length} cuenta(s), ${lista.length} controlada(s) a procesar`);
-        for (let i = 0; i < lista.length && !feedStoriesLlenas(ctx); i += 1) {
-            const username = lista[i];
+        let paginas = 0;
+        let hubo = false;
+        feedAnotarBandeja(ctx, feedLeerBandeja());
+        console.log(`[Feed] Bandeja montada: ${Object.keys(ctx.bandeja).length} cuenta(s)`);
+        while (!feedStoriesLlenas(ctx)) {
+            jobComprobarParada();
+            const lista = feedElegirStories(feedLeerBandeja(), job).filter((u) => !hechas.has(u.toLowerCase()));
+            if (!lista.length) {
+                if (paginas >= FEED_BANDEJA_PAGINAS_MAX || !(await feedAvanzarBandeja(ctx))) break;
+                paginas += 1;
+                continue;
+            }
+            const username = lista[0];
+            if (hubo) {
+                const [lo, hi] = job.options.delay_between_accounts_s;
+                await jobEsperar(aleatorioEntre(lo, hi) * 1000, 'Feed · siguiente cuenta de stories en');
+            }
             jobComprobarParada();
             estadoStory(`Feed · stories ${ctx.contadores.stories}/${job.limits.stories} · ${username}`);
             // Por API, sin navegar ni abrir la story (no se marca como vista).
@@ -3419,13 +3485,12 @@
             jobComprobarParada();
             if (r.abortar) throw jobErrorAbortar(r.abortar, r.error || 'Instagram rechazó la petición de stories');
             if (r.cancelado) throw jobErrorParada();
+            hubo = true;
+            hechas.add(username.toLowerCase());
             est.procesadas.push(username.toLowerCase());
             feedRegistrarStory(ctx, username, { downloaded: r.bajadas, skipped: r.omitidas, dir: `${username}/story` });
             feedGuardarEstado(est);
             feedEnviarProgreso(est.puente, ctx, 'stories', username);
-            if (feedStoriesLlenas(ctx) || i === lista.length - 1) break;
-            const [lo, hi] = job.options.delay_between_accounts_s;
-            await jobEsperar(aleatorioEntre(lo, hi) * 1000, 'Feed · siguiente cuenta de stories en');
         }
     }
 
@@ -4018,7 +4083,10 @@
     } catch (error) {
         modoGuardado = null;
     }
-    aplicarModoAutomatico(uiModoAutomatico(modoGuardado, hayJobEnEstaPestana));
+    // /robots.txt = pestaña «en blanco» de Instagram: sin feed ni carga, solo para ver los botones y pulsar
+    // «▶ Feed» (que navega a instagram.com). Ahí el modo Automatic va siempre activo.
+    const enPaginaLigera = /^\/robots\.txt$/.test(window.location.pathname);
+    aplicarModoAutomatico(enPaginaLigera || uiModoAutomatico(modoGuardado, hayJobEnEstaPestana));
 
     topRightControls.append(toggleAuto, grupoManual, grupoAuto, storyStatus);
     document.body.appendChild(topRightControls);

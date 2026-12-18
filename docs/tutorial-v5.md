@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-64 · Informe del feed «Para ti» (todo lo visto, qué se descargó y por qué) | v5.17.0 | [Feat gui-64](#feat-gui-64--informe-del-feed-para-ti-v5170) |
 | gui-63 · Escaneo del feed «Para ti», fase 5 (Posibles cuentas a seguir) | v5.16.0 | [Feat gui-63](#feat-gui-63--escaneo-del-feed-para-ti-fase-5-v5160) |
 | gui-62 · Escaneo del feed «Para ti», fase 4 (ventana «Escanear Para ti…») | v5.15.0 | [Feat gui-62](#feat-gui-62--escaneo-del-feed-para-ti-fase-4-v5150) |
 | gui-61 · Escaneo del feed «Para ti», fase 3 (runner y botón «▶ Feed») | v5.14.0 | [Feat gui-61](#feat-gui-61--escaneo-del-feed-para-ti-fase-3-v5140) |
@@ -422,3 +423,14 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q`
 2. A mano: tras un escaneo del feed con cuentas nuevas, abre la ventana, haz doble clic en una cuenta (debe abrirse en Chrome), guarda una y descarta otra; vuelve a escanear y comprueba que la descartada no cuenta como nueva.
+
+## Feat gui-64 · Informe del feed «Para ti» (v5.17.0)
+
+**Qué es:** al terminar *Catálogo > Escanear Para ti…* se abre el **Informe del feed**: todo lo que el feed mostró (historias de la bandeja y posts) hasta el corte, qué se descargó, qué no y **por qué** (ya descargado, límite lleno, cuenta no controlada, cuenta que no está en la base de datos…). **Catálogo > Informes del feed…** reabre los guardados. Desde el informe, **Preparar lote…** abre la ventana de escaneo de siempre. Requiere el userscript **3.10.0** (vuelve a copiarlo en Tampermonkey).
+
+Además, el script ya no recorre toda la bandeja de stories (solo avanza si faltan cuentas por tratar), el **límite de posts manda** (corta el escaneo al llegar a él) y `https://www.instagram.com/robots.txt` sirve de «pestaña en blanco» con los botones visibles (▶ Feed navega a instagram.com).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_feed_report.py tests/chrome_scan/test_feed.py -q` y `node userscript/tests/test_pure_core.js`.
+2. A mano: copia el script 3.10.0, abre `https://www.instagram.com/robots.txt` (deben verse los botones con *Automatic* activado), *Escanear Para ti…* con stories 2 / posts 5 / cuentas nuevas 2, **Iniciar**, pega el código con **▶ Feed**. Debe bajar 2 stories sin pulsar «Siguiente» (hay ≥ 6 visibles) y parar al llegar a 5 posts nuevos. En el informe comprueba: historias de cuentas no controladas (*Cuenta nueva* / *Cuenta no controlada*), posts *Ya descargado*, los 5 *Añadido al lote* y cuentas nuevas con *Guardar cuenta*.
+3. **Preparar lote…** debe abrir la ventana de escaneo solo con las cuentas controladas. Reabre el informe desde el menú y vuelve a prepararlo.

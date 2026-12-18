@@ -148,17 +148,6 @@ class _App(ChromeScanMixin):
         pass
 
 
-@pytest.fixture(scope="module")
-def tk_root():  # one root for the module: creating several Tk roots in a process is flaky on Windows
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Tk is not available")
-    root.withdraw()
-    yield root
-    root.destroy()
-
-
 def test_window_hands_the_result_to_the_scan_window(tmp_path: Path, tk_root) -> None:
     path, conn, _ids = _db(tmp_path)
     app = _App(conn, path, tk_root)
@@ -322,6 +311,6 @@ def test_new_texts_exist_in_both_languages() -> None:
     base = Path(__file__).resolve().parents[2] / "src" / "ig_orchestrator" / "gui" / "shared" / "locales"
     es = _json.loads((base / "es.json").read_text(encoding="utf-8"))
     en = _json.loads((base / "en.json").read_text(encoding="utf-8"))
-    prefixes = ("feed.", "cand.", "settings.chrome_feed")
+    prefixes = ("feed.", "cand.", "fr.", "settings.chrome_feed")
     used = {k for k in es if k.startswith(prefixes)}
     assert used and used == {k for k in en if k.startswith(prefixes)}

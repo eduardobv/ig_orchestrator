@@ -67,5 +67,26 @@ def ensure_chrome_scan_schema(connection: Connection) -> None:
             last_run_job_id TEXT,
             decided_at TEXT
         );
+        -- Report of each feed scan: everything the script saw and why (feat-gui-64).
+        CREATE TABLE IF NOT EXISTS feed_reports (
+            id INTEGER PRIMARY KEY,
+            job_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            stopped_by TEXT NOT NULL DEFAULT '',
+            aborted TEXT,
+            steps INTEGER NOT NULL DEFAULT 0,
+            result_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS feed_report_rows (
+            id INTEGER PRIMARY KEY,
+            report_id INTEGER NOT NULL REFERENCES feed_reports(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL,
+            kind TEXT NOT NULL,
+            username TEXT NOT NULL,
+            shortcode TEXT NOT NULL DEFAULT '',
+            verdict TEXT NOT NULL,
+            count INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_feed_report_rows_report ON feed_report_rows(report_id, position);
         """
     )
