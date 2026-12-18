@@ -2,6 +2,7 @@
 
 * Binds **127.0.0.1 only**, on an ephemeral port, with a random per-job token required in ``X-Token``.
 * Endpoints: ``GET /health`` (no token, no data), ``GET /job``, ``POST /progress``, ``POST /result``
+  (the job may be an ``ig-scan-job/1``, ``ig-feed-job/1`` or, since feat-gui-67, ``ig-newscan-job/1``)
   and, for an ``ig-feed-job/1`` only, ``POST /check`` (state of the posts the «Para ti» feed shows,
   answered by the ``checker`` the GUI gives; feat-gui-60).
 * Data only: bodies are size-capped, parsed as JSON and validated; nothing received is ever executed.
@@ -23,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from ig_orchestrator.chrome_scan.feed import FEED_JOB_SCHEMA, FeedError, parse_feed_result
 from ig_orchestrator.chrome_scan.job import JOB_SCHEMA
+from ig_orchestrator.chrome_scan.newaccounts import NEWSCAN_JOB_SCHEMA, NEWSCAN_RESULT_SCHEMA
 from ig_orchestrator.chrome_scan.result import RESULT_SCHEMA
 
 HOST = "127.0.0.1"
@@ -63,12 +65,13 @@ class ScanBridge:
         ttl_seconds: float = DEFAULT_TTL_SECONDS,
         checker: Checker | None = None,
     ) -> None:
-        if job.get("schema") not in (JOB_SCHEMA, FEED_JOB_SCHEMA) or not job.get("job_id"):
-            raise ValueError("The bridge needs a valid ig-scan-job/1 or ig-feed-job/1")
+        if job.get("schema") not in (JOB_SCHEMA, FEED_JOB_SCHEMA, NEWSCAN_JOB_SCHEMA) or not job.get("job_id"):
+            raise ValueError("The bridge needs a valid ig-scan-job/1, ig-feed-job/1 or ig-newscan-job/1")
         if job["schema"] == FEED_JOB_SCHEMA and checker is None:
             raise ValueError("A feed job needs a checker for POST /check")
         self.job = job
         self.is_feed = job["schema"] == FEED_JOB_SCHEMA
+        self.is_newscan = job["schema"] == NEWSCAN_JOB_SCHEMA  # feat-gui-67: same endpoints as a scan job
         self.checker = checker
         self._check_lock = threading.Lock()  # one check at a time: the checker uses the database
         self.job_id = str(job["job_id"])
@@ -253,6 +256,8 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True})
 
     def _valid_result(self, data: dict, raw: str) -> bool:
+        if self.owner.is_newscan:
+            return data.get("schema") == NEWSCAN_RESULT_SCHEMA and isinstance(data.get("accounts"), list)
         if not self.owner.is_feed:
             return data.get("schema") == RESULT_SCHEMA and isinstance(data.get("accounts"), list)
         try:

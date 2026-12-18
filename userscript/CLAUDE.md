@@ -25,6 +25,7 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | `detenerAutomatizaciones` | 🛑; también llama a `jobSolicitarParada` | parada global |
 | **Download story** | `descargarStories(forzar, opciones)` (devuelve resumen), `pedirIG`, `errorStory(msg, fatal, abortar)`, `STORY_DEFAULTS`, `alternarPanelAjustesStory` | stories, tiempos «⚙ Story», códigos de aborto |
 | **Runner del feed** (`const FEED_STATE_KEY`…, antes de `jobReanudar`) | lectura DOM: `feedLeerBandeja`, `feedAvanzarBandeja` (perezosa), `feedBotonSiguienteBandeja`, `feedLeerArticulos`, `feedNuevosVisibles`; fases: `feedFaseStories`, `feedFasePosts`, `feedProcesarNuevos`; control: `feedContinuar`, `feedArrancar`, `feedTerminar`, `feedConectar`; estado `tm_feed_job_state` | escaneo del feed «Para ti» (`ig-feed-job/1`); la lógica sin DOM está en el núcleo puro (`feed*`) |
+| **Runner de cuentas nuevas** (`const NEWSCAN_STATE_KEY`…, tras `feedConectar`) | DOM: `newscanEscanear`, `newscanLeerHighlights`, `newscanBotonSiguienteHighlights`; fases: `newscanFasePerfil`, `newscanFaseReels`, `newscanFaseEspera`; control: `newscanContinuar`, `newscanArrancar`, `newscanTerminar`, `newscanConectar`; estado `tm_newscan_job_state`; núcleo puro `newscan*` | escaneo de cuentas nuevas (`ig-newscan-job/1`, solo lectura) |
 | **Runner de job** (`const JOB_STATE_KEY`…) | estado: `jobLeerEstado/jobGuardarEstado`; esperas: `jobEsperar/jobPausa`; grid: `jobLeerGrid/jobEscanear/jobEsperarPagina`; fases: `jobFasePerfil/jobFaseReels/jobFaseLike/jobFaseEspera`; control: `jobContinuar`, `jobIniciar`, `jobReanudar`, `jobTerminar`; UI: `jobPedirModal`, `jobMostrarResultado` | todo el escaneo de cuentas |
 | UI | `crearBoton`, bloque `<style>`, `topRightControls.append(...)` | añadir/mover botones (actualiza la tabla de abajo) |
 | Final de la IIFE | `jobContinuar()` | arranque: continúa el job activo en cada carga |
@@ -79,6 +80,7 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 9 | automático (`#tm-group-auto`) | `btnJob` | ▶ Escanear | Modal para pegar un `ig-scan-job/1` y recorrer sus cuentas en esta pestaña (estado en `GM_setValue`) |
 | 10 | automático | `btnBridge` | 🔌 Conectar | Pide el código de enlace `puerto:token`, descarga el job del puente local (`GM_xmlhttpRequest`) y lo corre; progreso/resultado van al GUI |
 | 10b | automático | `btnFeed` | ▶ Feed | Pide el código de enlace, descarga el `ig-feed-job/1` del puente, recarga instagram.com y escanea el feed «Para ti» (stories por API sin abrirlas, posts con `POST /check`); 🛑 Parar lo detiene con resultado parcial |
+| 10c | automático | `btnNewscan` | ▶ Cuentas nuevas | Pide el código de enlace, descarga el `ig-newscan-job/1` del puente y por cuenta lee owner id, primer post y URLs de posts/reels/highlights (solo lectura); 🛑 Parar lo detiene con resultado parcial |
 | 11 | automático | `btnJobResume` | ↻ Reanudar | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
 | 12 | automático | `btnJobStop` | 🛑 Parar | Parada limpia del job (igual que 🛑 de B y Escape 1,5 s); existe porque B está oculta en modo Automatic |
 | — | (siempre) | `#tm-story-status` | (texto) | Progreso/cuenta atrás/errores de Download story y del job (debajo de los botones) |
@@ -111,6 +113,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.11.0 (feat-gui-67, v5.20.0):
+  - Runner de cuentas nuevas y botón **▶ Cuentas nuevas**. Una cuenta por vez, solo lectura, fases con carga completa (`perfil` → `reels` → `espera`): owner id (`extraerOwnerId`), `NOT_FOUND`/`PRIVATE_NO_ACCESS`/`RATE`/`USERNAME_CHANGED`, highlights (bandeja con «Siguiente» hasta que no salgan nuevos), scroll acumulando enlaces hasta el fin real (3 scrolls sin novedades y sin spinner; `max_pages` → `CUTOFF_NOT_REACHED`, sin fecha). Tipado por media code (el reel gana), fecha del **id mínimo** (`newscanPrimerPost`). Comparte con el runner de job `jobBucleActivo`, `jobLeerGrid`, `jobEsperarPagina`, parada y abortos. DOM sin probar en Instagram real (highlights con ≥ 8 burbujas pendiente).
 - v3.10.1 (fix, v5.18.1):
   - «Get URLs» reinicia `profilePostUrls`/`profilePinnedCodes` al cambiar de pestaña del perfil (`perfilCambioDePestana` en el núcleo puro; antes solo al cambiar de cuenta).
 - v3.10.0 (feat-gui-64, v5.17.0):

@@ -119,5 +119,31 @@ def ensure_chrome_scan_schema(connection: Connection) -> None:
             count INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_feed_report_rows_report ON feed_report_rows(report_id, position);
+        -- Scan of new accounts (feat-gui-67): one run per job, one row per scanned account.
+        CREATE TABLE IF NOT EXISTS chrome_newscan_runs (
+            job_id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            started_at TEXT NOT NULL DEFAULT '',
+            finished_at TEXT NOT NULL DEFAULT '',
+            aborted TEXT,
+            accounts_planned INTEGER NOT NULL DEFAULT 0,
+            plan_json TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS chrome_newscan_accounts (
+            id INTEGER PRIMARY KEY,
+            job_id TEXT NOT NULL REFERENCES chrome_newscan_runs(job_id) ON DELETE CASCADE,
+            username TEXT NOT NULL COLLATE NOCASE,
+            status TEXT NOT NULL,
+            owner_id TEXT NOT NULL DEFAULT '',
+            first_post_date TEXT NOT NULL DEFAULT '',
+            path TEXT NOT NULL DEFAULT '',
+            posts INTEGER NOT NULL DEFAULT 0,
+            reels INTEGER NOT NULL DEFAULT 0,
+            highlights INTEGER NOT NULL DEFAULT 0,
+            notes TEXT NOT NULL DEFAULT '',
+            account_json TEXT NOT NULL,
+            scanned_at TEXT NOT NULL,
+            UNIQUE (job_id, username)
+        );
         """
     )

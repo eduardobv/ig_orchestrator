@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.20.0 - feat: contrato `ig-newscan-result/1` y runner «▶ Cuentas nuevas» del userscript (feat-gui-67)
+
+Fecha: 2026-12-18 · Rama: `master` · Userscript 3.11.0 · Fase 2 de `tasks/spikes/spike_new_accounts_scan.md`
+
+### Añadido
+* **Userscript 3.11.0:** botón **▶ Cuentas nuevas** (botonera A, grupo automático) → código de enlace → job `ig-newscan-job/1` del puente. Por cuenta, **solo lectura**: perfil (owner id con `extraerOwnerId`, `NOT_FOUND`/`PRIVATE_NO_ACCESS`/`RATE`, `USERNAME_CHANGED`, highlights con «Siguiente» del carrusel) → scroll de Publicaciones hasta el fin real del grid acumulando enlaces → `/usuario/reels/` igual → espera aleatoria → siguiente. Tope `max_pages` → `CUTOFF_NOT_REACHED` (sin fecha del primer post). Abortos 429/401/403/checkpoint y 🛑 (resultado parcial `user_stop` por el puente) como el job normal. Núcleo puro: `newscanNormalizar`, `newscanClasificarUrls`, `newscanPrimerPost`, `newscanFechaDeId`, `newscanHighlights`, `newscanCuentaAResultado`, `newscanConstruirResultado`, `newscanProgreso`.
+* **`chrome_scan/newaccounts.py`:** `parse_newscan_result`/`parse_newscan_account` (esquema, `job_id` conocido y cuentas del job, ids string, fecha AAAA-MM-DD, **tipado**: clave = media code, el reel gana, sin duplicados; descarta URLs de otro usuario o no válidas con nota), `verify_account` (códigos: `status:<S>`, `owner_id[:motivo]`, `first_post_date`, `path`, `no_urls`, `private`), almacén `create_newscan_run`/`record_newscan_account`/`record_newscan_result`/`load_newscan_accounts` (tablas `chrome_newscan_runs`/`chrome_newscan_accounts`, creadas solas).
+* **Puente:** `ScanBridge` acepta `ig-newscan-job/1` y valida `ig-newscan-result/1` en `/result` (`/progress` y `/job` como siempre; `/check` sigue siendo solo del feed).
+* Aún sin ventana: la GUI no arranca este escaneo hasta v5.21.0 (el job se prepara con el botón de v5.19.0 y su `.json` se puede servir con un `ScanBridge`).
+
+### Archivos
+Nuevos: `tests/chrome_scan/test_newscan_result.py`, `tasks/done/v5/feat-gui-67.md`. Modificados: `chrome_scan/newaccounts.py`, `bridge.py`, `schema.py`, `userscript/tampermonkey-save-url.js`, `userscript/tests/test_pure_core.js`, `userscript/CLAUDE.md`, docs.
+
+### Pruebas
+`node --check`, `node userscript/tests/test_pure_core.js` (51 OK), `python -m pytest -q`. **El DOM de Instagram (grid, reels, carrusel de highlights con ≥ 8 burbujas, navegación) no se pudo probar aquí**: hay que reinstalar el script 3.11.0 en Tampermonkey y probarlo a mano.
+
 ## v5.19.0 - feat: casillas en «Posibles cuentas a seguir» y plan del escaneo de cuentas nuevas (feat-gui-66)
 
 Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 1 de `tasks/spikes/spike_new_accounts_scan.md`

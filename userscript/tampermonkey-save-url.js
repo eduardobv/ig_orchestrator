@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.10.1
+// @version      3.11.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -644,6 +644,166 @@
     // son categorías conocidas: abrir un post (sin categoría) no es un cambio.
     function perfilCambioDePestana(anterior, nueva) {
         return Boolean(anterior && nueva && anterior !== nueva);
+    }
+
+    // ---- Escaneo de cuentas nuevas (feat-gui-67; contrato `ig-newscan-job/1` -> `ig-newscan-result/1`) ----
+    // Solo lectura: owner id, fecha del primer post, URLs de posts/reels/highlights. El tipado (reel o
+    // post) lo decide la clave común = media code (11 primeros caracteres): si el código sale en la pestaña
+    // Reels, o su enlace del grid es /reel/…, es reel; un código nunca está en las dos listas.
+    const NEWSCAN_JOB_SCHEMA = 'ig-newscan-job/1';
+    const NEWSCAN_RESULT_SCHEMA = 'ig-newscan-result/1';
+    const NEWSCAN_MAX_CUENTAS = 50;
+    const NEWSCAN_MAX_PAGES = 5000;
+    const NEWSCAN_EPOCH_MS = 1314220021721n; // época de los ids de Instagram
+    const NEWSCAN_CODE_RE = /^[A-Za-z0-9_-]{11,64}$/;
+
+    // Valida y normaliza un job `ig-newscan-job/1`. Devuelve {ok, job} o {ok:false, error}.
+    function newscanNormalizar(raw) {
+        if (!raw || typeof raw !== 'object') return { ok: false, error: 'El job no es un objeto JSON' };
+        if (raw.schema !== NEWSCAN_JOB_SCHEMA) return { ok: false, error: `Esquema no soportado (se espera ${NEWSCAN_JOB_SCHEMA})` };
+        if (typeof raw.job_id !== 'string' || !raw.job_id.trim()) return { ok: false, error: 'Falta job_id' };
+        if (!Array.isArray(raw.accounts) || !raw.accounts.length) return { ok: false, error: 'El job no trae cuentas' };
+        const op = raw.options && typeof raw.options === 'object' ? raw.options : {};
+        const options = {
+            max_pages: Math.min(NEWSCAN_MAX_PAGES, Math.max(1, Math.round(Number(op.max_pages)) || 400)),
+            delay_between_accounts_s: jobRango(op.delay_between_accounts_s, [20, 60], JOB_CUENTA_MIN_S, 3600),
+            delay_between_steps_ms: jobRango(op.delay_between_steps_ms, [2500, 6000], JOB_PASO_MIN_MS, 600000),
+            speed_mode: typeof op.speed_mode === 'string' ? op.speed_mode : 'medium',
+        };
+        const vistos = new Set();
+        const accounts = [];
+        for (const cuenta of raw.accounts) {
+            if (!cuenta || typeof cuenta.username !== 'string' || !JOB_USERNAME_RE.test(cuenta.username)) {
+                return { ok: false, error: `Username inválido: ${JSON.stringify(cuenta && cuenta.username)}` };
+            }
+            const clave = cuenta.username.toLowerCase();
+            if (vistos.has(clave)) continue;
+            vistos.add(clave);
+            accounts.push({ username: cuenta.username, path: typeof cuenta.path === 'string' ? cuenta.path : '' });
+        }
+        return {
+            ok: true,
+            job: {
+                schema: NEWSCAN_JOB_SCHEMA,
+                job_id: raw.job_id.trim(),
+                created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
+                options,
+                accounts: accounts.slice(0, NEWSCAN_MAX_CUENTAS),
+                omitidas_por_tope: Math.max(0, accounts.length - NEWSCAN_MAX_CUENTAS),
+            },
+        };
+    }
+
+    // Fecha local AAAA-MM-DD de un media id (string) = (id >> 23) + época de Instagram.
+    function newscanFechaDeId(id) {
+        if (typeof id !== 'string' || !/^\d+$/.test(id)) return '';
+        const f = new Date(Number((BigInt(id) >> 23n) + NEWSCAN_EPOCH_MS));
+        const dos = (n) => String(n).padStart(2, '0');
+        return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
+    }
+
+    // Post más antiguo = id mínimo de TODO lo recogido (los fijados salen arriba: ni el primero ni el último
+    // de la lista sirven). Devuelve {code, id (string), date} o null.
+    function newscanPrimerPost(codigos) {
+        let mejor = null;
+        for (const code of codigos || []) {
+            const id = jobMediaIdDeCode(code);
+            if (id !== null && (mejor === null || id < mejor.id)) mejor = { code, id };
+        }
+        return mejor ? { code: mejor.code, id: mejor.id.toString(), date: newscanFechaDeId(mejor.id.toString()) } : null;
+    }
+
+    // items = [{code, tipo: 'p'|'reel', fijado}] de la pestaña Publicaciones y de la pestaña Reels.
+    // Devuelve URLs canónicas sin duplicados (clave = 11 primeros caracteres; el reel gana), del más
+    // nuevo al más antiguo, y todos los códigos vistos.
+    function newscanClasificarUrls(postsItems, reelsItems) {
+        const porClave = new Map();
+        const anotar = (item, deLaPestanaReels) => {
+            if (!item || !NEWSCAN_CODE_RE.test(String(item.code || ''))) return;
+            const clave = item.code.slice(0, 11);
+            const id = jobMediaIdDeCode(item.code);
+            if (id === null) return;
+            const reel = deLaPestanaReels || item.tipo === 'reel';
+            const previo = porClave.get(clave);
+            if (previo) {
+                if (reel) previo.reel = true;
+                if (item.code.length > previo.code.length) previo.code = item.code;
+            } else {
+                porClave.set(clave, { code: item.code, id, reel });
+            }
+        };
+        (postsItems || []).forEach((i) => anotar(i, false));
+        (reelsItems || []).forEach((i) => anotar(i, true));
+        const lista = Array.from(porClave.values()).sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+        const url = (e) => `https://www.instagram.com/${e.reel ? 'reel' : 'p'}/${e.code}/`;
+        return {
+            posts: lista.filter((e) => !e.reel).map(url),
+            reels: lista.filter((e) => e.reel).map(url),
+            codigos: lista.map((e) => e.code),
+        };
+    }
+
+    // hrefs de la bandeja del perfil -> URLs de highlights, sin duplicados (por id), en orden de aparición.
+    function newscanHighlights(hrefs) {
+        const vistos = new Set();
+        const urls = [];
+        for (const href of hrefs || []) {
+            const m = /\/stories\/highlights\/(\d{8,25})\//.exec(String(href || ''));
+            if (m && !vistos.has(m[1])) {
+                vistos.add(m[1]);
+                urls.push(`https://www.instagram.com/stories/highlights/${m[1]}/`);
+            }
+        }
+        return urls;
+    }
+
+    // Cuenta en curso -> entrada de `ig-newscan-result/1`. La fecha del primer post solo se da con status OK
+    // (grid recorrido hasta su fin real): con el tope de páginas no se puede inventar.
+    function newscanCuentaAResultado(cuenta) {
+        const clas = newscanClasificarUrls(cuenta.postsItems, cuenta.reelsItems);
+        const status = cuenta.status || 'ERROR';
+        const primero = status === 'OK' ? newscanPrimerPost(clas.codigos) : null;
+        return {
+            username: cuenta.username,
+            status,
+            owner_id: cuenta.owner_id || '',
+            current_username: cuenta.current_username || null,
+            first_post_date: primero ? primero.date : '',
+            first_post_media_id: primero ? primero.id : '',
+            path: cuenta.path || '',
+            posts: clas.posts,
+            reels: clas.reels,
+            highlights: Array.isArray(cuenta.highlights) ? cuenta.highlights : [],
+            private: clas.codigos.some((c) => c.length > 11),
+            pages_scanned: cuenta.pages_scanned || 0,
+            notes: Array.isArray(cuenta.notes) ? cuenta.notes : [],
+        };
+    }
+
+    function newscanConstruirResultado(job, resultados, abortado, iniciadoEn, finalizadoEn) {
+        return {
+            schema: NEWSCAN_RESULT_SCHEMA,
+            job_id: job.job_id,
+            aborted: abortado || null,
+            started_at: iniciadoEn,
+            finished_at: finalizadoEn,
+            accounts: resultados,
+        };
+    }
+
+    // Cuerpo de POST /progress tras cerrar una cuenta (`account` = entrada completa; el GUI la guarda al llegar).
+    function newscanProgreso(job, resultados) {
+        const ultima = resultados.length ? resultados[resultados.length - 1] : null;
+        const urls = resultados.reduce((n, r) => n + r.posts.length + r.reels.length + r.highlights.length, 0);
+        return {
+            job_id: job.job_id,
+            index: resultados.length,
+            total: job.accounts.length,
+            username: ultima ? ultima.username : '',
+            status: ultima ? ultima.status : '',
+            urls_total: urls,
+            account: ultima,
+        };
     }
 
     // <<PURE-CORE-FIN>>
@@ -3317,6 +3477,7 @@
     // puente y arranca el runner con el puente activo (progreso y resultado al GUI).
     async function bridgeConectar(opciones) {
         const soloFeed = !!(opciones && opciones.soloFeed);
+        const soloNewscan = !!(opciones && opciones.soloNewscan);
         if (jobBucleActivo) {
             mostrarToast('Ya hay un job en curso');
             return;
@@ -3327,6 +3488,9 @@
             return;
         }
         if (feedHayJobActivo() && !window.confirm('Hay un escaneo del feed sin terminar. ¿Descartarlo y conectar con el GUI?')) {
+            return;
+        }
+        if (newscanHayJobActivo() && !window.confirm('Hay un escaneo de cuentas nuevas sin terminar. ¿Descartarlo y conectar con el GUI?')) {
             return;
         }
         const texto = await pedirTexto('Código de enlace del GUI (puerto:token). Pégalo con Ctrl+V:', false);
@@ -3349,6 +3513,19 @@
             datos = JSON.parse(r.texto);
         } catch (error) {
             mostrarToast('El GUI devolvió un job ilegible', 5000);
+            return;
+        }
+        if (datos && datos.schema === NEWSCAN_JOB_SCHEMA && !soloFeed) { // escaneo de cuentas nuevas
+            const n = newscanNormalizar(datos);
+            if (!n.ok) {
+                mostrarToast(`Job de cuentas nuevas no válido: ${n.error}`, 6000);
+                return;
+            }
+            newscanArrancar(n.job, puente);
+            return;
+        }
+        if (soloNewscan) {
+            mostrarToast('El GUI no ofrece un escaneo de cuentas nuevas (job distinto). Usa 🔌 Conectar.', 6000);
             return;
         }
         if (datos && datos.schema === FEED_JOB_SCHEMA) { // escaneo del feed «Para ti»
@@ -3634,6 +3811,357 @@
 
     const feedConectar = () => bridgeConectar({ soloFeed: true });
 
+    // =====================================================================
+    // Runner del escaneo de cuentas nuevas (feat-gui-67, `ig-newscan-job/1`). Solo lectura: por cada
+    // cuenta, carga el perfil (owner id, highlights), baja el grid de Publicaciones hasta su fin real
+    // acumulando enlaces (el DOM está virtualizado), abre /usuario/reels/ y hace lo mismo. Fases con carga
+    // completa (`newscanIr`): perfil -> reels -> espera -> siguiente cuenta. Estado en GM_setValue. El
+    // puente es obligatorio (progreso por cuenta y resultado). Lógica sin DOM: núcleo puro (`newscan*`).
+    // =====================================================================
+    const NEWSCAN_STATE_KEY = 'tm_newscan_job_state';
+    const NEWSCAN_RESULT_KEY = 'tm_newscan_job_last_result';
+    const NEWSCAN_FASES_ACTIVAS = ['perfil', 'reels', 'espera'];
+    const NEWSCAN_HIGHLIGHTS_PASOS_MAX = 25;
+
+    function newscanLeerEstado() {
+        try {
+            const raw = GM_getValue(NEWSCAN_STATE_KEY, '');
+            return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function newscanGuardarEstado(est) {
+        GM_setValue(NEWSCAN_STATE_KEY, JSON.stringify(est));
+    }
+
+    function newscanHayJobActivo() {
+        const est = newscanLeerEstado();
+        return !!(est && NEWSCAN_FASES_ACTIVAS.includes(est.fase));
+    }
+
+    function newscanNuevaCuenta(cj) {
+        return {
+            username: cj.username,
+            path: cj.path,
+            owner_id: '',
+            current_username: null,
+            status: null,
+            postsItems: null,
+            postsEstado: null,
+            reelsItems: null,
+            reelsEstado: null,
+            highlights: [],
+            pages_scanned: 0,
+            notes: [],
+        };
+    }
+
+    const newscanUrlPerfil = (username) => `https://www.instagram.com/${username}/`;
+    const newscanUrlReels = (username) => `https://www.instagram.com/${username}/reels/`;
+
+    function newscanIr(est, fase, url) {
+        est.fase = fase;
+        est.navs = 0;
+        newscanGuardarEstado(est);
+        window.location.href = url;
+    }
+
+    // ¿La página actual es la esperada? true = sí; false = navegando; null = rendirse (2 intentos).
+    function newscanAsegurarRuta(est, esperada) {
+        const actual = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+        const destino = new URL(esperada).pathname.replace(/\/+$/, '').toLowerCase();
+        if (actual === destino) return true;
+        est.navs = (est.navs || 0) + 1;
+        newscanGuardarEstado(est);
+        if (est.navs > 2) {
+            est.cuenta.notes.push(`NAVEGACION: no se pudo cargar ${esperada}`);
+            return null;
+        }
+        window.location.href = esperada;
+        return false;
+    }
+
+    // Baja el grid hasta su fin real (3 scrolls sin novedades y sin spinner) acumulando enlaces. Estados:
+    // 'fin' (grid completo), 'tope' (max_pages o spinner eterno: NO es fiable para la fecha del primer post).
+    async function newscanEscanear(est, cuenta) {
+        const acumulado = new Map();
+        const maxPasos = est.job.options.max_pages;
+        let pasos = 0;
+        let stalls = 0;
+        let estado = null;
+        for (;;) {
+            jobComprobarParada();
+            const antes = acumulado.size;
+            jobLeerGrid(cuenta.username).forEach((item) => {
+                if (!acumulado.has(item.code)) acumulado.set(item.code, item);
+            });
+            pasos += 1;
+            stalls = pasos > 1 && acumulado.size === antes ? stalls + 1 : 0;
+            if (stalls >= JOB_STALLS_FIN && !jobHayCargando()) {
+                estado = 'fin';
+                break;
+            }
+            if (pasos >= maxPasos || stalls >= JOB_STALLS_TOPE) {
+                estado = 'tope';
+                break;
+            }
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            await jobPausa(est, `${acumulado.size} enlaces · página ${pasos}/${maxPasos}, cargando más en`);
+        }
+        return { estado, items: Array.from(acumulado.values()), pasos };
+    }
+
+    const newscanHrefsHighlights = () => Array.from(document.querySelectorAll('a[href*="/stories/highlights/"]'))
+        .map((a) => a.getAttribute('href'));
+
+    // «Siguiente» del carrusel de highlights del perfil (no el de un post): sube desde el primer enlace.
+    function newscanBotonSiguienteHighlights() {
+        let nodo = document.querySelector('a[href*="/stories/highlights/"]');
+        for (let i = 0; nodo && i < 6; i += 1) {
+            nodo = nodo.parentElement;
+            const boton = nodo && nodo.querySelector('[aria-label="Siguiente"], [aria-label="Next"]');
+            if (boton && !boton.closest('article')) return boton.closest('button, [role="button"]') || boton;
+        }
+        return null;
+    }
+
+    // La bandeja es un carrusel que monta pocas burbujas: se pulsa «Siguiente» hasta que no aparezcan nuevas.
+    async function newscanLeerHighlights() {
+        const hrefs = new Set(newscanHrefsHighlights());
+        let sinNovedades = 0;
+        for (let i = 0; i < NEWSCAN_HIGHLIGHTS_PASOS_MAX && sinNovedades < 2; i += 1) {
+            jobComprobarParada();
+            const boton = newscanBotonSiguienteHighlights();
+            if (!boton) break;
+            const antes = hrefs.size;
+            boton.click();
+            await esperar(700);
+            newscanHrefsHighlights().forEach((h) => hrefs.add(h));
+            sinNovedades = hrefs.size === antes ? sinNovedades + 1 : 0;
+        }
+        return newscanHighlights(Array.from(hrefs));
+    }
+
+    function newscanCerrarCuenta(est, estado) {
+        const cuenta = est.cuenta;
+        if (estado) cuenta.status = estado;
+        est.resultados.push(newscanCuentaAResultado(cuenta));
+        est.cuenta = null;
+        if (est.indice + 1 >= est.job.accounts.length) {
+            newscanTerminar(est, null);
+            return;
+        }
+        const [lo, hi] = est.job.options.delay_between_accounts_s;
+        est.fase = 'espera';
+        est.siguienteEn = Date.now() + aleatorioEntre(lo, hi) * 1000;
+        est.navs = 0;
+        newscanGuardarEstado(est);
+        if (est.puente) {
+            bridgeLlamar(est.puente, 'POST', '/progress', newscanProgreso(est.job, est.resultados))
+                .then((r) => { if (!r.ok) console.warn('[Cuentas nuevas] El puente no aceptó el progreso:', r.status); });
+        }
+    }
+
+    function newscanResultadosConPendiente(est, nota) {
+        const lista = est.resultados.slice();
+        if (est.cuenta) lista.push(newscanCuentaAResultado({ ...est.cuenta, notes: est.cuenta.notes.concat(nota), status: 'ERROR' }));
+        return lista;
+    }
+
+    function newscanMostrarResultado(resultado) {
+        const texto = JSON.stringify(resultado, null, 2);
+        mostrarModalCopiar(texto, `Resultado ${resultado.schema} (${resultado.accounts.length} cuenta(s)`
+            + `${resultado.aborted ? `, parcial: ${resultado.aborted}` : ''}). El GUI no lo recibió por el puente.`, [{
+            texto: '💾 Descargar .json',
+            color: '#00695c',
+            accion: () => jobDescargarJSON(texto, `ig-newscan-result-${resultado.job_id}.json`),
+        }]);
+    }
+
+    function newscanTerminar(est, abortado, mensaje) {
+        const resultados = abortado ? newscanResultadosConPendiente(est, `Job abortado: ${abortado}`) : est.resultados;
+        const resultado = newscanConstruirResultado(est.job, resultados, abortado, est.iniciadoEn, jobFechaLocalISO(new Date()));
+        GM_setValue(NEWSCAN_RESULT_KEY, JSON.stringify(resultado));
+        est.fase = 'fin';
+        est.cuenta = null;
+        newscanGuardarEstado(est);
+        jobSoltarWakeLock();
+        const total = resultados.length;
+        estadoStory(abortado
+            ? `⛔ Cuentas nuevas detenido (${abortado}): ${mensaje || ''} · ${total} cuenta(s) en el resultado`
+            : `✅ Cuentas nuevas terminado: ${total} cuenta(s)`);
+        bridgeLlamar(est.puente, 'POST', '/result', resultado).then((r) => {
+            if (r.ok) {
+                mostrarToast('Resultado enviado al GUI. Revisa la ventana del orquestador.', 6000);
+            } else {
+                mostrarToast('El GUI no respondió: copia el resultado a mano', 6000);
+                newscanMostrarResultado(resultado);
+            }
+        });
+    }
+
+    async function newscanFasePerfil(est) {
+        const cuenta = est.cuenta;
+        const username = cuenta.username;
+        const ruta = newscanAsegurarRuta(est, newscanUrlPerfil(username));
+        if (ruta === false) return;
+        if (ruta === null) return newscanCerrarCuenta(est, 'ERROR');
+
+        await jobPausa(est, 'Perfil cargado, esperando');
+        const pagina = await jobEsperarPagina(username);
+        if (pagina === 'RATE') throw jobErrorAbortar('429', 'Instagram pide esperar (página de límite)');
+        if (pagina === 'NOT_FOUND') return newscanCerrarCuenta(est, 'NOT_FOUND');
+        if (pagina === 'PRIVATE') return newscanCerrarCuenta(est, 'PRIVATE_NO_ACCESS');
+        if (pagina === 'TIMEOUT') {
+            cuenta.notes.push('PAGINA_NO_CARGO: el grid no apareció');
+            return newscanCerrarCuenta(est, 'ERROR');
+        }
+
+        const actual = (window.location.pathname.split('/')[1] || '').toLowerCase();
+        if (actual && actual !== username.toLowerCase() && JOB_USERNAME_RE.test(actual)) {
+            cuenta.current_username = actual;
+            cuenta.notes.push(`USERNAME_CHANGED: ${username} ahora es ${actual}`);
+            return newscanCerrarCuenta(est, 'USERNAME_CHANGED');
+        }
+        cuenta.owner_id = pagina === 'EMPTY' ? '' : (extraerOwnerId(document.documentElement.innerHTML) || '');
+        if (!cuenta.owner_id) cuenta.notes.push('OWNER_ID_NO_ENCONTRADO');
+        if (pagina === 'EMPTY') {
+            cuenta.notes.push('Perfil sin publicaciones');
+            cuenta.postsItems = [];
+            cuenta.reelsItems = [];
+            return newscanCerrarCuenta(est, 'OK');
+        }
+
+        // La bandeja de highlights está arriba del perfil: se lee antes de bajar el grid.
+        cuenta.highlights = await newscanLeerHighlights();
+        window.scrollTo(0, 0);
+        newscanGuardarEstado(est);
+
+        const posts = await newscanEscanear(est, cuenta);
+        cuenta.postsItems = posts.items;
+        cuenta.postsEstado = posts.estado;
+        cuenta.pages_scanned += posts.pasos;
+        newscanGuardarEstado(est);
+        await jobPausa(est, 'Publicaciones escaneadas, abriendo Reels en');
+        newscanIr(est, 'reels', newscanUrlReels(username));
+    }
+
+    async function newscanFaseReels(est) {
+        const cuenta = est.cuenta;
+        const username = cuenta.username;
+        const ruta = newscanAsegurarRuta(est, newscanUrlReels(username));
+        if (ruta === false) return;
+        if (ruta === null) {
+            cuenta.notes.push('REELS_NO_DISPONIBLES');
+        } else {
+            await jobPausa(est, 'Reels cargados, esperando');
+            const pagina = await jobEsperarPagina(username, 15000);
+            if (pagina === 'RATE') throw jobErrorAbortar('429', 'Instagram pide esperar (página de límite)');
+            if (pagina === 'GRID') {
+                const reels = await newscanEscanear(est, cuenta);
+                cuenta.reelsItems = reels.items;
+                cuenta.reelsEstado = reels.estado;
+                cuenta.pages_scanned += reels.pasos;
+            } else {
+                cuenta.notes.push(`REELS_SIN_GRID (${pagina})`);
+            }
+        }
+        const tope = [cuenta.postsEstado, cuenta.reelsEstado].includes('tope');
+        if (tope) cuenta.notes.push(`Tope de ${est.job.options.max_pages} páginas (o carga atascada) sin llegar al fin del grid: la fecha del primer post no es fiable`);
+        newscanCerrarCuenta(est, tope ? 'CUTOFF_NOT_REACHED' : 'OK');
+    }
+
+    async function newscanFaseEspera(est) {
+        const restante = Math.max(0, (est.siguienteEn || 0) - Date.now());
+        await jobEsperar(restante, 'Siguiente cuenta en');
+        est.indice += 1;
+        const cj = est.job.accounts[est.indice];
+        est.cuenta = newscanNuevaCuenta(cj);
+        est.siguienteEn = null;
+        jobContexto = { indice: est.indice, total: est.job.accounts.length, username: cj.username };
+        newscanIr(est, 'perfil', newscanUrlPerfil(cj.username));
+    }
+
+    async function newscanContinuar() {
+        if (jobBucleActivo || !/(^|\.)instagram\.com$/i.test(window.location.hostname)) return;
+        const est = newscanLeerEstado();
+        if (!est || !NEWSCAN_FASES_ACTIVAS.includes(est.fase) || est.tab !== jobTabId()) return;
+
+        jobBucleActivo = true;
+        jobParadaSolicitada = false;
+        const cj = est.job.accounts[est.indice];
+        jobContexto = { indice: est.indice, total: est.job.accounts.length, username: cj.username };
+        try {
+            await jobPedirWakeLock();
+            const ruta = window.location.pathname;
+            if (/^\/accounts\/login/.test(ruta)) throw jobErrorAbortar('login_required', 'Instagram pidió iniciar sesión');
+            if (/^\/challenge/.test(ruta)) throw jobErrorAbortar('checkpoint', 'Instagram pidió verificación (checkpoint)');
+            if (est.fase !== 'espera' && !est.cuenta) est.cuenta = newscanNuevaCuenta(cj);
+            if (est.fase === 'perfil') await newscanFasePerfil(est);
+            else if (est.fase === 'reels') await newscanFaseReels(est);
+            else if (est.fase === 'espera') await newscanFaseEspera(est);
+        } catch (error) {
+            if (error.parada) {
+                // Parada: resultado parcial por el puente (lo escaneado + la cuenta en curso como ERROR).
+                const parcial = newscanConstruirResultado(
+                    est.job, newscanResultadosConPendiente(est, 'Job detenido antes de terminar esta cuenta'),
+                    'user_stop', est.iniciadoEn, jobFechaLocalISO(new Date())
+                );
+                GM_setValue(NEWSCAN_RESULT_KEY, JSON.stringify(parcial));
+                est.fase = 'fin';
+                est.cuenta = null;
+                newscanGuardarEstado(est);
+                jobSoltarWakeLock();
+                estadoStory('🛑 Cuentas nuevas detenido. Enviando lo escaneado al GUI…');
+                bridgeLlamar(est.puente, 'POST', '/result', parcial).then((r) => {
+                    if (r.ok) {
+                        estadoStory('🛑 Detenido: lo escaneado está en el GUI');
+                    } else {
+                        estadoStory('🛑 Detenido. El GUI no respondió: copia el resultado');
+                        newscanMostrarResultado(parcial);
+                    }
+                });
+            } else if (error.abortarJob) {
+                newscanTerminar(est, error.abortarJob, error.message);
+            } else {
+                console.error('[Cuentas nuevas] Error inesperado:', error);
+                if (est.cuenta) {
+                    est.cuenta.notes.push(`ERROR: ${error.message}`);
+                    newscanCerrarCuenta(est, 'ERROR');
+                } else {
+                    newscanTerminar(est, 'error', error.message);
+                }
+            }
+        } finally {
+            jobBucleActivo = false;
+        }
+        // Tras cerrar una cuenta sin navegar (fase 'espera') se sigue en esta misma página.
+        const siguiente = newscanLeerEstado();
+        if (siguiente && siguiente.tab === jobTabId() && siguiente.fase === 'espera') newscanContinuar();
+    }
+
+    function newscanArrancar(job, puente) {
+        const est = {
+            tab: jobTabId(),
+            puente,
+            job,
+            indice: 0,
+            resultados: [],
+            fase: 'perfil',
+            cuenta: newscanNuevaCuenta(job.accounts[0]),
+            iniciadoEn: jobFechaLocalISO(new Date()),
+            siguienteEn: null,
+            navs: 0,
+        };
+        GM_deleteValue(NEWSCAN_RESULT_KEY);
+        if (job.omitidas_por_tope) mostrarToast(`${job.omitidas_por_tope} cuenta(s) fuera por el tope`, 4000);
+        newscanIr(est, 'perfil', newscanUrlPerfil(job.accounts[0].username));
+    }
+
+    const newscanConectar = () => bridgeConectar({ soloNewscan: true });
+
     function jobReanudar() {
         if (jobBucleActivo) {
             mostrarToast('El job ya está corriendo en esta pestaña');
@@ -3844,6 +4372,9 @@
         #tm-bridge-button {
             background: #0d47a1;
         }
+        #tm-newscan-button {
+            background: #4e342e;
+        }
         #tm-feed-button {
             background: #00695c;
         }
@@ -4045,6 +4576,9 @@
     const btnFeed = crearBoton('▶ Feed', 'Escanear el feed «Para ti»: pide el job del feed al GUI por el puente local (código puerto:token), recarga instagram.com, baja stories por la API y detecta posts/reels sin descargar y cuentas nuevas', '#00695c', feedConectar);
     btnFeed.id = 'tm-feed-button';
 
+    const btnNewscan = crearBoton('▶ Cuentas nuevas', 'Escanear cuentas nuevas (solo lectura): pide el job al GUI por el puente local (código puerto:token) y por cada cuenta lee owner id, fecha del primer post y URLs de publicaciones, reels y highlights', '#4e342e', newscanConectar);
+    btnNewscan.id = 'tm-newscan-button';
+
     const btnJobResume = crearBoton('↻ Reanudar', 'Reanudar job: continuar el job detenido/interrumpido o ver su último resultado', '#8e24aa', jobReanudar);
     btnJobResume.id = 'tm-job-resume-button';
 
@@ -4077,7 +4611,7 @@
     const grupoAuto = document.createElement('div');
     grupoAuto.className = 'tm-group';
     grupoAuto.id = 'tm-group-auto';
-    grupoAuto.append(btnJob, btnBridge, btnFeed, btnJobResume, btnJobStop);
+    grupoAuto.append(btnJob, btnBridge, btnFeed, btnNewscan, btnJobResume, btnJobStop);
 
     function aplicarModoAutomatico(auto) {
         checkAuto.checked = auto;
@@ -4095,9 +4629,11 @@
     });
     const estadoJobInicial = jobLeerEstado();
     const estadoFeedInicial = feedLeerEstado();
+    const estadoNewscanInicial = newscanLeerEstado();
     const hayJobEnEstaPestana = !!(estadoJobInicial && JOB_FASES_ACTIVAS.includes(estadoJobInicial.fase)
         && estadoJobInicial.tab === jobTabId())
-        || !!(estadoFeedInicial && FEED_FASES_ACTIVAS.includes(estadoFeedInicial.fase) && estadoFeedInicial.tab === jobTabId());
+        || !!(estadoFeedInicial && FEED_FASES_ACTIVAS.includes(estadoFeedInicial.fase) && estadoFeedInicial.tab === jobTabId())
+        || !!(estadoNewscanInicial && NEWSCAN_FASES_ACTIVAS.includes(estadoNewscanInicial.fase) && estadoNewscanInicial.tab === jobTabId());
     let modoGuardado = null;
     try {
         modoGuardado = localStorage.getItem(MODO_AUTO_KEY);
@@ -4272,4 +4808,5 @@
     // Si hay un job activo de esta pestaña, continúa donde lo dejó (carga completa de página / F5).
     jobContinuar();
     feedContinuar();
+    newscanContinuar();
 })();

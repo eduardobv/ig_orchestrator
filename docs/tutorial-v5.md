@@ -451,3 +451,11 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_newaccounts.py -q`.
 2. A mano: abre la ventana, marca dos cuentas con un clic en la casilla, pulsa *Escanear cuentas nuevas…* y comprueba el aviso con la ruta del `.json`; cambia de filtro y vuelve: las casillas siguen marcadas.
+
+## Feat gui-67 · Runner «▶ Cuentas nuevas» y contrato `ig-newscan-result/1` (v5.20.0)
+
+**Qué es:** el userscript (3.11.0) escanea cuentas nuevas **solo leyendo**: owner id, fecha del primer post y URLs de publicaciones, reels y highlights, y las devuelve al GUI por el puente (`ig-newscan-result/1`, cuenta a cuenta por `/progress`). Botón **▶ Cuentas nuevas** en la botonera A (modo Automatic). La ventana de verificación llega en v5.21.0.
+
+### Cómo probarlo
+1. `node userscript/tests/test_pure_core.js` y `python -m pytest tests/chrome_scan/test_newscan_result.py -q`.
+2. A mano (solo con consola Python hasta v5.21.0): sirve el `.json` de `data/chrome_jobs/*-newscan.json` con `ScanBridge(job).start()`, abre `https://www.instagram.com/robots.txt`, pulsa **▶ Cuentas nuevas** y pega `puerto:token`. Con una cuenta pública pequeña comprueba que el resultado trae `owner_id`, `first_post_date`, `posts`/`reels` sin repetidos y `highlights`.

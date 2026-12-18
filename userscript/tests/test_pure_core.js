@@ -17,6 +17,8 @@ const nombres = [
     'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
     'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
     'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso', 'feedAnotarBandeja', 'perfilCambioDePestana',
+    'NEWSCAN_JOB_SCHEMA', 'NEWSCAN_RESULT_SCHEMA', 'newscanNormalizar', 'newscanFechaDeId', 'newscanPrimerPost',
+    'newscanClasificarUrls', 'newscanHighlights', 'newscanCuentaAResultado', 'newscanConstruirResultado', 'newscanProgreso',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -557,6 +559,121 @@ prueba('Get URLs: el contador solo se reinicia al cambiar de pestaña del perfil
     assert.strictEqual(nucleo.perfilCambioDePestana('ana/posts', 'ana/posts'), false);
     assert.strictEqual(nucleo.perfilCambioDePestana(null, 'ana/posts'), false); // primera lectura
     assert.strictEqual(nucleo.perfilCambioDePestana('ana/posts', null), false); // post abierto
+});
+
+// ---- Escaneo de cuentas nuevas (feat-gui-67) ----
+const newscanJob = (extra = {}) => ({
+    schema: 'ig-newscan-job/1', job_id: '20261218-1000-newscan', options: {},
+    accounts: [{ username: 'linadiaaa', path: 'G:\\4K Stogram\\02.NEWS' }], ...extra,
+});
+const NEW_A = 'DgfFo15IUf8'; // id 4043975787280418812 (el más nuevo)
+const NEW_B = 'DJryedPJmGk'; // id 3633219519706980772 (el más antiguo)
+const NEW_C = 'DNAAAAAAAAA'; // id intermedio
+
+prueba('newscan: job válido, valores por defecto y duplicados fuera', () => {
+    const r = nucleo.newscanNormalizar(newscanJob({ accounts: [{ username: 'Ana', path: 'D:\\x' }, { username: 'ana' }, { username: 'bea' }] }));
+    assert(r.ok, r.error);
+    assert.strictEqual(r.job.options.max_pages, 400);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_accounts_s), [20, 60]);
+    assert.deepStrictEqual(plano(r.job.accounts), [{ username: 'Ana', path: 'D:\\x' }, { username: 'bea', path: '' }]);
+});
+
+prueba('newscan: validación del job y suelos de seguridad', () => {
+    assert(!nucleo.newscanNormalizar(null).ok);
+    assert(!nucleo.newscanNormalizar(newscanJob({ schema: 'ig-scan-job/1' })).ok);
+    assert(!nucleo.newscanNormalizar(newscanJob({ job_id: ' ' })).ok);
+    assert(!nucleo.newscanNormalizar(newscanJob({ accounts: [] })).ok);
+    assert(!nucleo.newscanNormalizar(newscanJob({ accounts: [{ username: 'a b' }] })).ok);
+    const r = nucleo.newscanNormalizar(newscanJob({ options: { max_pages: 10 ** 9, delay_between_accounts_s: [1, 2], delay_between_steps_ms: [1, 2] } }));
+    assert.strictEqual(r.job.options.max_pages, 5000);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_accounts_s), [10, 10]);
+    assert.deepStrictEqual(plano(r.job.options.delay_between_steps_ms), [1000, 1000]);
+});
+
+prueba('newscan: tope de 50 cuentas', () => {
+    const muchas = Array.from({ length: 53 }, (_, i) => ({ username: `user${i}` }));
+    const r = nucleo.newscanNormalizar(newscanJob({ accounts: muchas }));
+    assert.strictEqual(r.job.accounts.length, 50);
+    assert.strictEqual(r.job.omitidas_por_tope, 3);
+});
+
+prueba('newscan: reel y post sin duplicados; el reel gana', () => {
+    const posts = [
+        { code: NEW_A, tipo: 'p' }, { code: NEW_C, tipo: 'reel' }, { code: NEW_B, tipo: 'p' },
+    ];
+    const reels = [{ code: NEW_B, tipo: 'reel' }, { code: NEW_C, tipo: 'reel' }];
+    const c = plano(nucleo.newscanClasificarUrls(posts, reels));
+    assert.deepStrictEqual(c.posts, [`https://www.instagram.com/p/${NEW_A}/`]);
+    assert.deepStrictEqual(c.reels, [`https://www.instagram.com/reel/${NEW_C}/`, `https://www.instagram.com/reel/${NEW_B}/`]);
+    assert.strictEqual(c.codigos.length, 3);
+    // un código solo está en una lista
+    assert(!c.posts.some((u) => c.reels.includes(u.replace('/p/', '/reel/'))));
+});
+
+prueba('newscan: orden por id descendente (fijados antiguos arriba no mandan) y códigos largos', () => {
+    const largo = NEW_A + 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const c = plano(nucleo.newscanClasificarUrls([{ code: NEW_B, tipo: 'p', fijado: true }, { code: NEW_C, tipo: 'p' }, { code: NEW_A, tipo: 'p' }], [{ code: largo, tipo: 'reel' }]));
+    assert.deepStrictEqual(c.posts, [`https://www.instagram.com/p/${NEW_C}/`, `https://www.instagram.com/p/${NEW_B}/`]);
+    assert.deepStrictEqual(c.reels, [`https://www.instagram.com/reel/${largo}/`]); // misma clave que NEW_A: una sola URL
+    assert.strictEqual(c.codigos.length, 3);
+});
+
+prueba('newscan: código inválido ignorado', () => {
+    const c = plano(nucleo.newscanClasificarUrls([{ code: 'corto' }, { code: 'abc$defghijk' }, { code: NEW_A, tipo: 'p' }], []));
+    assert.strictEqual(c.posts.length, 1);
+});
+
+prueba('newscan: primer post = id mínimo de todo lo recogido', () => {
+    const p = plano(nucleo.newscanPrimerPost([NEW_A, NEW_B, NEW_C]));
+    assert.strictEqual(p.code, NEW_B);
+    assert.strictEqual(p.id, '3633219519706980772');
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(p.date));
+    assert.strictEqual(nucleo.newscanPrimerPost([]), null);
+    assert.strictEqual(nucleo.newscanPrimerPost(['no$valido']), null);
+});
+
+prueba('newscan: fecha de un media id (época de Instagram, a mediodía no depende de la zona)', () => {
+    // id = (ms desde la época << 23): 2020-01-15 12:00 UTC
+    const ms = BigInt(Date.UTC(2020, 0, 15, 12, 0, 0)) - 1314220021721n;
+    assert.strictEqual(nucleo.newscanFechaDeId(((ms << 23n) + 5n).toString()), '2020-01-15');
+    assert.strictEqual(nucleo.newscanFechaDeId('abc'), '');
+});
+
+prueba('newscan: highlights únicos por id y en su orden', () => {
+    const urls = plano(nucleo.newscanHighlights([
+        '/stories/highlights/17991234567890123/', '/stories/highlights/17991234567890123/?x=1',
+        '/stories/highlights/18001234567890123/', '/otra/cosa/', null,
+    ]));
+    assert.deepStrictEqual(urls, [
+        'https://www.instagram.com/stories/highlights/17991234567890123/',
+        'https://www.instagram.com/stories/highlights/18001234567890123/',
+    ]);
+});
+
+prueba('newscan: cuenta -> resultado (OK trae fecha; tope no; privada por códigos largos)', () => {
+    const base = { username: 'lina', owner_id: '971004016', path: 'G:\\N', postsItems: [{ code: NEW_A, tipo: 'p' }, { code: NEW_B, tipo: 'p' }], reelsItems: [{ code: NEW_C, tipo: 'reel' }], highlights: ['h'], pages_scanned: 7, notes: [] };
+    const ok = plano(nucleo.newscanCuentaAResultado({ ...base, status: 'OK' }));
+    assert.strictEqual(ok.first_post_media_id, '3633219519706980772');
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(ok.first_post_date));
+    assert.deepStrictEqual([ok.posts.length, ok.reels.length, ok.highlights.length, ok.private, ok.current_username], [2, 1, 1, false, null]);
+    const tope = plano(nucleo.newscanCuentaAResultado({ ...base, status: 'CUTOFF_NOT_REACHED' }));
+    assert.strictEqual(tope.first_post_date, '');
+    assert.strictEqual(tope.first_post_media_id, '');
+    assert.strictEqual(plano(nucleo.newscanCuentaAResultado({ username: 'x' })).status, 'ERROR');
+    const privada = plano(nucleo.newscanCuentaAResultado({ ...base, status: 'OK', postsItems: [{ code: NEW_A + 'AAAAAAAA', tipo: 'p' }] }));
+    assert.strictEqual(privada.private, true);
+});
+
+prueba('newscan: resultado y progreso para el GUI', () => {
+    const job = { job_id: 'n1', accounts: [{ username: 'a' }, { username: 'b' }] };
+    const cuenta = nucleo.newscanCuentaAResultado({ username: 'a', status: 'OK', postsItems: [{ code: NEW_A, tipo: 'p' }], reelsItems: [], highlights: [] });
+    const r = plano(nucleo.newscanConstruirResultado(job, [cuenta], 'user_stop', '2026-12-18T10:00:00', '2026-12-18T10:05:00'));
+    assert.deepStrictEqual([r.schema, r.job_id, r.aborted, r.accounts.length], ['ig-newscan-result/1', 'n1', 'user_stop', 1]);
+    assert.strictEqual(nucleo.newscanConstruirResultado(job, [], null, 'a', 'b').aborted, null);
+    const p = plano(nucleo.newscanProgreso(job, [cuenta]));
+    assert.deepStrictEqual([p.job_id, p.index, p.total, p.username, p.status, p.urls_total], ['n1', 1, 2, 'a', 'OK', 1]);
+    assert.strictEqual(p.account.username, 'a');
+    assert.strictEqual(nucleo.newscanProgreso(job, []).account, null);
 });
 
 console.log(`\n${pruebas} pruebas OK`);
