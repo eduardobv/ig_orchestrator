@@ -1,6 +1,6 @@
 # Spike — Escaneo del feed «Para ti» de Instagram
 
-Fecha: 2026-12-18 · Tipo: spike (sin cambios en `src/`, sin versión ni tag) · Estado: **VIABLE, con limitaciones** · Revisión 3 (P1–P7 resueltas por el usuario; ver §3 y §9)
+Fecha: 2026-12-18 · Tipo: spike (sin cambios en `src/`, sin versión ni tag) · Estado: **VIABLE, con limitaciones · IMPLEMENTADO en v5.12.0–v5.16.0 (feat-gui-59 a 63)** · Revisión 3 (P1–P7 resueltas por el usuario; ver §3 y §9)
 
 ## 1. Pregunta
 ¿Se puede recorrer `instagram.com` (feed «Para ti», sesión iniciada) para (a) descargar stories de cuentas controladas por la app, (b) detectar posts/reels no descargados, (c) guardar las cuentas nuevas como «posibles cuentas a seguir», y (d) volver a la modal de escaneo para crear el batch, todo con límites?

@@ -1,0 +1,221 @@
+"""«Posibles cuentas a seguir»: review of the accounts the «Para ti» feed scan found (feat-gui-63, phase 5).
+
+Lists ``feed_candidate_accounts`` (username, times seen, example post…). Double click opens the profile in Chrome
+(as in the scan window, feat-gui-55); **Guardar** marks the accounts ``APPROVED`` (for the future new-accounts
+scanner, not part of the feed scan) and **Descartar** marks them ``DISMISSED`` so they never come back as new.
+
+The logic lives in ``ig_orchestrator.chrome_scan.feed`` (no Tk); this file only draws and reacts.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import tkinter as tk
+from tkinter import ttk
+from typing import Any
+
+from ig_orchestrator.chrome_scan.feed import (
+    CANDIDATE_APPROVED,
+    CANDIDATE_DISMISSED,
+    CANDIDATE_NEW,
+    CandidateAccount,
+    candidate_counts,
+    list_candidates,
+    set_candidate_status,
+)
+from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.shared.helpers import _instagram_profile_url, _open_chrome_tab
+from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
+
+COLUMNS = ("username", "status", "seen", "follow", "last", "example")
+WIDTHS = {"username": 170, "status": 90, "seen": 90, "follow": 80, "last": 140, "example": 330}
+CENTERED = ("seen", "follow")
+FILTERS = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED, "ALL")
+INFO = "#333333"
+GOOD = "#1b7f3b"
+BAD = "#b3261e"
+
+
+def row_values(account: CandidateAccount) -> tuple[str, ...]:
+    return (
+        account.username,
+        t(f"cand.status.{account.status}"),
+        str(account.times_seen),
+        t("cand.yes") if account.follow_seen else "",
+        account.last_seen_at[:16],
+        account.example_url,
+    )
+
+
+class CandidatesDialog:
+    """The window. ``app`` is the ``InstagramOrchestratorApp`` (connection, console…)."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.connection = app.connection
+        self.accounts: list[CandidateAccount] = []
+        self._build()
+        self.reload()
+
+    # ------------------------------------------------------------------ build
+    def _build(self) -> None:
+        window = self.window = tk.Toplevel(self.app.root)
+        window.title(t("cand.title"))
+        window.transient(self.app.root)
+        window.geometry("960x520")
+        window.minsize(720, 360)
+        frame = ttk.Frame(window, padding=10)
+        frame.pack(fill=tk.BOTH, expand=True)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(2, weight=1)
+
+        ttk.Label(frame, text=t("cand.intro"), justify=tk.LEFT, wraplength=900).grid(
+            row=0, column=0, columnspan=2, sticky="w"
+        )
+        self.filter_var = tk.StringVar(value=CANDIDATE_NEW)
+        filters = ttk.Frame(frame)
+        filters.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 6))
+        self.filter_buttons: dict[str, ttk.Radiobutton] = {}
+        for name in FILTERS:
+            button = ttk.Radiobutton(filters, value=name, variable=self.filter_var, command=self.reload)
+            button.pack(side=tk.LEFT, padx=(0, 12))
+            self.filter_buttons[name] = button
+
+        tree = self.tree = ttk.Treeview(frame, columns=COLUMNS, show="headings", selectmode="extended")
+        for column in COLUMNS:
+            tree.heading(column, text=t(f"cand.col.{column}"))
+            tree.column(column, width=WIDTHS[column], anchor="center" if column in CENTERED else "w",
+                        stretch=column == "example")
+        tree.tag_configure("approved", foreground=GOOD)
+        tree.tag_configure("dismissed", foreground="#9e9e9e")
+        tree.grid(row=2, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
+        scroll.grid(row=2, column=1, sticky="ns")
+        tree.configure(yscrollcommand=scroll.set)
+        tree.bind("<Double-Button-1>", self.on_double_click)
+        tree.bind("<Button-3>", self.on_right_click)
+        tree.bind("<<TreeviewSelect>>", lambda _e: self.update_buttons())
+        self.resort = bind_treeview_sort(tree, COLUMNS, title_for=lambda c: t(f"cand.col.{c}"))
+        self.menu = tk.Menu(window, tearoff=False)
+        self.menu.add_command(label=t("cand.open"), command=self.open_selected)
+        self.menu.add_command(label=t("cand.open_post"), command=self.open_selected_post)
+        self.menu.add_separator()
+        self.menu.add_command(label=t("cand.approve"), command=lambda: self.change(CANDIDATE_APPROVED))
+        self.menu.add_command(label=t("cand.dismiss"), command=lambda: self.change(CANDIDATE_DISMISSED))
+        self.menu.add_command(label=t("cand.restore"), command=lambda: self.change(CANDIDATE_NEW))
+
+        self.status = tk.StringVar()
+        self.status_label = tk.Label(frame, textvariable=self.status, justify=tk.LEFT, anchor="w", wraplength=900)
+        self.status_label.grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
+
+        bottom = ttk.Frame(frame)
+        bottom.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.close_button = ttk.Button(bottom, text=t("chrome.close"), command=self.on_close)
+        self.close_button.pack(side=tk.RIGHT)
+        self.open_button = ttk.Button(bottom, text=t("cand.open"), command=self.open_selected)
+        self.open_button.pack(side=tk.LEFT)
+        self.approve_button = ttk.Button(bottom, text=t("cand.approve"), command=lambda: self.change(CANDIDATE_APPROVED))
+        self.approve_button.pack(side=tk.LEFT, padx=(14, 0))
+        self.dismiss_button = ttk.Button(bottom, text=t("cand.dismiss"), command=lambda: self.change(CANDIDATE_DISMISSED))
+        self.dismiss_button.pack(side=tk.LEFT, padx=(6, 0))
+        self.restore_button = ttk.Button(bottom, text=t("cand.restore"), command=lambda: self.change(CANDIDATE_NEW))
+        self.restore_button.pack(side=tk.LEFT, padx=(6, 0))
+
+        window.protocol("WM_DELETE_WINDOW", self.on_close)
+        window.bind("<Escape>", lambda _e: self.on_close())
+
+    # ---------------------------------------------------------------- helpers
+    def say(self, text: str, colour: str = INFO) -> None:
+        self.status.set(text)
+        self.status_label.configure(foreground=colour)
+
+    def alive(self) -> bool:
+        try:
+            return bool(self.window.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def focus(self) -> None:
+        self.reload()
+        self.window.deiconify()
+        self.window.lift()
+        self.window.focus_force()
+
+    def reload(self) -> None:
+        """Redraw the list for the chosen filter (and the counts on the filter buttons)."""
+
+        counts = candidate_counts(self.connection)
+        for name, button in self.filter_buttons.items():
+            number = sum(counts.values()) if name == "ALL" else counts[name]
+            button.configure(text=t(f"cand.filter.{name}", count=number))
+        choice = self.filter_var.get()
+        self.accounts = list_candidates(self.connection, None if choice == "ALL" else choice)
+        self.tree.delete(*self.tree.get_children())
+        for index, account in enumerate(self.accounts):
+            tag = {"APPROVED": "approved", "DISMISSED": "dismissed"}.get(account.status, "")
+            self.tree.insert("", tk.END, iid=str(index), values=row_values(account), tags=(tag,) if tag else ())
+        self.resort()
+        if not self.accounts:
+            self.say(t("cand.empty"), INFO)
+        self.update_buttons()
+
+    def selected(self) -> list[CandidateAccount]:
+        return [self.accounts[int(iid)] for iid in self.tree.selection()]
+
+    def update_buttons(self) -> None:
+        chosen = self.selected()
+        self.open_button.state(["!disabled"] if chosen else ["disabled"])
+        for button, status in ((self.approve_button, CANDIDATE_APPROVED), (self.dismiss_button, CANDIDATE_DISMISSED),
+                               (self.restore_button, CANDIDATE_NEW)):
+            usable = any(a.status != status for a in chosen)
+            button.state(["!disabled"] if usable else ["disabled"])
+
+    # ----------------------------------------------------------------- actions
+    def on_double_click(self, event: tk.Event) -> None:
+        iid = self.tree.identify_row(event.y)
+        if iid and self.tree.identify_region(event.x, event.y) == "cell":
+            self.open_profile(self.accounts[int(iid)].username)
+
+    def on_right_click(self, event: tk.Event) -> None:
+        iid = self.tree.identify_row(event.y)
+        if not iid:
+            return
+        if iid not in self.tree.selection():
+            self.tree.selection_set(iid)
+        self.menu.tk_popup(event.x_root, event.y_root)
+
+    def open_profile(self, username: str) -> None:
+        if _open_chrome_tab(_instagram_profile_url(username)):
+            self.say(t("chrome.opened_profile", username=username), INFO)
+        else:
+            self.say(t("chrome.open_profile_failed", username=username), BAD)
+
+    def open_selected(self) -> None:
+        for account in self.selected()[:10]:  # a few tabs at most
+            self.open_profile(account.username)
+
+    def open_selected_post(self) -> None:
+        for account in self.selected()[:10]:
+            if account.example_url and not _open_chrome_tab(account.example_url):
+                self.say(t("chrome.open_profile_failed", username=account.username), BAD)
+
+    def change(self, status: str) -> None:
+        names = [a.username for a in self.selected() if a.status != status]
+        if not names:
+            return
+        try:
+            changed = set_candidate_status(self.connection, names, status)
+        except (sqlite3.Error, ValueError) as exc:
+            self.say(t("chrome.start_failed", error=str(exc)), BAD)
+            return
+        self.app._write_console(t("cand.changed_log", count=changed, status=t(f"cand.status.{status}")) + "\n")
+        self.reload()
+        self.say(t("cand.changed", count=changed, status=t(f"cand.status.{status}")), GOOD)
+
+    def on_close(self) -> None:
+        if getattr(self.app, "_chrome_candidates_window", None) is self:
+            self.app._chrome_candidates_window = None
+        try:
+            self.window.destroy()
+        except tk.TclError:
+            pass

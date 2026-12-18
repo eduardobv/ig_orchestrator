@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.16.0 - feat: escaneo del feed «Para ti», fase 5: «Posibles cuentas a seguir» (feat-gui-63)
+
+Fecha: 2026-12-18 · Rama: `master`
+
+Última fase (5 de 5) de `tasks/spikes/spike_foryou_scan.md`: con ella el escaneo del feed queda completo.
+
+### Añadido
+* Menú **Catálogo > Posibles cuentas a seguir…** (y botón del mismo nombre en la ventana *Escanear Para ti*): ventana `gui/chrome_scan/candidates_dialog.py` con la lista de `feed_candidate_accounts` (cuenta, estado, veces vista, «Seguir» visto, última vez, post de ejemplo), filtro **Pendientes / Guardadas / Descartadas / Todas** (con contadores) y columnas ordenables.
+* **Doble clic** (o *Abrir en Chrome*) abre el perfil en una pestaña de Chrome, como en la ventana de escaneo (feat-gui-55); clic derecho: *Abrir post de ejemplo*, **Guardar** (`APPROVED`, queda para el futuro «escáner de nuevas cuentas», que no es este trabajo), **Descartar** (`DISMISSED`: no vuelve a salir como nueva) y *Volver a pendiente*. Admite varias cuentas a la vez.
+* `chrome_scan/feed.py`: `list_candidates`, `candidate_counts`, `set_candidate_status` (sin distinguir mayúsculas, `decided_at`), `CandidateAccount`.
+
+### Archivos
+Nuevos: `gui/chrome_scan/candidates_dialog.py`, `tasks/done/v5/feat-gui-63.md`. Modificados: `chrome_scan/feed.py`, `gui/chrome_scan/{mixin,feed_dialog}.py`, `gui/chrome/menubar.py`, locales es/en, `tests/chrome_scan/test_feed_gui.py` (raíz de Tk compartida por módulo: crear varias era intermitente en Windows), manual, tutorial, arquitectura, MODULE/CLAUDE, spike y versión.
+
+### Pruebas
+`python -m pytest -q`: 1147 passed (en otra ejecución 1146 + 1 salto: otro test con Tk intermitente de Windows). Ventana con Tk real (filtros, contadores, cambio de estado de varias cuentas, apertura de perfiles con `_open_chrome_tab` simulado). **No se probó** abrir Chrome de verdad ni el escaneo del feed con Instagram real.
+
 ## v5.15.0 - feat: escaneo del feed «Para ti», fase 4: ventana «Escanear Para ti…» y cierre hacia la modal de escaneo (feat-gui-62)
 
 Fecha: 2026-12-18 · Rama: `master`

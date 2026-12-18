@@ -44,6 +44,7 @@ from ig_orchestrator.chrome_scan.store import (
 from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
+from ig_orchestrator.gui.chrome_scan.candidates_dialog import CandidatesDialog
 from ig_orchestrator.gui.chrome_scan.feed_dialog import FeedScanDialog
 from ig_orchestrator.gui.chrome_scan.scan_dialog import ChromeScanDialog
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
@@ -53,6 +54,7 @@ class ChromeScanMixin:
     _chrome_bridge = None  # the running ScanBridge, if any (one at a time)
     _chrome_scan_window: ChromeScanDialog | None = None
     _chrome_feed_window: FeedScanDialog | None = None
+    _chrome_candidates_window: CandidatesDialog | None = None
 
     # ------------------------------------------------------------ selection
     def _chrome_scan_jobs_dir(self):
@@ -109,6 +111,18 @@ class ChromeScanMixin:
             current.focus()
             return
         self._chrome_feed_window = FeedScanDialog(self)
+
+    def _chrome_candidates_open(self) -> None:
+        """Menu action «Posibles cuentas a seguir…» (feat-gui-63): review the accounts the feed scan found."""
+
+        if not is_gui_schema(self.connection):
+            messagebox.showinfo(t("chrome.title"), t("chrome.only_gui"), parent=self.root)
+            return
+        current = getattr(self, "_chrome_candidates_window", None)
+        if current is not None and current.alive():
+            current.focus()
+            return
+        self._chrome_candidates_window = CandidatesDialog(self)
 
     def _account_ids_for_usernames(self, usernames: list[str]) -> list[int]:
         ids: list[int] = []

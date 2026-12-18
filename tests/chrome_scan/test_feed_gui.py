@@ -12,13 +12,18 @@ import pytest
 from ig_orchestrator.chrome_scan.feed import (
     FEED_RESULT_SCHEMA,
     FeedLimits,
+    candidate_counts,
     feed_scan_plan,
+    list_candidates,
+    save_candidates,
+    set_candidate_status,
     load_feed_settings,
     parse_feed_result,
     save_feed_settings,
 )
 from ig_orchestrator.chrome_scan.job import FEED_KIND, JobOptions
 from ig_orchestrator.db import connect, init_gui_database
+from ig_orchestrator.gui.chrome_scan.candidates_dialog import CandidatesDialog
 from ig_orchestrator.gui.chrome_scan.feed_dialog import FeedScanDialog
 from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.i18n import t
@@ -143,8 +148,8 @@ class _App(ChromeScanMixin):
         pass
 
 
-@pytest.fixture()
-def tk_root():
+@pytest.fixture(scope="module")
+def tk_root():  # one root for the module: creating several Tk roots in a process is flaky on Windows
     try:
         root = tk.Tk()
     except tk.TclError:
@@ -239,11 +244,84 @@ def test_automatic_flow_creates_the_batch_and_runs_it(tmp_path: Path, tk_root) -
     conn.close()
 
 
+def _candidates(conn) -> None:
+    feed = parse_feed_result(_feed_raw(new_accounts=[
+        {"username": "nova", "example_shortcode": CODE, "follow": True, "posts_seen": 3},
+        {"username": "otra"},
+        {"username": "tercera"},
+    ]))
+    save_candidates(conn, feed)
+
+
+def test_review_logic_lists_and_changes_the_state(tmp_path: Path) -> None:
+    _path, conn, _ids = _db(tmp_path)
+    _candidates(conn)
+    assert candidate_counts(conn) == {"NEW": 3, "APPROVED": 0, "DISMISSED": 0}
+    assert {a.username for a in list_candidates(conn, "NEW")} == {"nova", "otra", "tercera"}
+    nova = next(a for a in list_candidates(conn) if a.username == "nova")
+    assert (nova.times_seen, nova.follow_seen, nova.decided_at) == (3, True, "")
+    assert nova.example_url.endswith(f"/p/{CODE}/")
+    assert set_candidate_status(conn, ["NOVA", "otra", "missing"], "APPROVED") == 2  # case-insensitive
+    assert set_candidate_status(conn, ["otra"], "APPROVED") == 0  # already there
+    assert set_candidate_status(conn, ["tercera"], "DISMISSED") == 1
+    assert candidate_counts(conn) == {"NEW": 0, "APPROVED": 2, "DISMISSED": 1}
+    assert next(a for a in list_candidates(conn, "DISMISSED")).decided_at
+    assert set_candidate_status(conn, ["tercera"], "NEW") == 1
+    assert next(a for a in list_candidates(conn, "NEW")).decided_at == ""
+    # a dismissed account does not come back as new when the feed shows it again
+    set_candidate_status(conn, ["otra"], "DISMISSED")
+    save_candidates(conn, parse_feed_result(_feed_raw(new_accounts=[{"username": "otra"}])))
+    assert next(a for a in list_candidates(conn, "DISMISSED") if a.username == "otra").times_seen == 2
+    with pytest.raises(ValueError):
+        set_candidate_status(conn, ["nova"], "WHAT")
+    with pytest.raises(ValueError):
+        list_candidates(conn, "WHAT")
+    conn.close()
+
+
+def test_candidates_window_approves_dismisses_and_opens_profiles(tmp_path: Path, tk_root, monkeypatch) -> None:
+    from ig_orchestrator.gui.chrome_scan import candidates_dialog
+
+    opened: list[str] = []
+    monkeypatch.setattr(candidates_dialog, "_open_chrome_tab", lambda url: opened.append(url) or True)
+    path, conn, _ids = _db(tmp_path)
+    _candidates(conn)
+    app = _App(conn, path, tk_root)
+    dialog = CandidatesDialog(app)
+    assert len(dialog.tree.get_children()) == 3
+    assert t("cand.filter.NEW", count=3) == dialog.filter_buttons["NEW"].cget("text")
+    assert "disabled" in dialog.approve_button.state()  # nothing selected
+
+    dialog.tree.selection_set(("0", "1"))
+    dialog.update_buttons()
+    assert "disabled" not in dialog.approve_button.state() and "disabled" in dialog.restore_button.state()
+    first = dialog.accounts[0].username
+    dialog.open_selected()
+    assert opened == [f"https://www.instagram.com/{a.username}/" for a in dialog.accounts[:2]]
+    dialog.change("APPROVED")
+    assert len(dialog.tree.get_children()) == 1  # pending list shrank
+    assert t("cand.changed", count=2, status=t("cand.status.APPROVED")) == dialog.status.get()
+    assert dialog.filter_buttons["APPROVED"].cget("text") == t("cand.filter.APPROVED", count=2)
+
+    dialog.filter_var.set("ALL")
+    dialog.reload()
+    assert len(dialog.tree.get_children()) == 3
+    dialog.tree.selection_set(("0",))
+    dialog.change("DISMISSED")
+    assert candidate_counts(conn)["DISMISSED"] == 1
+    assert first  # the first row was a real account
+    app._chrome_candidates_window = dialog
+    dialog.on_close()
+    assert not dialog.alive() and app._chrome_candidates_window is None
+    conn.close()
+
+
 def test_new_texts_exist_in_both_languages() -> None:
     import json as _json
 
     base = Path(__file__).resolve().parents[2] / "src" / "ig_orchestrator" / "gui" / "shared" / "locales"
     es = _json.loads((base / "es.json").read_text(encoding="utf-8"))
     en = _json.loads((base / "en.json").read_text(encoding="utf-8"))
-    used = {k for k in es if k.startswith("feed.") or k.startswith("settings.chrome_feed")}
-    assert used and used == {k for k in en if k.startswith("feed.") or k.startswith("settings.chrome_feed")}
+    prefixes = ("feed.", "cand.", "settings.chrome_feed")
+    used = {k for k in es if k.startswith(prefixes)}
+    assert used and used == {k for k in en if k.startswith(prefixes)}

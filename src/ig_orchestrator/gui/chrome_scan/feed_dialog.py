@@ -137,6 +137,7 @@ class FeedScanDialog:
         self.stop_button = ttk.Button(bottom, text=t("chrome.bridge_stop"), command=self.disconnect)
         self.start_button = ttk.Button(bottom, text=t("feed.start"), command=self.start_bridge)
         self.start_button.pack(side=tk.RIGHT, padx=(0, 6))
+        ttk.Button(bottom, text=t("cand.menu"), command=self.app._chrome_candidates_open).pack(side=tk.RIGHT, padx=(0, 6))
 
         window.protocol("WM_DELETE_WINDOW", self.on_close)
         window.bind("<Escape>", lambda _e: self.on_close())

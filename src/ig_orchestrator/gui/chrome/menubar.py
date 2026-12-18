@@ -219,6 +219,7 @@ class MenubarMixin:
             label=t("chrome.menu_favorites"), command=lambda: self._chrome_scan_prepare(favorites=True)
         )
         catalog_menu.add_command(label=t("feed.menu"), command=self._chrome_feed_open)
+        catalog_menu.add_command(label=t("cand.menu"), command=self._chrome_candidates_open)
         catalog_menu.add_command(label=t("chrome.saved_menu"), command=self._chrome_scan_saved)
         catalog_menu.add_command(label=t("menu.catalog.audit"), command=self._open_library_audit)
         catalog_menu.add_command(label=t("acs.review"), command=self._review_account_status)

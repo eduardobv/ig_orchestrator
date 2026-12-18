@@ -124,6 +124,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 |---|---|
 | **Preparar escaneo en Chrome…** / **(favoritos)…** | Abre la ventana de escaneo con la selección (carpetas o cuentas sueltas, en lista o árbol, varias con Ctrl/Mayús) o, con *(favoritos)*, con **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas». Ventana con **tabla de cuentas** (casillas para elegir cuáles entran, máximo 50; con favoritos, todas), opciones (like, stories, verificar últimos 0/24/48, velocidad), aviso de índice desfasado con *Sincronizar con disco* y el puente con Chrome en la misma ventana: ver «Ventana Preparar escaneo en Chrome: tabla de cuentas». Las cuentas sin ficheros en disco se omiten y se listan arriba. |
 | **Escanear Para ti…** (v5.15.0) | Ventana para escanear el feed «Para ti» de instagram.com: ver «Ventana Escanear Para ti». |
+| **Posibles cuentas a seguir…** (v5.16.0) | Ventana para revisar las cuentas que el escaneo del feed «Para ti» encontró y no están en la app: ver «Ventana Posibles cuentas a seguir». |
 | **Escaneos de Chrome guardados…** | Lista los escaneos guardados (origen, estado, cuentas, escaneadas, pendientes, en lote). **Abrir** (o doble clic) reabre la ventana de escaneo con lo ya escaneado y lo pendiente para **continuar con las marcadas**; **Borrar** elimina solo su tabla. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
@@ -568,3 +569,11 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 4. Al terminar: las cuentas nuevas se guardan como **posibles cuentas a seguir** (aún no hay ventana para revisarlas) y se abre la **ventana de escaneo** con las cuentas de la app marcadas y su resultado, lista para **Crear lote**. Con *Automático: escanear → crear lote → ejecutar* se crea el lote y se ejecuta solo (se detiene ante cualquier problema, como en el escaneo normal).
 
 Sin el puente conectado el modo no funciona: el script consulta a la app qué posts están ya descargados.
+
+## Ventana «Posibles cuentas a seguir» (feat-gui-63, v5.16.0)
+
+**Catálogo > Posibles cuentas a seguir…** (también desde un botón de la ventana *Escanear Para ti*). Lista las cuentas que el escaneo del feed encontró y que no están en la app, con las veces que han salido, si Instagram mostraba el botón «Seguir» y un post de ejemplo.
+
+* **Filtro** arriba: *Pendientes* (por defecto), *Guardadas*, *Descartadas* o *Todas*, con su número. Pulsa una cabecera para ordenar.
+* **Doble clic** en una cuenta, o **Abrir en Chrome**, abre su perfil en Chrome (hasta 10 a la vez). Clic derecho > *Abrir post de ejemplo*.
+* **Guardar:** la marca como aprobada; queda para el futuro escáner de cuentas nuevas. **Descartar:** no vuelve a salir como nueva en próximos escaneos. **Volver a pendiente** deshace cualquiera de las dos. Funcionan con varias cuentas seleccionadas (Ctrl/Mayús+clic).

@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-63 · Escaneo del feed «Para ti», fase 5 (Posibles cuentas a seguir) | v5.16.0 | [Feat gui-63](#feat-gui-63--escaneo-del-feed-para-ti-fase-5-v5160) |
 | gui-62 · Escaneo del feed «Para ti», fase 4 (ventana «Escanear Para ti…») | v5.15.0 | [Feat gui-62](#feat-gui-62--escaneo-del-feed-para-ti-fase-4-v5150) |
 | gui-61 · Escaneo del feed «Para ti», fase 3 (runner y botón «▶ Feed») | v5.14.0 | [Feat gui-61](#feat-gui-61--escaneo-del-feed-para-ti-fase-3-v5140) |
 | gui-60 · Escaneo del feed «Para ti», fase 2 (puente `/check`) | v5.13.0 | [Feat gui-60](#feat-gui-60--escaneo-del-feed-para-ti-fase-2-v5130) |
@@ -411,3 +412,13 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q` (ventana, puente HTTP real, flujo automático con `_start_batch` simulado).
 2. A mano: Catálogo > Escanear Para ti… > límites pequeños (p. ej. 3 / 5 / 2) > Iniciar; en Chrome, **▶ Feed** + código. Comprueba el progreso, que aparezca la ventana de escaneo con las cuentas, y `SELECT * FROM feed_candidate_accounts` en la base de la GUI.
 3. Repite con *Automático* y con 🛑 Parar en mitad del escaneo.
+
+---
+
+## Feat gui-63 · Escaneo del feed «Para ti», fase 5 (v5.16.0)
+
+**Qué es:** la ventana **Catálogo > Posibles cuentas a seguir…** para revisar `feed_candidate_accounts`: abrir el perfil en Chrome (doble clic), **Guardar** (`APPROVED`) o **Descartar** (`DISMISSED`). Cierra la serie del escaneo del feed (fases 1–5, feat-gui-59 a 63).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q`
+2. A mano: tras un escaneo del feed con cuentas nuevas, abre la ventana, haz doble clic en una cuenta (debe abrirse en Chrome), guarda una y descarta otra; vuelve a escanear y comprueba que la descartada no cuenta como nueva.

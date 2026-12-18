@@ -580,3 +580,70 @@ def feed_scan_plan(
     plan.job_id = f"{feed.job_id}-scan"  # the feed job file keeps ``feed.job_id``; this is the scan's own
     plan.options = plan.options.clamped(plan.account_limit)
     return plan
+
+
+# --------------------------------------------------------------------------- review of the candidates (feat-gui-63)
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateAccount:
+    username: str
+    status: str
+    times_seen: int
+    follow_seen: bool
+    example_url: str
+    first_seen_at: str
+    last_seen_at: str
+    decided_at: str
+
+
+def list_candidates(connection: Connection, status: str | None = None) -> list[CandidateAccount]:
+    """Candidate accounts, newest sighting first (all, or only those in *status*)."""
+
+    if status is not None and status not in CANDIDATE_STATUSES:
+        raise ValueError(f"Unknown candidate status: {status!r}")
+    rows = connection.execute(
+        """
+        SELECT username, status, times_seen, follow_seen, example_url, first_seen_at, last_seen_at,
+               COALESCE(decided_at, '')
+        FROM feed_candidate_accounts
+        WHERE (? IS NULL OR status = ?)
+        ORDER BY last_seen_at DESC, username COLLATE NOCASE
+        """,
+        (status, status),
+    ).fetchall()
+    return [
+        CandidateAccount(str(r[0]), str(r[1]), int(r[2]), bool(r[3]), str(r[4] or ""), str(r[5]), str(r[6]), str(r[7]))
+        for r in rows
+    ]
+
+
+def candidate_counts(connection: Connection) -> dict[str, int]:
+    counts = {status: 0 for status in CANDIDATE_STATUSES}
+    for status, number in connection.execute("SELECT status, COUNT(*) FROM feed_candidate_accounts GROUP BY status"):
+        counts[str(status)] = int(number)
+    return counts
+
+
+def set_candidate_status(
+    connection: Connection, usernames: list[str], status: str, *, now: datetime | None = None
+) -> int:
+    """Save (``APPROVED``), dismiss (``DISMISSED``) or put back (``NEW``) the accounts; returns how many changed.
+
+    ``APPROVED`` accounts are what the future «escáner de nuevas cuentas» will read; a ``DISMISSED`` one never
+    comes back as new (``save_candidates`` keeps its state).
+    """
+
+    if status not in CANDIDATE_STATUSES:
+        raise ValueError(f"Unknown candidate status: {status!r}")
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+    changed = 0
+    for username in usernames:
+        cursor = connection.execute(
+            "UPDATE feed_candidate_accounts SET status = ?, decided_at = ? WHERE username = ? COLLATE NOCASE"
+            " AND status <> ?",
+            (status, None if status == CANDIDATE_NEW else stamp, username, status),
+        )
+        changed += cursor.rowcount
+    connection.commit()
+    return changed
