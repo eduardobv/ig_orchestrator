@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.18.1 - fix: «Get URLs» reinicia el contador al cambiar de pestaña del perfil
+
+Fecha: 2026-12-18 · Rama: `master` · Userscript 3.10.1
+
+### Corregido
+* El contador de **🔗 Get URLs** (y de 🎯) seguía acumulando al pasar de *Publicaciones* (`/usuario/`) a *Reels* (`/usuario/reels/`): solo se reiniciaba al cambiar de cuenta. Ahora `escanearPostsDelPerfil` guarda la pestaña (`obtenerCategoriaPerfil`) y, si cambia (`perfilCambioDePestana`, núcleo puro), vacía `profilePostUrls`/`profilePinnedCodes` y actualiza el contador. Abrir un post no cuenta como cambio. Prerrequisito del escaneo de cuentas nuevas (spike `tasks/spikes/spike_new_accounts_scan.md`).
+* Medido en Chrome real antes del arreglo: 619 en posts → 620 tras abrir Reels de la misma cuenta.
+
+### Archivos
+Modificados: `userscript/tampermonkey-save-url.js`, `userscript/tests/test_pure_core.js`, `userscript/CLAUDE.md`
+
+### Pruebas
+`node --check`, `node userscript/tests/test_pure_core.js` y `python -m pytest -q`. El reinicio real al cambiar de pestaña no se pudo comprobar con el script nuevo en Chrome (hay que reinstalarlo en Tampermonkey).
+
 ## v5.18.0 - feat: «Posibles cuentas a seguir», estado «Renombrada» y avisos de cuentas que no son nuevas (feat-gui-65)
 
 Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript

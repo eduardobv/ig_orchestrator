@@ -111,6 +111,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.10.1 (fix, v5.18.1):
+  - «Get URLs» reinicia `profilePostUrls`/`profilePinnedCodes` al cambiar de pestaña del perfil (`perfilCambioDePestana` en el núcleo puro; antes solo al cambiar de cuenta).
 - v3.10.0 (feat-gui-64, v5.17.0):
   - Feed: el resultado lleva `seen[]` (todo lo visto, con veredicto `story_*`/`post_*`: `feedAnotarBandeja`, `feedRegistro`, `feedRegistrarStory/Post`) para el informe del feed de la GUI. La bandeja de stories ya no se recorre entera; solo se pulsa «Siguiente» (`feedAvanzarBandeja`) si no queda ninguna cuenta controlada sin tratar entre las montadas. El límite de posts manda (`feedPostsLlenos`: con posts > 0 corta al llegar; con 0 manda el de cuentas nuevas). El resultado lleva `already_downloaded` (posts de cuentas controladas ya descargados). En `/robots.txt` de instagram.com (página ligera, «pestaña en blanco») el modo Automatic va siempre activo: se ven los botones, «▶ Feed» navega a instagram.com. Medido en Chrome real: el feed monta 3 posts al cargar y ~7 tras un PageDown; la bandeja monta ~12 historias.
 - v3.9.0 (feat-gui-61, v5.14.0):

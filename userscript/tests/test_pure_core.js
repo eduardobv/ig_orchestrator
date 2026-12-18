@@ -16,7 +16,7 @@ const nombres = [
     'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
     'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
     'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
-    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso', 'feedAnotarBandeja',
+    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso', 'feedAnotarBandeja', 'perfilCambioDePestana',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -549,6 +549,14 @@ prueba('feed: progreso para el GUI', () => {
         job_id: 'f1', phase: 'stories', counters: { stories: 1, posts: 0, new_accounts: 0 },
         limits: { stories: 2, posts: 2, new_accounts: 1 }, steps: 1, username: 'ana' });
     assert.strictEqual(nucleo.feedProgreso(ctx, 'posts').username, '');
+});
+
+prueba('Get URLs: el contador solo se reinicia al cambiar de pestaña del perfil', () => {
+    assert.strictEqual(nucleo.perfilCambioDePestana('ana/posts', 'ana/reels'), true);
+    assert.strictEqual(nucleo.perfilCambioDePestana('ana/reels', 'ana/posts'), true);
+    assert.strictEqual(nucleo.perfilCambioDePestana('ana/posts', 'ana/posts'), false);
+    assert.strictEqual(nucleo.perfilCambioDePestana(null, 'ana/posts'), false); // primera lectura
+    assert.strictEqual(nucleo.perfilCambioDePestana('ana/posts', null), false); // post abierto
 });
 
 console.log(`\n${pruebas} pruebas OK`);

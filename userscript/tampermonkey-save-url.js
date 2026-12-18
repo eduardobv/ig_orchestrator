@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.10.0
+// @version      3.10.1
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -640,6 +640,12 @@
             username: ultimoUsuario || '',
         };
     }
+    // ¿Cambió la pestaña del perfil (Publicaciones <-> Reels...)? Solo cuenta si ambas
+    // son categorías conocidas: abrir un post (sin categoría) no es un cambio.
+    function perfilCambioDePestana(anterior, nueva) {
+        return Boolean(anterior && nueva && anterior !== nueva);
+    }
+
     // <<PURE-CORE-FIN>>
 
     const DELAY_MS = 1000;
@@ -1170,6 +1176,8 @@
     // URLs de la cuenta deducidas del DOM del perfil (no dependen del visor de posts).
     const profilePostUrls = new Set();
     let profilePostUsername = null;
+    // Pestaña del perfil (`usuario/posts`, `usuario/reels`...) a la que pertenece el listado.
+    let profilePostCategoria = null;
     // Media codes de posts fijados (aparecen arriba del grid aunque sean antiguos).
     const profilePinnedCodes = new Set();
     let profileScanTimer = null;
@@ -1302,8 +1310,21 @@
         // Al cambiar de cuenta (navegación SPA) no se mezclan los posts.
         if (profilePostUsername !== username.toLowerCase()) {
             profilePostUsername = username.toLowerCase();
+            profilePostCategoria = null;
             profilePostUrls.clear();
             profilePinnedCodes.clear();
+        }
+
+        // Al cambiar de pestaña del perfil (Publicaciones <-> Reels...) el contador
+        // vuelve a cero (bug: antes seguía acumulando). Abrir un post no es cambio.
+        const categoria = obtenerCategoriaPerfil(window.location.href);
+        if (categoria) {
+            if (perfilCambioDePestana(profilePostCategoria, categoria)) {
+                profilePostUrls.clear();
+                profilePinnedCodes.clear();
+                actualizarBotonGetUrls();
+            }
+            profilePostCategoria = categoria;
         }
 
         const before = profilePostUrls.size;
