@@ -10,6 +10,7 @@ The logic lives in ``ig_orchestrator.chrome_scan`` (no Tk); this file only draws
 
 from __future__ import annotations
 
+import json
 import queue
 import sqlite3
 import threading
@@ -822,6 +823,23 @@ class ChromeScanDialog:
             return
         if counts["urls"] and not self.confirm_var.get():
             self.create_batch()
+
+    # ------------------------------------------------------------- result from outside (feat-gui-62)
+    def apply_scan_result(self, result: dict, *, auto: bool = False, mode: str = "feed") -> None:
+        """Register a run for the accounts of an ``ig-scan-result/1`` made elsewhere (the «Para ti» feed)
+        and process it exactly like a result that came by the bridge: table, batch section, automatic flow."""
+
+        usernames = {str(a.get("username", "")).casefold() for a in result.get("accounts", [])}
+        self.ticked = {c.account_id for c in self.plan.candidates if c.username.casefold() in usernames}
+        self.ensure_scan_job()
+        run_job_id = start_run(self.connection, self.scan_job_id, self.plan, mode=mode)
+        save_job_file(self.plan, self.connection, self.app._chrome_scan_jobs_dir())  # parse_result needs the file
+        self.run_job_id = run_job_id
+        self.run_sent = {c.username.casefold() for c in self.plan.selected}
+        self.auto_run = bool(auto)
+        self.auto_var.set(bool(auto))
+        self.reload_rows()
+        self.on_result(json.dumps({**result, "job_id": run_job_id}))
 
     # ------------------------------------------------------------- automatic flow (feat-gui-58)
     def auto_stop(self, key: str, **params: object) -> None:

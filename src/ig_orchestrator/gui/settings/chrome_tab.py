@@ -8,9 +8,17 @@ and for the pause between steps — page loads, scrolls, likes — (milliseconds
 from __future__ import annotations
 
 import tkinter as tk
+from dataclasses import replace
 from sqlite3 import Connection
 from tkinter import colorchooser, messagebox, ttk
 
+from ig_orchestrator.chrome_scan.feed import (
+    DEFAULT_MAX_STEPS,
+    DEFAULT_NO_NEWS_PRESSES,
+    DEFAULT_WAIT_NEW_S,
+    load_feed_settings,
+    save_feed_settings,
+)
 from ig_orchestrator.chrome_scan.speed import (
     ACCOUNTS_FLOOR_S,
     DEFAULT_PROFILES,
@@ -116,6 +124,23 @@ class ChromeSettingsTab(ttk.Frame):
         ttk.Label(box, text=t("settings.chrome_scanned_hint"), foreground="#555", justify=tk.LEFT,
                   wraplength=520).grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
+        # «Escanear Para ti» (feat-gui-62): end-of-feed rules; the limits themselves are in the feed window.
+        feed = load_feed_settings(connection)
+        feed_box = ttk.LabelFrame(self, text=t("settings.chrome_feed_box"), padding=8)
+        feed_box.grid(row=10, column=0, columnspan=6, sticky="ew", pady=(14, 0))
+        self.feed_presses = tk.StringVar(value=str(feed.no_news_presses))
+        self.feed_steps = tk.StringVar(value=str(feed.max_steps))
+        self.feed_wait = tk.StringVar(value=str(feed.wait_new_s))
+        for row, (label, variable) in enumerate(
+            (
+                (t("settings.chrome_feed_presses"), self.feed_presses),
+                (t("settings.chrome_feed_steps"), self.feed_steps),
+                (t("settings.chrome_feed_wait"), self.feed_wait),
+            )
+        ):
+            ttk.Label(feed_box, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Entry(feed_box, textvariable=variable, width=6).grid(row=row, column=1, sticky="w", padx=6, pady=2)
+
     def _pick_scanned_color(self) -> None:
         _rgb, chosen = colorchooser.askcolor(color=self.scanned_color.get(), parent=self)
         if chosen:
@@ -134,6 +159,9 @@ class ChromeSettingsTab(ttk.Frame):
         self.scanned_hours.set(str(DEFAULT_SCANNED_HOURS))
         self.scanned_color.set(DEFAULT_SCANNED_COLOR)
         self.scanned_sample.configure(foreground=DEFAULT_SCANNED_COLOR)
+        self.feed_presses.set(str(DEFAULT_NO_NEWS_PRESSES))
+        self.feed_steps.set(str(DEFAULT_MAX_STEPS))
+        self.feed_wait.set(str(DEFAULT_WAIT_NEW_S))
 
     def _profiles(self) -> dict[str, SpeedProfile]:
         profiles: dict[str, SpeedProfile] = {}
@@ -160,6 +188,17 @@ class ChromeSettingsTab(ttk.Frame):
         if not hours.isdigit() or int(hours) > 24 * 30:
             messagebox.showerror(t("settings.tabs.chrome"), t("settings.chrome_scanned_bad_hours"), parent=self)
             return False
+        try:
+            presses, steps, wait = (int(v.get().strip()) for v in (self.feed_presses, self.feed_steps, self.feed_wait))
+        except ValueError:
+            presses = steps = wait = 0
+        if not (1 <= presses <= 50 and 1 <= steps <= 2000 and 1 <= wait <= 30):
+            messagebox.showerror(t("settings.tabs.chrome"), t("settings.chrome_feed_bad"), parent=self)
+            return False
+        save_feed_settings(
+            self.connection,
+            replace(load_feed_settings(self.connection), no_news_presses=presses, max_steps=steps, wait_new_s=wait),
+        )
         save_scanned_settings(
             self.connection,
             ScannedSettings(highlight=self.scanned_highlight.get(), hours=int(hours), color=self.scanned_color.get()),

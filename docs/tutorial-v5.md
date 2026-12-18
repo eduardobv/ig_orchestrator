@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-62 · Escaneo del feed «Para ti», fase 4 (ventana «Escanear Para ti…») | v5.15.0 | [Feat gui-62](#feat-gui-62--escaneo-del-feed-para-ti-fase-4-v5150) |
 | gui-61 · Escaneo del feed «Para ti», fase 3 (runner y botón «▶ Feed») | v5.14.0 | [Feat gui-61](#feat-gui-61--escaneo-del-feed-para-ti-fase-3-v5140) |
 | gui-60 · Escaneo del feed «Para ti», fase 2 (puente `/check`) | v5.13.0 | [Feat gui-60](#feat-gui-60--escaneo-del-feed-para-ti-fase-2-v5130) |
 | gui-59 · Escaneo del feed «Para ti», fase 1 (contrato y núcleo, sin UI) | v5.12.0 | [Feat gui-59](#feat-gui-59--escaneo-del-feed-para-ti-fase-1-v5120) |
@@ -399,3 +400,14 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 2. Con un `ig-feed-job/1` servido por un `ScanBridge` (hasta la fase 4 solo desde consola Python: `plan_feed_job` + `ScanBridge(job, checker=database_checker(db))`), pulsa **▶ Feed** y pega el código.
 3. Comprueba: bandeja leída (consola `[Feed] Bandeja: …`), stories bajadas, contadores en el panel, que no aparezca ninguna story «vista» por la acción del script y que el resultado llegue al puente.
 4. Pendiente de confirmar: texto exacto de «vista» en el aria-label y paginación de la bandeja.
+
+---
+
+## Feat gui-62 · Escaneo del feed «Para ti», fase 4 (v5.15.0)
+
+**Qué es:** la ventana **Catálogo > Escanear Para ti…** (límites, velocidad, puente y progreso) y el cierre: las cuentas nuevas van a `feed_candidate_accounts` y las cuentas de la app pasan a la ventana de escaneo normal (`apply_scan_result`) para crear el lote.
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q` (ventana, puente HTTP real, flujo automático con `_start_batch` simulado).
+2. A mano: Catálogo > Escanear Para ti… > límites pequeños (p. ej. 3 / 5 / 2) > Iniciar; en Chrome, **▶ Feed** + código. Comprueba el progreso, que aparezca la ventana de escaneo con las cuentas, y `SELECT * FROM feed_candidate_accounts` en la base de la GUI.
+3. Repite con *Automático* y con 🛑 Parar en mitad del escaneo.

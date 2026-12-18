@@ -18,7 +18,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from sqlite3 import Connection
 
-from ig_orchestrator.chrome_scan.job import JobOptions, _is_excluded_folder, _stamp
+from ig_orchestrator.chrome_scan.job import (
+    FEED_KIND,
+    Candidate,
+    JobOptions,
+    JobPlan,
+    _is_excluded_folder,
+    _library_root,
+    _relative,
+    _stamp,
+    plan_job,
+)
 from ig_orchestrator.chrome_scan.result import (
     RESULT_SCHEMA,
     _completed_media_ids,
@@ -460,3 +470,113 @@ def save_candidates(connection: Connection, feed: FeedResult, *, now: datetime |
             )
     connection.commit()
     return created
+
+
+# --------------------------------------------------------------------------- settings (feat-gui-62)
+
+_SETTING_KEYS = {
+    "stories": "chrome.feed.stories",
+    "posts": "chrome.feed.posts",
+    "new_accounts": "chrome.feed.new_accounts",
+    "skip_seen_stories": "chrome.feed.skip_seen_stories",
+    "no_news_presses": "chrome.feed.no_news_presses",
+    "max_steps": "chrome.feed.max_steps",
+    "wait_new_s": "chrome.feed.wait_new_s",
+}
+
+
+def load_feed_settings(connection: Connection) -> FeedLimits:
+    """Last used limits and the advanced values (K, MAX_STEPS, T); a missing/invalid one is the default."""
+
+    from ig_orchestrator.chrome_scan.speed import _read  # same ``app_settings`` helper as the speed modes
+
+    base = FeedLimits()
+    values: dict[str, object] = {}
+    for field_name, key in _SETTING_KEYS.items():
+        raw = _read(connection, key)
+        default = getattr(base, field_name)
+        if raw is None:
+            values[field_name] = default
+        elif field_name == "skip_seen_stories":
+            values[field_name] = raw.lower() in {"1", "true"}
+        else:
+            try:
+                values[field_name] = int(raw)
+            except ValueError:
+                values[field_name] = default
+    return FeedLimits(**values).clamped()  # type: ignore[arg-type]
+
+
+def save_feed_settings(connection: Connection, limits: FeedLimits) -> None:
+    from ig_orchestrator.chrome_scan.speed import _write
+
+    clean = limits.clamped()
+    for field_name, key in _SETTING_KEYS.items():
+        value = getattr(clean, field_name)
+        _write(connection, key, ("1" if value else "0") if isinstance(value, bool) else str(value))
+    connection.commit()
+
+
+# --------------------------------------------------------------------------- hand-over to the scan window
+
+
+def feed_scan_plan(
+    connection: Connection,
+    feed: FeedResult,
+    *,
+    options: JobOptions | None = None,
+    now: datetime | None = None,
+) -> JobPlan:
+    """``JobPlan`` of the controlled accounts of a feed result, to open the scan window with them.
+
+    Built with ``plan_job`` (same rules and columns as any scan). Accounts without files on disk are not
+    candidates there, but the feed can still bring their stories and posts: they are added with cutoff 0 so
+    the window and ``plan_import`` treat them like the rest. Source kind ``feed`` has no 50-account cap.
+    """
+
+    usernames = {a["username"] for a in to_scan_result(feed)["accounts"]}
+    ids: list[int] = []
+    for name in sorted(usernames, key=str.casefold):
+        row = connection.execute("SELECT id FROM catalog_accounts WHERE username = ? COLLATE NOCASE", (name,)).fetchone()
+        if row is not None:
+            ids.append(int(row[0]))
+    if ids:
+        plan = plan_job(connection, account_ids=ids, options=options, now=now)
+    else:
+        plan = JobPlan(FEED_KIND, "", options=(options or JobOptions()).clamped(), **_stamp(now or datetime.now(timezone.utc), "feed"))
+    have = {c.account_id for c in plan.candidates}
+    missing = [i for i in ids if i not in have]
+    if missing:
+        from ig_orchestrator.library.account_card import list_private_usernames  # lazy: library pulls more
+
+        private = list_private_usernames(connection)
+        root = _library_root(connection)
+        marks = ",".join("?" * len(missing))
+        rows = connection.execute(
+            f"""
+            SELECT a.id, a.username, COALESCE(a.instagram_user_id, ''), COALESCE(f.full_path, '')
+            FROM catalog_accounts a LEFT JOIN catalog_folders f ON f.id = a.folder_id
+            WHERE a.id IN ({marks})
+            """,
+            missing,
+        ).fetchall()
+        for account_id, username, owner_id, folder in rows:
+            relative = _relative(str(folder), root)
+            plan.candidates.append(
+                Candidate(
+                    account_id=int(account_id),
+                    username=str(username),
+                    owner_id=str(owner_id),
+                    folder_path=str(folder),
+                    rel_path=f"{relative}\\{username}" if relative else str(username),
+                    cutoff_media_id=0,
+                    index_age_days=None,
+                    indexed_at=None,
+                    is_private=str(username).casefold() in private,
+                )
+            )
+        plan.skipped_no_files = [n for n in plan.skipped_no_files if n.casefold() not in {r[1].casefold() for r in rows}]
+    plan.source_kind, plan.source_path = FEED_KIND, ""
+    plan.job_id = f"{feed.job_id}-scan"  # the feed job file keeps ``feed.job_id``; this is the scan's own
+    plan.options = plan.options.clamped(plan.account_limit)
+    return plan

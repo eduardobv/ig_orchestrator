@@ -123,6 +123,7 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | Opción | Qué hace / qué abre |
 |---|---|
 | **Preparar escaneo en Chrome…** / **(favoritos)…** | Abre la ventana de escaneo con la selección (carpetas o cuentas sueltas, en lista o árbol, varias con Ctrl/Mayús) o, con *(favoritos)*, con **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas». Ventana con **tabla de cuentas** (casillas para elegir cuáles entran, máximo 50; con favoritos, todas), opciones (like, stories, verificar últimos 0/24/48, velocidad), aviso de índice desfasado con *Sincronizar con disco* y el puente con Chrome en la misma ventana: ver «Ventana Preparar escaneo en Chrome: tabla de cuentas». Las cuentas sin ficheros en disco se omiten y se listan arriba. |
+| **Escanear Para ti…** (v5.15.0) | Ventana para escanear el feed «Para ti» de instagram.com: ver «Ventana Escanear Para ti». |
 | **Escaneos de Chrome guardados…** | Lista los escaneos guardados (origen, estado, cuentas, escaneadas, pendientes, en lote). **Abrir** (o doble clic) reabre la ventana de escaneo con lo ya escaneado y lo pendiente para **continuar con las marcadas**; **Borrar** elimina solo su tabla. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
 | **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
@@ -556,3 +557,14 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 4. Al terminar aparece el resultado `ig-scan-result/1`: **Copiar** (o **Descargar .json**) y pégalo en **Archivo > Importar resultado de Chrome…**.
 5. Ante 429/401/403/checkpoint/login el job se **aborta entero** y entrega lo recogido (`aborted`).
 6. Los posts **fijados** siempre entran en las URLs del resultado; al importar, el GUI descarta los que ya tienes (consulta la base, no el disco `G:`).
+
+## Ventana «Escanear Para ti» (feat-gui-62, v5.15.0)
+
+**Catálogo > Escanear Para ti…** (necesita el script de Tampermonkey 3.9.0 y la sesión de Instagram iniciada en Chrome).
+
+1. Elige los **límites** (se recuerdan): **Stories** (cuentas de la app con stories nuevas que bajar; 0 = no bajar), **Posts/reels sin descargar** (solo de cuentas de la app) y **Cuentas nuevas** (usernames que no están en la app ni guardados antes; una cuenta cuenta una vez aunque salgan varios posts suyos y sus posts nunca entran al lote). *Saltar stories ya vistas* (marcada) ignora las cuentas cuya historia la bandeja marca como vista. Elige la **velocidad**.
+2. **Iniciar**: aparece el **código de enlace**. En instagram.com, con el interruptor *Automatic* del script, pulsa **▶ Feed** y pégalo. El script recarga instagram.com, baja las stories (sin abrirlas, no se marcan como vistas) y recorre el feed con una pulsación de PageDown por paso. La ventana muestra el progreso.
+3. Termina al llenarse **ambos** contadores de posts, al no aparecer posts nuevos tras varias pulsaciones seguidas o al llegar al máximo de pasos (los dos últimos, en **Configuración > Chrome > Escanear Para ti**). 🛑 Parar en Chrome envía lo hecho.
+4. Al terminar: las cuentas nuevas se guardan como **posibles cuentas a seguir** (aún no hay ventana para revisarlas) y se abre la **ventana de escaneo** con las cuentas de la app marcadas y su resultado, lista para **Crear lote**. Con *Automático: escanear → crear lote → ejecutar* se crea el lote y se ejecuta solo (se detiene ante cualquier problema, como en el escaneo normal).
+
+Sin el puente conectado el modo no funciona: el script consulta a la app qué posts están ya descargados.

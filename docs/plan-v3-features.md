@@ -49,6 +49,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 49 ✅ | [`feat-gui-49`](../tasks/done/v5/feat-gui-49.md) · Sincronizar solo las cuentas desfasadas desde el diálogo de escaneo (v5.2.0) | GUI | Índice al día sin perder el diálogo | ⬤⬤○○ | 48 | 0,5 d |
 | 51 ✅ | [`feat-gui-51`](../tasks/done/v5/feat-gui-51.md) · Posts y reels de cuentas privadas descargados en Chrome durante el escaneo; lo que falte, por HTTP sin bot (v5.4.0) | GUI + ejecución | Bajar cuentas privadas que sigue la sesión | ⬤⬤⬤○ | 50 | 1 d |
 | 53 ✅ | [`feat-gui-53`](../tasks/done/v5/feat-gui-53.md) · Botón «Copiar username» en el feed de Instagram (userscript 3.8.0, v5.6.0) | GUI | Copiar el autor de un post del feed | ⬤○○○ | — | 0,1 d |
+| 62 ✅ | [`feat-gui-62`](../tasks/done/v5/feat-gui-62.md) · Escaneo del feed «Para ti», fase 4: ventana «Escanear Para ti…» y cierre hacia la modal de escaneo (v5.15.0) | GUI | Catálogo > Escanear Para ti… | ⬤⬤⬤○ | — | 1 d |
 | 61 ✅ | [`feat-gui-61`](../tasks/done/v5/feat-gui-61.md) · Escaneo del feed «Para ti», fase 3: runner del userscript y botón «▶ Feed» (userscript 3.9.0, v5.14.0) | GUI | Botón «▶ Feed» (Tampermonkey) | ⬤⬤⬤○ | — | 1 d |
 | 60 ✅ | [`feat-gui-60`](../tasks/done/v5/feat-gui-60.md) · Escaneo del feed «Para ti», fase 2: puente `/check` (v5.13.0) | GUI | — (sin UI aún) | ⬤⬤○○ | — | 0,3 d |
 | 59 ✅ | [`feat-gui-59`](../tasks/done/v5/feat-gui-59.md) · Escaneo del feed «Para ti», fase 1: contrato y núcleo puro (v5.12.0) | GUI | — (sin UI aún) | ⬤⬤○○ | — | 0,5 d |

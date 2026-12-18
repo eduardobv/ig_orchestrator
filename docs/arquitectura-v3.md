@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.14.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.15.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -109,6 +109,7 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 | Catálogo | `catalog_accounts` (`username`, `instagram_user_id`, `folder_id`, `status_id`, `is_favorite`, `start_init_date`, `rel_path`, contadores, `last_media_at`, `disk_state`, `scan_state`, `dir_mtime_*`, `notes`, `is_private` (cuenta privada de Instagram; columna añadida en caliente como `notes`), `previous_rel_path`, `deleted_at`, `legacy_lite_id`), `catalog_folders` (`rel_path`, `kind`), `catalog_account_statuses` (ENABLED, INACTIVE, DISABLED, CHANGED, ARCHIVED, DELETED), `account_usernames`, `account_lifecycle`, `owner_dup_ignored`, `path_roots` (`LIBRARY`, `WORKING`, `TELEGRAM_DESKTOP`, `FINAL_BASE`) |
 | Cuarentena (v4.46.0) | `quarantine_entries` (una `ACTIVE` por cuenta; estados ACTIVE/RELEASED/DELETED/HANDED_OVER; `disk_state` PENDING_MOVE/IN_QUARANTINE/RETURNED/TRASHED; caso A sin descargas, B con descargas), `quarantine_urls`, `quarantine_events`; estado de cuenta de lote `QUARANTINED`, error interno `ACCOUNT_QUARANTINED`, `trash_items.quarantine_entry_id`. Esquema en `quarantine/schema.py` |
 | Disco | `fs_operations` (diario), `scan_runs`, `scan_findings`, `library_import_issues`, `trash_items` |
+| Ajustes del feed (v5.15.0) | `app_settings`: `chrome.feed.stories/posts/new_accounts/skip_seen_stories` (últimos límites usados) y `no_news_presses`/`max_steps`/`wait_new_s` (*Configuración > Chrome*) |
 | Cuentas candidatas del feed (v5.12.0) | `feed_candidate_accounts` (`username` único, `status` NEW/APPROVED/DISMISSED, `times_seen`, `example_shortcode/url`, `follow_seen`, `first/last_seen_at`, `first/last_run_job_id`): «posibles cuentas a seguir» del escaneo del feed «Para ti» (`chrome_scan/feed.py`, feat-gui-59; se crea con `ensure_chrome_scan_schema`) |
 | Descargas de Chrome (v5.4.0) | `chrome_downloads` (`url_job_id` PK, `files_count`, `downloaded_at`): URLs de cuentas privadas que bajó Chrome (como `http_downloads`; se crea sola, solo base v2). Esquema en `chrome_scan/private_downloads.py` |
 | Escaneos de Chrome (v5.3.0) | `chrome_scan_jobs` (`job_id` del primer envío, `source_kind/path`, `state` PREPARED/RUNNING/STOPPED/FINISHED, `runs`, `options_json`), `chrome_scan_job_accounts` (una fila por cuenta candidata: `selected`, `status` PENDING o el del resultado, `run_job_id`, `scanned_at`, `stories_downloaded/skipped`, `urls_post/urls_reel` nuevas, `on_disk`, `notes`, `result_json` = la entrada del `ig-scan-result/1`, `batch_id/batch_name`), `chrome_scan_runs` (cada envío: `run_job_id` = `<job_id>` o `<job_id>-rN`, `mode` bridge/clipboard, `aborted`). Esquema en `chrome_scan/schema.py` |

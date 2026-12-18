@@ -1,5 +1,23 @@
 # Changelog
 
+## v5.15.0 - feat: escaneo del feed «Para ti», fase 4: ventana «Escanear Para ti…» y cierre hacia la modal de escaneo (feat-gui-62)
+
+Fecha: 2026-12-18 · Rama: `master`
+
+Fase 4 de 5 de `tasks/spikes/spike_foryou_scan.md`. Con el userscript 3.9.0 ya se puede escanear el feed de punta a punta desde la GUI.
+
+### Añadido
+* Menú **Catálogo > Escanear Para ti…** → ventana `gui/chrome_scan/feed_dialog.py` (`FeedScanDialog`): límites de **stories**, **posts/reels sin descargar** y **cuentas nuevas** (0–500; se recuerdan), casilla *Saltar stories ya vistas*, velocidad (Intenso/Medio/Moderado) y casilla *Automático: escanear → crear lote → ejecutar* (no se guarda). *Iniciar* crea el `ig-feed-job/1`, lo guarda en `data/chrome_jobs/`, levanta el puente (`POST /check` con `database_checker`) y muestra el código de enlace; el progreso (stories/posts/cuentas nuevas/pasos) se ve en la ventana.
+* Al llegar el `ig-feed-result/1` (completo o parcial por 🛑): las cuentas desconocidas se guardan en `feed_candidate_accounts` («posibles cuentas a seguir») y las cuentas controladas pasan a la **ventana de escaneo** de siempre: `feed.feed_scan_plan` arma su `JobPlan` (tipo `feed`, sin tope de 50; las cuentas sin ficheros en disco entran con corte 0) y `ChromeScanDialog.apply_scan_result` registra un run (`mode = feed`) y procesa el resultado como el de cualquier escaneo (`plan_import`, `build_draft`, crear lote, *Abrir lote*). Con *Automático* sigue el flujo de feat-gui-58 (crea el lote y lo ejecuta; se detiene ante cualquier problema).
+* **Configuración > Chrome > Escanear Para ti**: pulsaciones seguidas sin posts nuevos = fin del feed (5), máximo de pasos (200) y segundos de espera a posts nuevos (4); *Restaurar valores por defecto* los repone.
+* `chrome_scan/feed.py`: `load_feed_settings` / `save_feed_settings` (`app_settings`, claves `chrome.feed.*`) y `feed_scan_plan`; `job.FEED_KIND`.
+
+### Archivos
+Nuevos: `gui/chrome_scan/feed_dialog.py`, `tests/chrome_scan/test_feed_gui.py`, `tasks/done/v5/feat-gui-62.md`. Modificados: `chrome_scan/{feed,job}.py`, `gui/chrome_scan/{mixin,scan_dialog}.py`, `gui/chrome/menubar.py`, `gui/settings/chrome_tab.py`, locales es/en, manual, tutorial, arquitectura, MODULE/CLAUDE y versión.
+
+### Pruebas
+`python -m pytest -q`: 1144 passed, 1 skipped. Tests con Tk real: ventana → puente (HTTP `/check`, `/progress`, `/result`) → ventana de escaneo y flujo automático (con `_start_batch` simulado). **No se probó** con Chrome/Instagram reales ni ejecutando el lote con Telegram.
+
 ## v5.14.0 - feat: escaneo del feed «Para ti», fase 3: runner del userscript y botón «▶ Feed» (feat-gui-61)
 
 Fecha: 2026-12-18 · Rama: `master` · Userscript **3.9.0**

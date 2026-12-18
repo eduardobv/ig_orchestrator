@@ -15,6 +15,7 @@ from sqlite3 import Connection
 JOB_SCHEMA = "ig-scan-job/1"
 MAX_ACCOUNTS_LIMIT = 50
 FAVORITES_KIND = "favorites"  # source kind of «Preparar escaneo en Chrome (favoritos)»: no 50 cap
+FEED_KIND = "feed"  # source kind of a scan made from a «Para ti» feed result (feat-gui-62): no 50 cap either
 STALE_INDEX_DAYS = 7
 QUARANTINE_FOLDER = "07.quarantine"
 _DELETED_INACTIVE = re.compile(r"-(delete[d]?|inactiv(?:e|a|o))$", re.IGNORECASE)
@@ -77,9 +78,9 @@ class JobPlan:
 
     @property
     def account_limit(self) -> int:
-        """Cap of the job: 50, except a favorites job, capped by its own candidates (feat-gui-48)."""
+        """Cap of the job: 50, except a favorites / feed job, capped by its own candidates (feat-gui-48)."""
 
-        if self.source_kind == FAVORITES_KIND:
+        if self.source_kind in (FAVORITES_KIND, FEED_KIND):
             return max(1, len(self.candidates))
         return MAX_ACCOUNTS_LIMIT
 
