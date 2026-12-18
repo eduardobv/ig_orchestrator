@@ -18,7 +18,7 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 | `store.py`, `schema.py` | Escaneos guardados (tablas `chrome_scan_*`): crear, runs, registrar cuentas/resultado, lote desde lo guardado, «escaneada recientemente» y sus ajustes (feat-gui-50) |
 
 | `feed.py` | Escaneo del feed «Para ti» (feat-gui-59, fase 1): `ig-feed-job/1`/`ig-feed-result/1`, `check_posts`, `to_scan_result`, `save_candidates` (tabla `feed_candidate_accounts`), `load/save_feed_settings`, `feed_scan_plan` (feat-gui-62), `list_candidates`, `candidate_counts`, `set_candidate_status` (feat-gui-63), `candidate_hint(s)`, `RENAMED`/`origin` (feat-gui-65) |
-| `newaccounts.py` | Escaneo de cuentas nuevas (feat-gui-66): `NewScanPlan`/`NewScanOptions`, `plan_from_candidates`, `to_dict` = `ig-newscan-job/1`, ruta por defecto (`chrome.newscan.path`), `save_newscan_job_file`; fase 2 (feat-gui-67): `parse_newscan_result`, `verify_account`, almacén `chrome_newscan_*` |
+| `newaccounts.py` | Escaneo de cuentas nuevas (feat-gui-66): `NewScanPlan`/`NewScanOptions`, `plan_from_candidates`, `to_dict` = `ig-newscan-job/1`, ruta por defecto (`chrome.newscan.path`), `save_newscan_job_file`; fase 2 (feat-gui-67): `parse_newscan_result`, `verify_account`, almacén `chrome_newscan_*`; fase 3 (feat-gui-68): `ScanRow`, `apply_account`, `summary_counts`, `plan_for_rows`, `edit_*` |
 | `feed_report.py` | Informe del feed (feat-gui-64): veredictos de lo visto (`seen[]`), `save_report`/`list_reports`/`load_report`, `mark_unknown_accounts`, `report_counts` (tablas `feed_reports`, `feed_report_rows`) |
 
 | `private_downloads.py` | URLs de cuentas privadas que bajó Chrome → COMPLETED con sus archivos al crear el lote; tabla `chrome_downloads` (feat-gui-51) |

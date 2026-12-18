@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.21.0 - feat: ventana «Escaneo de cuentas nuevas» con verificación (feat-gui-68)
+
+Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 3 de `tasks/spikes/spike_new_accounts_scan.md`
+
+### Añadido
+* **`gui/chrome_scan/newscan_dialog.py`** (clon de `feed_dialog.py`): ruta para todas, velocidad y tope de páginas; puente y código de enlace; cada cuenta se guarda al llegar por `/progress` y el resultado (completo o parcial) se valida contra el `.json` del job. Tabla con casilla, **Owner id**, **Primer post**, **Ruta**, **Posts**, **Reels**, **Highlights**, estado y **Falta / motivo** (`verify_account`). Una cuenta con algo que falta (o no escaneada) queda **no seleccionable**; la que llega completa se marca sola. Resumen «N completas, M con problemas, P pendientes». Doble clic abre el perfil; clic derecho: abrir, editar ruta / owner id / fecha (con validación), reescanear (nuevo job con esas filas) y quitar. La cuenta interrumpida por 🛑 queda *Pendiente*.
+* **`newaccounts.py`:** `ScanRow`, `rows_from_plan`, `apply_account`, `is_interrupted`, `summary_counts`, `plan_for_rows`, `edit_owner_id`/`edit_first_post_date`/`edit_path`.
+* «Escanear cuentas nuevas…» de *Posibles cuentas a seguir* abre esta ventana (`_chrome_newscan_open`, sin entrada de menú propia: no toca la barra).
+* Aún sin «Crear lote»: llega en v5.22.0.
+
+### Archivos
+Nuevos: `gui/chrome_scan/newscan_dialog.py`, `tests/chrome_scan/test_newscan_window.py`, `tasks/done/v5/feat-gui-68.md`. Modificados: `chrome_scan/newaccounts.py`, `gui/chrome_scan/candidates_dialog.py`, `gui/chrome_scan/mixin.py`, `locales/es.json`/`en.json`, `tests/chrome_scan/test_newaccounts.py`, docs.
+
+### Pruebas
+`python -m pytest -q` (la ventana se prueba con Tk real y con un `ScanBridge` real recibiendo `/progress` y `/result` por HTTP). No probado con el script en Chrome real.
+
 ## v5.20.0 - feat: contrato `ig-newscan-result/1` y runner «▶ Cuentas nuevas» del userscript (feat-gui-67)
 
 Fecha: 2026-12-18 · Rama: `master` · Userscript 3.11.0 · Fase 2 de `tasks/spikes/spike_new_accounts_scan.md`

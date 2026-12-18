@@ -31,14 +31,12 @@ from ig_orchestrator.chrome_scan.feed import (
     list_candidates,
     set_candidate_status,
 )
-from ig_orchestrator.chrome_scan.job import jobs_dir
 from ig_orchestrator.chrome_scan.newaccounts import (
     NewScanError,
     NewScanOptions,
     can_tick,
     load_default_path,
     plan_from_candidates,
-    save_newscan_job_file,
     tick_by_default,
 )
 from ig_orchestrator.chrome_scan.speed import load_default_mode, load_profiles
@@ -271,7 +269,7 @@ class CandidatesDialog:
         return [a for a in every if a.username.casefold() in self.ticked and can_tick(a)]
 
     def start_scan(self) -> None:
-        """Build the plan and save its job file. The script runner arrives with the next phase."""
+        """Build the plan of the ticked accounts and open the scan and verification window."""
 
         accounts = self.ticked_accounts()
         try:
@@ -282,12 +280,11 @@ class CandidatesDialog:
                 default_path=load_default_path(self.connection),
                 options=NewScanOptions.from_profile(profile),
             )
-            path, _text = save_newscan_job_file(plan, jobs_dir(self.app.settings.sqlite_gui_db_path))
-        except (NewScanError, OSError, sqlite3.Error) as exc:
+        except (NewScanError, sqlite3.Error) as exc:
             self.say(t("chrome.start_failed", error=str(exc)), BAD)
             return
-        self.app._write_console(t("cand.scan_log", count=len(plan.accounts), job=plan.job_id, path=str(path)) + "\n")
-        self.say(t("cand.scan_saved", count=len(plan.accounts), path=str(path)), GOOD)
+        self.app._chrome_newscan_open(plan)
+        self.say(t("cand.scan_opened", count=len(plan.accounts)), GOOD)
 
     # ----------------------------------------------------------------- actions
     def on_double_click(self, event: tk.Event) -> None:

@@ -507,3 +507,114 @@ def load_newscan_accounts(connection: Connection, job_id: str) -> list[NewScanAc
         "SELECT account_json FROM chrome_newscan_accounts WHERE job_id = ? ORDER BY id", (job_id,)
     ).fetchall()
     return [parse_newscan_account(json.loads(str(r[0]))) for r in rows]
+
+
+# ------------------------------------------------------------------------------ rows of the verification window (feat-gui-68)
+
+PROBLEM_PENDING = "pending"  # not scanned yet
+_INTERRUPTED_NOTES = ("Job detenido", "Job abortado")  # notes of the account that was running when the job stopped
+
+
+def is_interrupted(account: NewScanAccountResult) -> bool:
+    """The account that was in progress when the script stopped/aborted: it counts as pending, not as an error."""
+
+    return account.status == "ERROR" and any(n.startswith(_INTERRUPTED_NOTES) for n in account.notes)
+
+
+@dataclass(slots=True)
+class ScanRow:
+    """One account of the verification table: what was planned (``path``) and what the script read (``result``)."""
+
+    username: str
+    path: str
+    result: NewScanAccountResult | None = None
+
+    def account(self) -> NewScanAccountResult | None:
+        """The result with the row's (editable) path applied; ``None`` while not scanned."""
+
+        if self.result is None:
+            return None
+        self.result.path = self.path
+        return self.result
+
+    @property
+    def problems(self) -> list[str]:
+        account = self.account()
+        return [PROBLEM_PENDING] if account is None else verify_account(account)
+
+    @property
+    def complete(self) -> bool:
+        return self.result is not None and not self.problems
+
+
+def rows_from_plan(plan: NewScanPlan) -> list[ScanRow]:
+    return [ScanRow(a.username, a.path or plan.default_path) for a in plan.accounts]
+
+
+def apply_account(rows: list[ScanRow], account: NewScanAccountResult) -> ScanRow | None:
+    """Attach a scanned account to its row (case-insensitive). An interrupted one leaves the row pending."""
+
+    for row in rows:
+        if row.username.casefold() == account.username.casefold():
+            row.result = None if is_interrupted(account) else account
+            return row
+    return None
+
+
+def pending_usernames(rows: list[ScanRow]) -> list[str]:
+    return [r.username for r in rows if r.result is None]
+
+
+def summary_counts(rows: list[ScanRow]) -> tuple[int, int, int]:
+    """``(complete, with problems, pending)``."""
+
+    complete = sum(1 for r in rows if r.complete)
+    pending = sum(1 for r in rows if r.result is None)
+    return complete, len(rows) - complete - pending, pending
+
+
+def plan_for_rows(
+    rows: list[ScanRow],
+    usernames: list[str],
+    *,
+    default_path: str,
+    options: NewScanOptions,
+    now: datetime | None = None,
+) -> NewScanPlan:
+    """Plan (a new job) for some rows of the table: the first scan, the remaining ones or a re-scan."""
+
+    wanted = {u.casefold() for u in usernames}
+    accounts = [NewScanAccount(r.username, r.path or default_path) for r in rows if r.username.casefold() in wanted]
+    stamp = _stamp(now or datetime.now(timezone.utc), "newscan")
+    plan = NewScanPlan(accounts, default_path.strip() or DEFAULT_PATH, options.clamped(), **stamp)
+    plan.validate()
+    return plan
+
+
+def edit_owner_id(row: ScanRow, text: str) -> None:
+    """Hand-typed owner id of a scanned row (digits only)."""
+
+    from ig_orchestrator.renaming.owner_id import owner_id_problem
+
+    if row.result is None:
+        raise NewScanError("La cuenta aún no se ha escaneado.")
+    value = text.strip()
+    message = owner_id_problem(value)
+    if message:
+        raise NewScanError(message)
+    row.result.owner_id = value
+
+
+def edit_first_post_date(row: ScanRow, text: str) -> None:
+    """Hand-typed first post date of a scanned row (YYYY-MM-DD)."""
+
+    if row.result is None:
+        raise NewScanError("La cuenta aún no se ha escaneado.")
+    value = text.strip()
+    if not _valid_date(value):
+        raise NewScanError("La fecha debe ser AAAA-MM-DD.")
+    row.result.first_post_date = value
+
+
+def edit_path(row: ScanRow, text: str, default_path: str) -> None:
+    row.path = text.strip() or default_path

@@ -47,6 +47,7 @@ from ig_orchestrator.gui.batches.resume import load_batch_draft
 from ig_orchestrator.gui.chrome_scan.candidates_dialog import CandidatesDialog
 from ig_orchestrator.gui.chrome_scan.feed_report_dialog import FeedReportDialog
 from ig_orchestrator.gui.chrome_scan.feed_dialog import FeedScanDialog
+from ig_orchestrator.gui.chrome_scan.newscan_dialog import NewScanDialog
 from ig_orchestrator.gui.chrome_scan.scan_dialog import ChromeScanDialog
 from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.gui.i18n import t
@@ -57,6 +58,7 @@ class ChromeScanMixin:
     _chrome_feed_window: FeedScanDialog | None = None
     _chrome_candidates_window: CandidatesDialog | None = None
     _chrome_feed_report_window: FeedReportDialog | None = None
+    _chrome_newscan_window: NewScanDialog | None = None
 
     # ------------------------------------------------------------ selection
     def _chrome_scan_jobs_dir(self):
@@ -141,6 +143,19 @@ class ChromeScanMixin:
             current.focus()
             return
         self._chrome_candidates_window = CandidatesDialog(self)
+
+    def _chrome_newscan_open(self, plan) -> None:
+        """«Escanear cuentas nuevas…» of «Posibles cuentas a seguir» (feat-gui-68): scan and verification window."""
+
+        if not is_gui_schema(self.connection):
+            messagebox.showinfo(t("chrome.title"), t("chrome.only_gui"), parent=self.root)
+            return
+        current = getattr(self, "_chrome_newscan_window", None)
+        if current is not None and current.alive():
+            current.focus()
+            current.say(t("ns.window_open"), "#a15c00")
+            return
+        self._chrome_newscan_window = NewScanDialog(self, plan)
 
     def _account_ids_for_usernames(self, usernames: list[str]) -> list[int]:
         ids: list[int] = []

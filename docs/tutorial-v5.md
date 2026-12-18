@@ -459,3 +459,11 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 ### Cómo probarlo
 1. `node userscript/tests/test_pure_core.js` y `python -m pytest tests/chrome_scan/test_newscan_result.py -q`.
 2. A mano (solo con consola Python hasta v5.21.0): sirve el `.json` de `data/chrome_jobs/*-newscan.json` con `ScanBridge(job).start()`, abre `https://www.instagram.com/robots.txt`, pulsa **▶ Cuentas nuevas** y pega `puerto:token`. Con una cuenta pública pequeña comprueba que el resultado trae `owner_id`, `first_post_date`, `posts`/`reels` sin repetidos y `highlights`.
+
+## Feat gui-68 · Ventana «Escaneo de cuentas nuevas» y verificación (v5.21.0)
+
+**Qué es:** *Posibles cuentas a seguir* > **Escanear cuentas nuevas…** abre una ventana con una fila por cuenta. Tras **Iniciar escaneo** (código de enlace + **▶ Cuentas nuevas** del script) cada cuenta aparece con owner id, primer post, ruta, número de posts/reels/highlights y lo que le falta. Las completas se marcan solas; las incompletas no se pueden marcar (se arreglan a mano con clic derecho o se reescanean).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_newscan_window.py -q`.
+2. A mano: marca 2 cuentas, abre la ventana, **Iniciar escaneo**, conecta el script 3.11.0 y mira cómo llegan las filas. Para(🛑) a mitad: la cuenta en curso queda *Pendiente*; **Iniciar escaneo** continúa por las pendientes. Edita el owner id de una fila a algo no numérico y comprueba el rechazo.

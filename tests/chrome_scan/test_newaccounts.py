@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from ig_orchestrator.chrome_scan.feed import CandidateAccount, set_candidate_status
+from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.chrome_scan.newaccounts import (
     DEFAULT_PATH,
     MAX_ACCOUNTS,
@@ -132,16 +133,12 @@ def test_candidates_window_checkboxes(tmp_path: Path, tk_root, monkeypatch) -> N
     dialog.reload()  # ticks survive a reload / filter change
     assert dialog.ticked == {"nova", "otra"}
 
+    opened = []
+    app._chrome_newscan_open = opened.append  # the window itself is tested in test_newscan_window.py
     dialog.start_scan()
-    jobs = list((path.parent / "chrome_jobs").glob("*-newscan.json"))
-    assert len(jobs) == 1
-    assert [a["username"] for a in json.loads(jobs[0].read_text(encoding="utf-8"))["accounts"]] == ["nova", "otra"]
-    assert dialog.status.get() == t_saved(jobs[0])
+    assert len(opened) == 1
+    assert [a.username for a in opened[0].accounts] == ["nova", "otra"]
+    assert dialog.status.get() == t("cand.scan_opened", count=2)
     dialog.on_close()
     db_conn.close()
 
-
-def t_saved(path: Path) -> str:
-    from ig_orchestrator.gui.i18n import t
-
-    return t("cand.scan_saved", count=2, path=str(path))
