@@ -1587,7 +1587,7 @@
   "feed.disconnected": "■ Puente detenido desde aquí. Para que Chrome entregue lo hecho hasta ahora, pulsa «🛑 Parar» en Chrome antes.",
   "cand.menu": "Posibles cuentas a seguir…",
   "cand.title": "Posibles cuentas a seguir",
-  "cand.intro": "Cuentas que no están en la app y aparecieron en el feed «Para ti». Doble clic abre el perfil en Chrome. «Guardar» las deja aprobadas para el futuro escáner de cuentas nuevas; «Descartar» hace que no vuelvan a salir como nuevas.",
+  "cand.intro": "Cuentas que no están en la app y aparecieron en el feed «Para ti». Doble clic abre el perfil en Chrome. «Guardar» las deja aprobadas para el futuro escáner de cuentas nuevas; «Descartar» hace que no vuelvan a salir como nuevas. «Renombrada» la saca de la lista porque no es nueva (cambió de usuario). Las marcadas con ⚠ ya estaban en la app (borradas, inactivas, en cuarentena…): puede que vuelvan a estar activas.",
   "cand.filter.NEW": "Pendientes ({count})",
   "cand.filter.APPROVED": "Guardadas ({count})",
   "cand.filter.DISMISSED": "Descartadas ({count})",
@@ -1609,5 +1609,17 @@
   "cand.restore": "Volver a pendiente",
   "cand.empty": "No hay cuentas en esta lista.",
   "cand.changed": "{count} cuenta(s) → {status}.",
-  "cand.changed_log": "Posibles cuentas a seguir: {count} cuenta(s) → {status}"
+  "cand.changed_log": "Posibles cuentas a seguir: {count} cuenta(s) → {status}",
+  "cand.status.RENAMED": "Renombrada",
+  "cand.filter.RENAMED": "Renombradas ({count})",
+  "cand.col.hint": "Aviso",
+  "cand.renamed": "Renombrada",
+  "cand.hint.reactivated": "⚠ Ya está en la app como {account} ({detail}): puede haber vuelto a la actividad; actualízala.",
+  "cand.hint.controlled": "Ya está en la app como {account} y se controla (no es nueva).",
+  "cand.hint.former_name": "Antiguo nombre de {account}: probablemente renombrada.",
+  "cand.hint.on_disk": "Su post ya está en disco en {account}: probablemente renombrada.",
+  "cand.hint.similar": "Nombre casi igual a {account}: ¿renombrada?",
+  "cand.hint.catalog_gone": "⚠ Estaba en la app pero no se controla: puede haber vuelto a la actividad.",
+  "fr.filter.CATALOG": "En la app sin controlar ({count})",
+  "fr.renamed": "Renombrada"
 }

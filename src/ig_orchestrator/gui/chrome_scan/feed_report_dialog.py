@@ -18,7 +18,9 @@ from typing import Any
 from ig_orchestrator.chrome_scan.feed import (
     CANDIDATE_APPROVED,
     CANDIDATE_DISMISSED,
+    CANDIDATE_RENAMED,
     FeedError,
+    candidate_hint,
     feed_scan_plan,
     to_scan_result,
 )
@@ -43,7 +45,7 @@ from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
 COLUMNS = ("pos", "kind", "account", "post", "result", "candidate", "reason")
 WIDTHS = {"pos": 44, "kind": 90, "account": 170, "post": 120, "result": 190, "candidate": 90, "reason": 560}
 CENTERED = ("pos",)
-FILTERS = ("ALL", OUTCOME_DONE, OUTCOME_ALREADY, OUTCOME_NOT, "UNKNOWN")
+FILTERS = ("ALL", OUTCOME_DONE, OUTCOME_ALREADY, OUTCOME_NOT, "UNKNOWN", "CATALOG")
 INFO = "#333333"
 GOOD = "#1b7f3b"
 WARN = "#a15c00"
@@ -74,7 +76,11 @@ def row_values(row: ReportRow) -> tuple[str, ...]:
 def matches(row: ReportRow, choice: str) -> bool:
     if choice == "ALL":
         return True
-    return row.is_unknown if choice == "UNKNOWN" else row.outcome == choice
+    if choice == "UNKNOWN":
+        return row.is_unknown
+    if choice == "CATALOG":
+        return row.is_catalog
+    return row.outcome == choice
 
 
 class FeedReportDialog:
@@ -155,6 +161,7 @@ class FeedReportDialog:
         self.menu.add_separator()
         self.menu.add_command(label=t("fr.save"), command=lambda: self.mark(CANDIDATE_APPROVED))
         self.menu.add_command(label=t("fr.dismiss"), command=lambda: self.mark(CANDIDATE_DISMISSED))
+        self.menu.add_command(label=t("fr.renamed"), command=lambda: self.mark(CANDIDATE_RENAMED))
 
         self.detail = tk.StringVar()
         ttk.Label(frame, textvariable=self.detail, justify=tk.LEFT, wraplength=1100, foreground="#222").grid(
@@ -177,6 +184,8 @@ class FeedReportDialog:
         self.save_button.pack(side=tk.LEFT, padx=(14, 0))
         self.dismiss_button = ttk.Button(bottom, text=t("fr.dismiss"), command=lambda: self.mark(CANDIDATE_DISMISSED))
         self.dismiss_button.pack(side=tk.LEFT, padx=(6, 0))
+        self.renamed_button = ttk.Button(bottom, text=t("fr.renamed"), command=lambda: self.mark(CANDIDATE_RENAMED))
+        self.renamed_button.pack(side=tk.LEFT, padx=(6, 0))
 
         window.protocol("WM_DELETE_WINDOW", self.on_close)
         window.bind("<Escape>", lambda _e: self.on_close())
@@ -223,7 +232,7 @@ class FeedReportDialog:
     def redraw(self) -> None:
         counts = report_counts(self.rows)
         for name, button in self.filter_buttons.items():
-            number = len(self.rows) if name == "ALL" else counts["unknown" if name == "UNKNOWN" else name]
+            number = len(self.rows) if name == "ALL" else counts[{"UNKNOWN": "unknown", "CATALOG": "catalog"}.get(name, name)]
             button.configure(text=t(f"fr.filter.{name}", count=number))
         choice = self.filter_var.get()
         self.shown = [r for r in self.rows if matches(r, choice)]
@@ -257,16 +266,27 @@ class FeedReportDialog:
 
     def on_select(self) -> None:
         chosen = self.selected()
-        self.detail.set(help_text(chosen[0]) if len(chosen) == 1 else "")
+        self.detail.set(self.detail_text(chosen[0]) if len(chosen) == 1 else "")
         self.update_buttons()
+
+    def detail_text(self, row: ReportRow) -> str:
+        """The explanation of the verdict plus, for a candidate account, why it may not be new (local data)."""
+
+        text = help_text(row)
+        if row.is_candidate:
+            hint = candidate_hint(self.connection, row.username, row.shortcode)
+            if hint is not None:
+                text += " " + t(f"cand.hint.{hint.kind}", account=hint.account, detail=hint.detail)
+        return text
 
     def update_buttons(self) -> None:
         chosen = self.selected()
         self.open_button.state(["!disabled"] if chosen else ["disabled"])
         self.post_button.state(["!disabled"] if any(r.shortcode for r in chosen) else ["disabled"])
-        unknown = [r for r in chosen if r.is_unknown]
-        self.save_button.state(["!disabled"] if any(r.candidate != CANDIDATE_APPROVED for r in unknown) else ["disabled"])
-        self.dismiss_button.state(["!disabled"] if any(r.candidate != CANDIDATE_DISMISSED for r in unknown) else ["disabled"])
+        unknown = [r for r in chosen if r.is_candidate]
+        for button, status in ((self.save_button, CANDIDATE_APPROVED), (self.dismiss_button, CANDIDATE_DISMISSED),
+                               (self.renamed_button, CANDIDATE_RENAMED)):
+            button.state(["!disabled"] if any(r.candidate != status for r in unknown) else ["disabled"])
         self.prepare_button.state(["!disabled"] if self.header is not None else ["disabled"])
 
     # ----------------------------------------------------------------- actions
@@ -302,7 +322,7 @@ class FeedReportDialog:
                 self.say(t("chrome.open_profile_failed", username=row.username), BAD)
 
     def mark(self, status: str) -> None:
-        chosen = [r for r in self.selected() if r.is_unknown]
+        chosen = [r for r in self.selected() if r.is_candidate]
         if not chosen or self.header is None:
             return
         try:

@@ -10,6 +10,7 @@ Every media id travels as a **string** (ids exceed 2**53).
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from collections.abc import Callable
@@ -53,7 +54,11 @@ STATE_UNCONTROLLED = "uncontrolled"  # in the catalog but not ENABLED / in an ex
 STATE_INVALID = "invalid"
 
 CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED = "NEW", "APPROVED", "DISMISSED"
-CANDIDATE_STATUSES = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED)
+CANDIDATE_RENAMED = "RENAMED"  # not new: the account changed its username (feat-gui-65)
+CANDIDATE_STATUSES = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED, CANDIDATE_RENAMED)
+# Where a candidate came from: never in the catalog, or in the catalog but not controlled (deleted, inactive,
+# quarantine…: it may be active again, feat-gui-65).
+ORIGIN_UNKNOWN, ORIGIN_CATALOG = "UNKNOWN", "CATALOG"
 
 _USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
 _SHORTCODE = re.compile(r"^[A-Za-z0-9_-]{11,64}$")
@@ -262,6 +267,7 @@ class FeedNewAccount:
     example_shortcode: str = ""
     follow: bool = False  # the feed showed a «Seguir» button (extra data only, P1)
     posts_seen: int = 1
+    origin: str = ORIGIN_UNKNOWN
 
 
 @dataclass(frozen=True, slots=True)
@@ -482,8 +488,8 @@ def save_candidates(connection: Connection, feed: FeedResult, *, now: datetime |
                 """
                 INSERT INTO feed_candidate_accounts
                     (username, status, times_seen, example_shortcode, example_url, follow_seen,
-                     first_seen_at, last_seen_at, first_run_job_id, last_run_job_id)
-                VALUES (?, 'NEW', ?, ?, ?, ?, ?, ?, ?, ?)
+                     first_seen_at, last_seen_at, first_run_job_id, last_run_job_id, origin)
+                VALUES (?, 'NEW', ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     account.username,
@@ -495,6 +501,7 @@ def save_candidates(connection: Connection, feed: FeedResult, *, now: datetime |
                     stamp,
                     feed.job_id,
                     feed.job_id,
+                    account.origin,
                 ),
             )
             created.append(account.username)
@@ -647,6 +654,8 @@ class CandidateAccount:
     first_seen_at: str
     last_seen_at: str
     decided_at: str
+    origin: str = ORIGIN_UNKNOWN
+    example_shortcode: str = ""
 
 
 def list_candidates(connection: Connection, status: str | None = None) -> list[CandidateAccount]:
@@ -657,7 +666,7 @@ def list_candidates(connection: Connection, status: str | None = None) -> list[C
     rows = connection.execute(
         """
         SELECT username, status, times_seen, follow_seen, example_url, first_seen_at, last_seen_at,
-               COALESCE(decided_at, '')
+               COALESCE(decided_at, ''), origin, example_shortcode
         FROM feed_candidate_accounts
         WHERE (? IS NULL OR status = ?)
         ORDER BY last_seen_at DESC, username COLLATE NOCASE
@@ -665,7 +674,10 @@ def list_candidates(connection: Connection, status: str | None = None) -> list[C
         (status, status),
     ).fetchall()
     return [
-        CandidateAccount(str(r[0]), str(r[1]), int(r[2]), bool(r[3]), str(r[4] or ""), str(r[5]), str(r[6]), str(r[7]))
+        CandidateAccount(
+            str(r[0]), str(r[1]), int(r[2]), bool(r[3]), str(r[4] or ""), str(r[5]), str(r[6]), str(r[7]),
+            str(r[8]), str(r[9] or ""),
+        )
         for r in rows
     ]
 
@@ -680,7 +692,8 @@ def candidate_counts(connection: Connection) -> dict[str, int]:
 def set_candidate_status(
     connection: Connection, usernames: list[str], status: str, *, now: datetime | None = None
 ) -> int:
-    """Save (``APPROVED``), dismiss (``DISMISSED``) or put back (``NEW``) the accounts; returns how many changed.
+    """Save (``APPROVED``), dismiss (``DISMISSED``), mark as renamed (``RENAMED``) or put back (``NEW``) the accounts;
+    returns how many changed.
 
     ``APPROVED`` accounts are what the future «escáner de nuevas cuentas» will read; a ``DISMISSED`` one never
     comes back as new (``save_candidates`` keeps its state).
@@ -699,3 +712,100 @@ def set_candidate_status(
         changed += cursor.rowcount
     connection.commit()
     return changed
+
+
+# --------------------------------------------------------------------------- hints (feat-gui-65)
+
+HINT_REACTIVATED = "reactivated"  # in the catalog but not controlled (deleted / inactive / quarantine…): active again?
+HINT_CONTROLLED = "controlled"  # in the catalog and controlled now (it was handled after the scan)
+HINT_FORMER = "former_name"  # the username was a previous name of a catalog account (already recorded rename)
+HINT_ON_DISK = "on_disk"  # the example post is already on disk under another account
+HINT_SIMILAR = "similar"  # a catalog username that looks almost the same (probably a rename)
+SIMILAR_CUTOFF = 0.88
+SIMILAR_MIN_LENGTH = 5
+
+
+@dataclass(frozen=True, slots=True)
+class CandidateHint:
+    kind: str
+    account: str = ""  # the catalog account the hint points to
+    detail: str = ""  # status code or folder name (``reactivated`` / ``controlled``)
+
+
+def _catalog_names(connection: Connection) -> dict[str, str]:
+    return {str(r[0]).casefold(): str(r[0]) for r in connection.execute("SELECT username FROM catalog_accounts")}
+
+
+def candidate_hint(
+    connection: Connection,
+    username: str,
+    example_shortcode: str = "",
+    *,
+    names: dict[str, str] | None = None,
+) -> CandidateHint | None:
+    """Why a candidate may not be a new account, from local data only (no Instagram request).
+
+    Order: the username is in the catalog in **any** state (a deleted/inactive/quarantined account that is
+    back in the feed); it was a former username of a catalog account; its example post is already on disk;
+    a catalog username is almost identical (rename). The owner id is not in the feed page, so it cannot be
+    compared without an Instagram request.
+    """
+
+    row = connection.execute(
+        """
+        SELECT a.username, s.code, COALESCE(f.full_path, '')
+        FROM catalog_accounts a
+        JOIN catalog_account_statuses s ON s.id = a.status_id
+        LEFT JOIN catalog_folders f ON f.id = a.folder_id
+        WHERE a.username = ? COLLATE NOCASE
+        """,
+        (username,),
+    ).fetchone()
+    if row is not None:
+        code, folder = str(row[1]), str(row[2])
+        if code != "ENABLED":
+            return CandidateHint(HINT_REACTIVATED, str(row[0]), code)
+        if _is_excluded_folder(folder):
+            return CandidateHint(HINT_REACTIVATED, str(row[0]), folder.replace("/", "\\").rstrip("\\").split("\\")[-1])
+        return CandidateHint(HINT_CONTROLLED, str(row[0]), code)
+    former = connection.execute(
+        """
+        SELECT a.username FROM account_usernames u
+        JOIN catalog_accounts a ON a.id = u.catalog_account_id
+        WHERE u.username = ? COLLATE NOCASE AND a.username <> ? COLLATE NOCASE
+        LIMIT 1
+        """,
+        (username, username),
+    ).fetchone()
+    if former is not None:
+        return CandidateHint(HINT_FORMER, str(former[0]))
+    if _SHORTCODE.match(example_shortcode):
+        try:
+            media_id = shortcode_to_media_id(example_shortcode[:11])
+        except ValueError:
+            media_id = 0
+        owner = connection.execute(
+            "SELECT a.username FROM media_index m JOIN catalog_accounts a ON a.id = m.account_id WHERE m.media_id = ? LIMIT 1",
+            (media_id,),
+        ).fetchone() if media_id else None
+        if owner is not None:
+            return CandidateHint(HINT_ON_DISK, str(owner[0]))
+    key = username.casefold()
+    if len(key) >= SIMILAR_MIN_LENGTH:
+        catalog = names if names is not None else _catalog_names(connection)
+        close = difflib.get_close_matches(key, [n for n in catalog if len(n) >= SIMILAR_MIN_LENGTH], n=1, cutoff=SIMILAR_CUTOFF)
+        if close:
+            return CandidateHint(HINT_SIMILAR, catalog[close[0]])
+    return None
+
+
+def candidate_hints(connection: Connection, accounts: list[CandidateAccount]) -> dict[str, CandidateHint]:
+    """``casefolded username -> hint`` for the accounts that have one."""
+
+    names = _catalog_names(connection)
+    found: dict[str, CandidateHint] = {}
+    for account in accounts:
+        hint = candidate_hint(connection, account.username, account.example_shortcode, names=names)
+        if hint is not None:
+            found[account.username.casefold()] = hint
+    return found

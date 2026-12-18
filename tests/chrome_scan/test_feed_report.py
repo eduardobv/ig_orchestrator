@@ -100,7 +100,7 @@ def test_scan_end_opens_the_report_and_prepares_the_batch_from_it(tmp_path: Path
     assert app._chrome_scan_window is None  # the report comes first, the batch after
     report = app._chrome_feed_report_window
     assert report is not None and report.alive() and len(report.rows) == len(SEEN)
-    assert [r[0] for r in conn.execute("SELECT username FROM feed_candidate_accounts")] == ["nova"]
+    assert [r[0] for r in conn.execute("SELECT username FROM feed_candidate_accounts")] == ["nova", "off"]  # off: in the catalog, not controlled (feat-gui-65)
     assert t("feed.candidates_saved", count=1) in report.status.get()
 
     report.filter_var.set("UNKNOWN")
@@ -169,3 +169,89 @@ def test_every_verdict_has_text_in_both_languages() -> None:
         for lang in (es, en):
             assert f"fr.verdict.{verdict}" in lang and f"fr.help.{verdict}" in lang
     assert {k for k in es if k.startswith("fr.")} == {k for k in en if k.startswith("fr.")}
+
+
+# --------------------------------------------------------------------------- feat-gui-65
+
+
+def test_catalog_accounts_not_controlled_become_alert_candidates(tmp_path: Path) -> None:
+    from ig_orchestrator.chrome_scan.feed import (
+        CANDIDATE_RENAMED,
+        HINT_REACTIVATED,
+        ORIGIN_CATALOG,
+        candidate_hints,
+        list_candidates,
+    )
+
+    _path, conn, _ids = _db(tmp_path)
+    _with_off_account(conn)  # status 2 = not ENABLED
+    raw = _raw()
+    feed = parse_feed_result(raw)
+    report_id = save_report(conn, feed, raw)
+    cands = {c.username: c for c in list_candidates(conn)}
+    assert cands["off"].origin == ORIGIN_CATALOG and cands["off"].status == "NEW"
+    assert "zed" not in cands  # unknown ones are saved by the usual path, not here
+    assert candidate_hints(conn, [cands["off"]])["off"].kind == HINT_REACTIVATED
+
+    _header, rows = load_report(conn, report_id)
+    off = [r for r in rows if r.username == "off"]
+    assert off and all(r.is_catalog and r.is_candidate for r in off)
+    assert report_counts(rows)["catalog"] == 1
+    assert mark_unknown_accounts(conn, off, CANDIDATE_RENAMED, feed.job_id) == 1
+    assert {r.username: r.candidate for r in load_report(conn, report_id)[1]}["off"] == "RENAMED"
+    # a second report does not bring a renamed account back
+    save_report(conn, feed, raw)
+    assert {c.username: c.status for c in list_candidates(conn)}["off"] == "RENAMED"
+    conn.close()
+
+
+def test_hints_find_former_name_post_on_disk_and_similar_username(tmp_path: Path) -> None:
+    from ig_orchestrator.chrome_scan.feed import (
+        HINT_FORMER,
+        HINT_ON_DISK,
+        HINT_SIMILAR,
+        candidate_hint,
+    )
+    from ig_orchestrator.chrome_scan.result import shortcode_to_media_id
+
+    _path, conn, ids = _db(tmp_path)
+    ana = conn.execute("SELECT id FROM catalog_accounts WHERE username='ana'").fetchone()[0]
+    conn.execute(
+        "INSERT INTO account_usernames (catalog_account_id, username, reason, created_at)"
+        " VALUES (?, 'ana_old', 'RENAME', 'x')",
+        (ana,),
+    )
+    media = shortcode_to_media_id(CODE)
+    conn.execute(
+        "INSERT INTO media_index (account_id, kind, media_id, taken_at, owner_id, ext) VALUES (?, 0, ?, 0, 1, 0)",
+        (ana, media),
+    )
+    conn.commit()
+    assert candidate_hint(conn, "ana_old").kind == HINT_FORMER
+    assert candidate_hint(conn, "otro", CODE).kind == HINT_ON_DISK
+    assert candidate_hint(conn, "ana", "").kind == "controlled"
+    conn.execute("UPDATE catalog_accounts SET username='linadiaa' WHERE username='ana'")
+    conn.commit()
+    assert candidate_hint(conn, "linadiaaa").kind == HINT_SIMILAR
+    assert candidate_hint(conn, "zzzzzzzz") is None
+    conn.close()
+
+
+def test_old_candidates_table_is_rebuilt_with_renamed_and_origin(tmp_path: Path) -> None:
+    import sqlite3
+
+    from ig_orchestrator.chrome_scan.schema import ensure_chrome_scan_schema
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        "CREATE TABLE feed_candidate_accounts (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE,"
+        " status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW','APPROVED','DISMISSED')),"
+        " times_seen INTEGER NOT NULL DEFAULT 1, example_shortcode TEXT NOT NULL DEFAULT '',"
+        " example_url TEXT NOT NULL DEFAULT '', follow_seen INTEGER NOT NULL DEFAULT 0, first_seen_at TEXT NOT NULL,"
+        " last_seen_at TEXT NOT NULL, first_run_job_id TEXT, last_run_job_id TEXT, decided_at TEXT)"
+    )
+    conn.execute("INSERT INTO feed_candidate_accounts (username, status, first_seen_at, last_seen_at) VALUES ('a','DISMISSED','x','x')")
+    ensure_chrome_scan_schema(conn)
+    assert conn.execute("SELECT username, status, origin FROM feed_candidate_accounts").fetchall() == [("a", "DISMISSED", "UNKNOWN")]
+    conn.execute("UPDATE feed_candidate_accounts SET status='RENAMED'")  # the new CHECK accepts it
+    ensure_chrome_scan_schema(conn)  # idempotent

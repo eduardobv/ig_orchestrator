@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-65 · Posibles cuentas a seguir: «Renombrada» y avisos de cuentas que no son nuevas | v5.18.0 | [Feat gui-65](#feat-gui-65--posibles-cuentas-a-seguir-renombrada-y-avisos-v5180) |
 | gui-64 · Informe del feed «Para ti» (todo lo visto, qué se descargó y por qué) | v5.17.0 | [Feat gui-64](#feat-gui-64--informe-del-feed-para-ti-v5170) |
 | gui-63 · Escaneo del feed «Para ti», fase 5 (Posibles cuentas a seguir) | v5.16.0 | [Feat gui-63](#feat-gui-63--escaneo-del-feed-para-ti-fase-5-v5160) |
 | gui-62 · Escaneo del feed «Para ti», fase 4 (ventana «Escanear Para ti…») | v5.15.0 | [Feat gui-62](#feat-gui-62--escaneo-del-feed-para-ti-fase-4-v5150) |
@@ -434,3 +435,11 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 1. `python -m pytest tests/chrome_scan/test_feed_report.py tests/chrome_scan/test_feed.py -q` y `node userscript/tests/test_pure_core.js`.
 2. A mano: copia el script 3.10.0, abre `https://www.instagram.com/robots.txt` (deben verse los botones con *Automatic* activado), *Escanear Para ti…* con stories 2 / posts 5 / cuentas nuevas 2, **Iniciar**, pega el código con **▶ Feed**. Debe bajar 2 stories sin pulsar «Siguiente» (hay ≥ 6 visibles) y parar al llegar a 5 posts nuevos. En el informe comprueba: historias de cuentas no controladas (*Cuenta nueva* / *Cuenta no controlada*), posts *Ya descargado*, los 5 *Añadido al lote* y cuentas nuevas con *Guardar cuenta*.
 3. **Preparar lote…** debe abrir la ventana de escaneo solo con las cuentas controladas. Reabre el informe desde el menú y vuelve a prepararlo.
+
+## Feat gui-65 · Posibles cuentas a seguir: «Renombrada» y avisos (v5.18.0)
+
+**Qué es:** en *Catálogo > Posibles cuentas a seguir…* (y en el *Informe del feed*) hay un botón **Renombrada** para las «nuevas» que en realidad cambiaron de usuario, y una columna **Aviso** que explica por qué una cuenta quizá no es nueva: ⚠ estaba en la app como borrada/inactiva/en cuarentena y ha vuelto a salir en el feed (puede estar activa: actualízala); antiguo nombre de otra cuenta; su post ya está en disco bajo otra cuenta; nombre casi igual a uno del catálogo. Todo con datos locales, sin consultar Instagram.
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_feed_report.py tests/chrome_scan/test_feed_gui.py -q`.
+2. A mano: *Escanear Para ti…*; si en el feed sale una cuenta de la app marcada DELETED/INACTIVE aparece en el informe (filtro *En la app sin controlar*) y en *Posibles cuentas a seguir* con ⚠. Márcala **Renombrada** y comprueba que desaparece de *Pendientes* y no vuelve en el siguiente escaneo.

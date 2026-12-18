@@ -5,7 +5,53 @@ from __future__ import annotations
 from sqlite3 import Connection
 
 
+_CANDIDATES_SQL = """
+    -- «Posibles cuentas a seguir» of the «Para ti» feed scan (feat-gui-59). ``RENAMED`` and ``origin`` are from
+    -- feat-gui-65 (``origin`` = UNKNOWN: not in the catalog; CATALOG: in the catalog but not controlled).
+    CREATE TABLE IF NOT EXISTS feed_candidate_accounts (
+        id INTEGER PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'APPROVED', 'DISMISSED', 'RENAMED')),
+        times_seen INTEGER NOT NULL DEFAULT 1,
+        example_shortcode TEXT NOT NULL DEFAULT '',
+        example_url TEXT NOT NULL DEFAULT '',
+        follow_seen INTEGER NOT NULL DEFAULT 0,
+        first_seen_at TEXT NOT NULL,
+        last_seen_at TEXT NOT NULL,
+        first_run_job_id TEXT,
+        last_run_job_id TEXT,
+        decided_at TEXT,
+        origin TEXT NOT NULL DEFAULT 'UNKNOWN'
+    );
+"""
+
+
+def _ensure_candidates(connection: Connection) -> None:
+    """Create the candidates table, or rebuild an older one (its CHECK lacked ``RENAMED``; no ``origin``)."""
+
+    row = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='feed_candidate_accounts'").fetchone()
+    if row is None:
+        connection.executescript(_CANDIDATES_SQL)
+        return
+    if "RENAMED" in str(row[0]):
+        return
+    connection.executescript(
+        "ALTER TABLE feed_candidate_accounts RENAME TO feed_candidate_accounts_old;"
+        + _CANDIDATES_SQL
+        + """
+        INSERT INTO feed_candidate_accounts
+            (id, username, status, times_seen, example_shortcode, example_url, follow_seen, first_seen_at,
+             last_seen_at, first_run_job_id, last_run_job_id, decided_at)
+        SELECT id, username, status, times_seen, example_shortcode, example_url, follow_seen, first_seen_at,
+               last_seen_at, first_run_job_id, last_run_job_id, decided_at
+        FROM feed_candidate_accounts_old;
+        DROP TABLE feed_candidate_accounts_old;
+        """
+    )
+
+
 def ensure_chrome_scan_schema(connection: Connection) -> None:
+    _ensure_candidates(connection)
     connection.executescript(
         """
         CREATE TABLE IF NOT EXISTS chrome_scan_jobs (
@@ -51,21 +97,6 @@ def ensure_chrome_scan_schema(connection: Connection) -> None:
             started_at TEXT NOT NULL,
             finished_at TEXT,
             aborted TEXT
-        );
-        -- «Posibles cuentas a seguir» of the «Para ti» feed scan (feat-gui-59).
-        CREATE TABLE IF NOT EXISTS feed_candidate_accounts (
-            id INTEGER PRIMARY KEY,
-            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'APPROVED', 'DISMISSED')),
-            times_seen INTEGER NOT NULL DEFAULT 1,
-            example_shortcode TEXT NOT NULL DEFAULT '',
-            example_url TEXT NOT NULL DEFAULT '',
-            follow_seen INTEGER NOT NULL DEFAULT 0,
-            first_seen_at TEXT NOT NULL,
-            last_seen_at TEXT NOT NULL,
-            first_run_job_id TEXT,
-            last_run_job_id TEXT,
-            decided_at TEXT
         );
         -- Report of each feed scan: everything the script saw and why (feat-gui-64).
         CREATE TABLE IF NOT EXISTS feed_reports (

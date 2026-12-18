@@ -1,5 +1,23 @@
 # Changelog
 
+## v5.18.0 - feat: «Posibles cuentas a seguir», estado «Renombrada» y avisos de cuentas que no son nuevas (feat-gui-65)
+
+Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript
+
+Algunas «cuentas nuevas» del feed no lo eran: la cuenta había **cambiado de usuario** o estaba en la app como **borrada / inactiva / en cuarentena** y volvió a aparecer.
+
+### Añadido
+* **Estado «Renombrada»** (`CANDIDATE_RENAMED`): botón y menú contextual en *Posibles cuentas a seguir* y en el *Informe del feed*. La saca de la lista de pendientes (no es «Descartar»: no es nueva) y nunca vuelve como nueva. Filtro *Renombradas (n)*.
+* **Cuentas del catálogo no controladas que salen en el feed** (estado ≠ ENABLED o carpeta `07.QUARANTINE`/`-Deleted`/`-Inactive`): antes se ignoraban; ahora, al guardar el informe, pasan a ser candidatas con `origin = CATALOG` y se muestran con ⚠ («ya está en la app como X (DELETED): puede haber vuelto a la actividad; actualízala»). Nueva columna **Aviso** y nuevo filtro del informe *En la app sin controlar (n)*; sobre ellas también valen Guardar / Descartar / Renombrada.
+* **Pistas de renombrado con datos locales** (`feed.candidate_hint`, sin consultar Instagram): usuario ya presente en el catálogo en cualquier estado; antiguo nombre de una cuenta (`account_usernames`); el post de ejemplo ya está en `media_index` bajo otra cuenta; nombre casi igual a uno del catálogo (`difflib`, ≥ 0,88, ≥ 5 letras). El *owner id* no viene en la página del feed, así que compararlo exigiría una petición a Instagram y no se hace.
+* Migración: `feed_candidate_accounts` se reconstruye sola (el CHECK no admitía `RENAMED`; nueva columna `origin`), conservando los datos.
+
+### Archivos
+Modificados: `chrome_scan/feed.py`, `feed_report.py`, `schema.py`, `gui/chrome_scan/candidates_dialog.py`, `feed_report_dialog.py`, `locales/es.json`/`en.json`, `tests/chrome_scan/test_feed_report.py`, `test_feed_gui.py`; documentación y versión. Nuevo: `tasks/done/v5/feat-gui-65.md`.
+
+### Pruebas
+`python -m pytest -q`: 1157 passed (3 nuevos: candidatas del catálogo + Renombrada, pistas, migración de la tabla). No se probó con Instagram real ni con Tk a mano.
+
 ## v5.17.0 - feat: informe del feed «Para ti» (todo lo visto, qué se descargó y por qué) (feat-gui-64)
 
 Fecha: 2026-12-18 · Rama: `master` · Userscript 3.10.0 · Diseño: `tasks/spikes/spike_feed_report.md`

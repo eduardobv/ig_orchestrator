@@ -18,8 +18,13 @@ from ig_orchestrator.chrome_scan.feed import (
     CANDIDATE_APPROVED,
     CANDIDATE_DISMISSED,
     CANDIDATE_NEW,
+    CANDIDATE_RENAMED,
+    HINT_REACTIVATED,
+    ORIGIN_CATALOG,
     CandidateAccount,
+    CandidateHint,
     candidate_counts,
+    candidate_hints,
     list_candidates,
     set_candidate_status,
 )
@@ -27,19 +32,29 @@ from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import _instagram_profile_url, _open_chrome_tab
 from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
 
-COLUMNS = ("username", "status", "seen", "follow", "last", "example")
-WIDTHS = {"username": 170, "status": 90, "seen": 90, "follow": 80, "last": 140, "example": 330}
+COLUMNS = ("username", "status", "hint", "seen", "follow", "last", "example")
+WIDTHS = {"username": 160, "status": 90, "hint": 330, "seen": 80, "follow": 70, "last": 130, "example": 260}
 CENTERED = ("seen", "follow")
-FILTERS = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED, "ALL")
+FILTERS = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED, CANDIDATE_RENAMED, "ALL")
 INFO = "#333333"
 GOOD = "#1b7f3b"
 BAD = "#b3261e"
+WARN = "#a15c00"
 
 
-def row_values(account: CandidateAccount) -> tuple[str, ...]:
+def hint_text(account: CandidateAccount, hint: CandidateHint | None) -> str:
+    """Why the account may not be new: a catalog account in another state, a rename… (empty = a real new one)."""
+
+    if hint is not None:
+        return t(f"cand.hint.{hint.kind}", account=hint.account, detail=hint.detail)
+    return t("cand.hint.catalog_gone") if account.origin == ORIGIN_CATALOG else ""
+
+
+def row_values(account: CandidateAccount, hint: CandidateHint | None = None) -> tuple[str, ...]:
     return (
         account.username,
         t(f"cand.status.{account.status}"),
+        hint_text(account, hint),
         str(account.times_seen),
         t("cand.yes") if account.follow_seen else "",
         account.last_seen_at[:16],
@@ -54,6 +69,7 @@ class CandidatesDialog:
         self.app = app
         self.connection = app.connection
         self.accounts: list[CandidateAccount] = []
+        self.hints: dict[str, CandidateHint] = {}
         self._build()
         self.reload()
 
@@ -88,6 +104,8 @@ class CandidatesDialog:
                         stretch=column == "example")
         tree.tag_configure("approved", foreground=GOOD)
         tree.tag_configure("dismissed", foreground="#9e9e9e")
+        tree.tag_configure("renamed", foreground="#9e9e9e")
+        tree.tag_configure("alert", foreground=WARN)
         tree.grid(row=2, column=0, sticky="nsew")
         scroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
         scroll.grid(row=2, column=1, sticky="ns")
@@ -102,6 +120,7 @@ class CandidatesDialog:
         self.menu.add_separator()
         self.menu.add_command(label=t("cand.approve"), command=lambda: self.change(CANDIDATE_APPROVED))
         self.menu.add_command(label=t("cand.dismiss"), command=lambda: self.change(CANDIDATE_DISMISSED))
+        self.menu.add_command(label=t("cand.renamed"), command=lambda: self.change(CANDIDATE_RENAMED))
         self.menu.add_command(label=t("cand.restore"), command=lambda: self.change(CANDIDATE_NEW))
 
         self.status = tk.StringVar()
@@ -118,6 +137,8 @@ class CandidatesDialog:
         self.approve_button.pack(side=tk.LEFT, padx=(14, 0))
         self.dismiss_button = ttk.Button(bottom, text=t("cand.dismiss"), command=lambda: self.change(CANDIDATE_DISMISSED))
         self.dismiss_button.pack(side=tk.LEFT, padx=(6, 0))
+        self.renamed_button = ttk.Button(bottom, text=t("cand.renamed"), command=lambda: self.change(CANDIDATE_RENAMED))
+        self.renamed_button.pack(side=tk.LEFT, padx=(6, 0))
         self.restore_button = ttk.Button(bottom, text=t("cand.restore"), command=lambda: self.change(CANDIDATE_NEW))
         self.restore_button.pack(side=tk.LEFT, padx=(6, 0))
 
@@ -151,9 +172,13 @@ class CandidatesDialog:
         choice = self.filter_var.get()
         self.accounts = list_candidates(self.connection, None if choice == "ALL" else choice)
         self.tree.delete(*self.tree.get_children())
+        self.hints = candidate_hints(self.connection, self.accounts)  # local data only, no Instagram request
         for index, account in enumerate(self.accounts):
-            tag = {"APPROVED": "approved", "DISMISSED": "dismissed"}.get(account.status, "")
-            self.tree.insert("", tk.END, iid=str(index), values=row_values(account), tags=(tag,) if tag else ())
+            hint = self.hints.get(account.username.casefold())
+            tag = {"APPROVED": "approved", "DISMISSED": "dismissed", "RENAMED": "renamed"}.get(account.status, "")
+            if not tag and (account.origin == ORIGIN_CATALOG or (hint is not None and hint.kind == HINT_REACTIVATED)):
+                tag = "alert"  # may be active again: needs attention
+            self.tree.insert("", tk.END, iid=str(index), values=row_values(account, hint), tags=(tag,) if tag else ())
         self.resort()
         if not self.accounts:
             self.say(t("cand.empty"), INFO)
@@ -166,7 +191,7 @@ class CandidatesDialog:
         chosen = self.selected()
         self.open_button.state(["!disabled"] if chosen else ["disabled"])
         for button, status in ((self.approve_button, CANDIDATE_APPROVED), (self.dismiss_button, CANDIDATE_DISMISSED),
-                               (self.restore_button, CANDIDATE_NEW)):
+                               (self.renamed_button, CANDIDATE_RENAMED), (self.restore_button, CANDIDATE_NEW)):
             usable = any(a.status != status for a in chosen)
             button.state(["!disabled"] if usable else ["disabled"])
 

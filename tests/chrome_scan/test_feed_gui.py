@@ -245,7 +245,7 @@ def _candidates(conn) -> None:
 def test_review_logic_lists_and_changes_the_state(tmp_path: Path) -> None:
     _path, conn, _ids = _db(tmp_path)
     _candidates(conn)
-    assert candidate_counts(conn) == {"NEW": 3, "APPROVED": 0, "DISMISSED": 0}
+    assert candidate_counts(conn) == {"NEW": 3, "APPROVED": 0, "DISMISSED": 0, "RENAMED": 0}
     assert {a.username for a in list_candidates(conn, "NEW")} == {"nova", "otra", "tercera"}
     nova = next(a for a in list_candidates(conn) if a.username == "nova")
     assert (nova.times_seen, nova.follow_seen, nova.decided_at) == (3, True, "")
@@ -253,7 +253,7 @@ def test_review_logic_lists_and_changes_the_state(tmp_path: Path) -> None:
     assert set_candidate_status(conn, ["NOVA", "otra", "missing"], "APPROVED") == 2  # case-insensitive
     assert set_candidate_status(conn, ["otra"], "APPROVED") == 0  # already there
     assert set_candidate_status(conn, ["tercera"], "DISMISSED") == 1
-    assert candidate_counts(conn) == {"NEW": 0, "APPROVED": 2, "DISMISSED": 1}
+    assert candidate_counts(conn) == {"NEW": 0, "APPROVED": 2, "DISMISSED": 1, "RENAMED": 0}
     assert next(a for a in list_candidates(conn, "DISMISSED")).decided_at
     assert set_candidate_status(conn, ["tercera"], "NEW") == 1
     assert next(a for a in list_candidates(conn, "NEW")).decided_at == ""

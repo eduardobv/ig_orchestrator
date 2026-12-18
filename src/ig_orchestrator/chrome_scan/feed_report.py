@@ -15,6 +15,8 @@ from sqlite3 import Connection
 
 from ig_orchestrator.chrome_scan.feed import (
     CANDIDATE_NEW,
+    ORIGIN_CATALOG,
+    ORIGIN_UNKNOWN,
     FeedNewAccount,
     FeedResult,
     FeedSeen,
@@ -43,6 +45,7 @@ POST_UNCONTROLLED = "post_uncontrolled"
 POST_INVALID = "post_invalid"
 
 UNKNOWN_VERDICTS = (STORY_UNKNOWN, POST_UNKNOWN_SAVED, POST_UNKNOWN_KNOWN, POST_UNKNOWN_OVER_LIMIT)
+CATALOG_VERDICTS = (STORY_UNCONTROLLED, POST_UNCONTROLLED)  # in the catalog, not controlled (feat-gui-65)
 OUTCOME_DONE, OUTCOME_ALREADY, OUTCOME_NOT = "done", "already", "not"
 _DONE = (STORY_DOWNLOADED, POST_ADDED)
 _ALREADY = (STORY_NO_NEW, STORY_SEEN, POST_DOWNLOADED)
@@ -73,6 +76,16 @@ class ReportRow:
     @property
     def is_unknown(self) -> bool:
         return self.verdict in UNKNOWN_VERDICTS
+
+    @property
+    def is_catalog(self) -> bool:
+        """In the catalog but not controlled (deleted / inactive / quarantine…): it may be active again."""
+
+        return self.verdict in CATALOG_VERDICTS
+
+    @property
+    def is_candidate(self) -> bool:
+        return self.is_unknown or self.is_catalog
 
     @property
     def post_url(self) -> str:
@@ -115,14 +128,41 @@ def save_report(connection: Connection, feed: FeedResult, raw: str, *, now: date
         (feed.job_id, stamp, feed.stopped_by, feed.aborted, feed.steps, raw),
     )
     report_id = int(cursor.lastrowid)
-    for position, item in enumerate(resolve_verdicts(connection, feed.seen), start=1):
+    resolved = resolve_verdicts(connection, feed.seen)
+    for position, item in enumerate(resolved, start=1):
         connection.execute(
             "INSERT INTO feed_report_rows (report_id, position, kind, username, shortcode, verdict, count)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (report_id, position, item.kind, item.username, item.shortcode, item.verdict, item.count),
         )
     connection.commit()
+    _save_catalog_candidates(connection, feed.job_id, resolved, now)
     return report_id
+
+
+def _save_catalog_candidates(
+    connection: Connection, job_id: str, items: list[FeedSeen], now: datetime | None
+) -> None:
+    """Accounts of the catalog that are not controlled but showed up in the feed become candidates (origin
+    ``CATALOG``) so the user is told they may be active again. A known candidate only gets its counters updated."""
+
+    found: dict[str, FeedNewAccount] = {}
+    for item in items:
+        if item.verdict not in CATALOG_VERDICTS:
+            continue
+        key = item.username.casefold()
+        if key in found:
+            found[key].posts_seen += 1
+            if not found[key].example_shortcode:
+                found[key].example_shortcode = item.shortcode
+        else:
+            found[key] = FeedNewAccount(item.username, item.shortcode, posts_seen=1, origin=ORIGIN_CATALOG)
+    if found:
+        save_candidates(
+            connection,
+            FeedResult(job_id=job_id, aborted=None, stopped_by="", started_at="", finished_at="", new_accounts=list(found.values())),
+            now=now,
+        )
 
 
 def list_reports(connection: Connection) -> list[ReportHeader]:
@@ -167,10 +207,11 @@ def load_report_result(connection: Connection, report_id: int) -> FeedResult | N
 
 
 def report_counts(rows: list[ReportRow]) -> dict[str, int]:
-    counts = {OUTCOME_DONE: 0, OUTCOME_ALREADY: 0, OUTCOME_NOT: 0, "unknown": 0, "stories": 0, "posts": 0}
+    counts = {OUTCOME_DONE: 0, OUTCOME_ALREADY: 0, OUTCOME_NOT: 0, "unknown": 0, "catalog": 0, "stories": 0, "posts": 0}
     for row in rows:
         counts[row.outcome] += 1
         counts["unknown"] += int(row.is_unknown)
+        counts["catalog"] += int(row.is_catalog)
         counts["stories" if row.kind == KIND_STORY else "posts"] += 1
     return counts
 
@@ -178,7 +219,8 @@ def report_counts(rows: list[ReportRow]) -> dict[str, int]:
 def mark_unknown_accounts(
     connection: Connection, rows: list[ReportRow], status: str, job_id: str, *, now: datetime | None = None
 ) -> int:
-    """Save (``APPROVED``) / dismiss (``DISMISSED``) / restore (``NEW``) the unknown accounts of *rows*.
+    """Save (``APPROVED``) / dismiss (``DISMISSED``) / mark renamed (``RENAMED``) / restore (``NEW``) the candidate
+    accounts of *rows* (unknown ones and catalog ones that are not controlled).
 
     An account that was never saved (a story-only account, or one over the new-accounts limit) is created first
     as a candidate. Returns how many accounts changed state.
@@ -186,10 +228,10 @@ def mark_unknown_accounts(
 
     wanted: dict[str, ReportRow] = {}
     for row in rows:
-        if row.is_unknown:
+        if row.is_candidate:
             wanted.setdefault(row.username.casefold(), row)
     known = candidate_usernames(connection)
-    created = [FeedNewAccount(r.username, example_shortcode=r.shortcode, posts_seen=1) for k, r in wanted.items() if k not in known]
+    created = [FeedNewAccount(r.username, example_shortcode=r.shortcode, posts_seen=1, origin=ORIGIN_CATALOG if r.is_catalog else ORIGIN_UNKNOWN) for k, r in wanted.items() if k not in known]
     if created:
         save_candidates(
             connection,
