@@ -443,3 +443,11 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_feed_report.py tests/chrome_scan/test_feed_gui.py -q`.
 2. A mano: *Escanear Para ti…*; si en el feed sale una cuenta de la app marcada DELETED/INACTIVE aparece en el informe (filtro *En la app sin controlar*) y en *Posibles cuentas a seguir* con ⚠. Márcala **Renombrada** y comprueba que desaparece de *Pendientes* y no vuelve en el siguiente escaneo.
+
+## Feat gui-66 · Casillas y plan de «Escanear cuentas nuevas» (v5.19.0)
+
+**Qué es:** en *Catálogo > Posibles cuentas a seguir…* cada cuenta tiene una **casilla** (primera columna) para elegir qué cuentas escanear como nuevas. **Escanear cuentas nuevas…** arma el plan (`ig-newscan-job/1`: usuarios, ruta, velocidad) y lo guarda en `data/chrome_jobs/`. La ruta por defecto es `G:\4K Stogram\02.NEWS` (*Configuración > Chrome*).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_newaccounts.py -q`.
+2. A mano: abre la ventana, marca dos cuentas con un clic en la casilla, pulsa *Escanear cuentas nuevas…* y comprueba el aviso con la ruta del `.json`; cambia de filtro y vuelve: las casillas siguen marcadas.

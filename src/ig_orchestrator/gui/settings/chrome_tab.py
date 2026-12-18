@@ -19,6 +19,7 @@ from ig_orchestrator.chrome_scan.feed import (
     load_feed_settings,
     save_feed_settings,
 )
+from ig_orchestrator.chrome_scan.newaccounts import DEFAULT_PATH, load_default_path, save_default_path
 from ig_orchestrator.chrome_scan.speed import (
     ACCOUNTS_FLOOR_S,
     DEFAULT_PROFILES,
@@ -141,6 +142,14 @@ class ChromeSettingsTab(ttk.Frame):
             ttk.Label(feed_box, text=label).grid(row=row, column=0, sticky="w", pady=2)
             ttk.Entry(feed_box, textvariable=variable, width=6).grid(row=row, column=1, sticky="w", padx=6, pady=2)
 
+        # «Escanear cuentas nuevas» (feat-gui-66): default folder of the scanned accounts.
+        path_box = ttk.LabelFrame(self, text=t("settings.chrome_newscan_path"), padding=8)
+        path_box.grid(row=11, column=0, columnspan=6, sticky="ew", pady=(14, 0))
+        self.newscan_path = tk.StringVar(value=load_default_path(connection))
+        ttk.Entry(path_box, textvariable=self.newscan_path, width=52).grid(row=0, column=0, sticky="w")
+        ttk.Label(path_box, text=t("settings.chrome_newscan_hint"), foreground="#555", justify=tk.LEFT,
+                  wraplength=520).grid(row=1, column=0, sticky="w", pady=(6, 0))
+
     def _pick_scanned_color(self) -> None:
         _rgb, chosen = colorchooser.askcolor(color=self.scanned_color.get(), parent=self)
         if chosen:
@@ -162,6 +171,7 @@ class ChromeSettingsTab(ttk.Frame):
         self.feed_presses.set(str(DEFAULT_NO_NEWS_PRESSES))
         self.feed_steps.set(str(DEFAULT_MAX_STEPS))
         self.feed_wait.set(str(DEFAULT_WAIT_NEW_S))
+        self.newscan_path.set(DEFAULT_PATH)
 
     def _profiles(self) -> dict[str, SpeedProfile]:
         profiles: dict[str, SpeedProfile] = {}
@@ -199,6 +209,7 @@ class ChromeSettingsTab(ttk.Frame):
             self.connection,
             replace(load_feed_settings(self.connection), no_news_presses=presses, max_steps=steps, wait_new_s=wait),
         )
+        save_default_path(self.connection, self.newscan_path.get())
         save_scanned_settings(
             self.connection,
             ScannedSettings(highlight=self.scanned_highlight.get(), hours=int(hours), color=self.scanned_color.get()),

@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.19.0 - feat: casillas en «Posibles cuentas a seguir» y plan del escaneo de cuentas nuevas (feat-gui-66)
+
+Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 1 de `tasks/spikes/spike_new_accounts_scan.md`
+
+### Añadido
+* **Casillas** en *Posibles cuentas a seguir* (primera columna, independientes de la selección de filas y de Guardar/Descartar; se conservan al recargar). **Marcar visibles**, **Desmarcar** y **Escanear cuentas nuevas…** (activo con ≥ 1 marcada). Descartadas y Renombradas no se pueden marcar; las de origen catálogo no se marcan con «Marcar visibles» y avisan si se marcan a mano.
+* **`chrome_scan/newaccounts.py`** (sin Tk): `NewScanPlan` (cuentas con ruta propia, ruta por defecto, tope 50, `max_pages`, velocidad), `to_dict()` = **`ig-newscan-job/1`**, `plan_from_candidates`, `save_newscan_job_file` (→ `data/chrome_jobs/<job_id>.json`), `can_tick`/`tick_by_default`.
+* Ajuste `chrome.newscan.path` (por defecto `G:\4K Stogram\02.NEWS`) en *Configuración > Chrome > Cuentas nuevas: ruta por defecto*.
+* Por ahora «Escanear cuentas nuevas…» solo guarda el plan y lo dice en la ventana: el runner del script llega en v5.20.0.
+
+### Archivos
+Nuevos: `chrome_scan/newaccounts.py`, `tests/chrome_scan/test_newaccounts.py`, `tasks/done/v5/feat-gui-66.md`. Modificados: `gui/chrome_scan/candidates_dialog.py`, `gui/settings/chrome_tab.py`, `locales/es.json`/`en.json`, docs.
+
+### Pruebas
+`python -m pytest -q`. Ventana con Tk real en pytest; no probado a mano con el escaneo real (aún no existe).
+
 ## v5.18.1 - fix: «Get URLs» reinicia el contador al cambiar de pestaña del perfil
 
 Fecha: 2026-12-18 · Rama: `master` · Userscript 3.10.1
