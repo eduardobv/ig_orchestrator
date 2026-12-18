@@ -1,5 +1,30 @@
 # Changelog
 
+## v5.14.0 - feat: escaneo del feed «Para ti», fase 3: runner del userscript y botón «▶ Feed» (feat-gui-61)
+
+Fecha: 2026-12-18 · Rama: `master` · Userscript **3.9.0**
+
+Fase 3 de 5 de `tasks/spikes/spike_foryou_scan.md`. El script ya puede hacer el escaneo; el GUI todavía no lo prepara (fase 4), así que para usarlo de punta a punta falta esa ventana.
+
+### Añadido
+* Botón **▶ Feed** (botonera A, grupo automático, tras 🔌 Conectar): pide el código `puerto:token`, descarga el job del puente (`ig-feed-job/1`), guarda el estado en `GM_setValue` (`tm_feed_job_state`) y **recarga instagram.com** (ese feed queda fijo). 🔌 Conectar también reconoce un job de feed.
+* Runner (`feedContinuar`, `feedFaseStories`, `feedFasePosts`, `feedTerminar`):
+  * **Stories**: lee la bandeja (`[aria-label^="Historia de "]`, pagina con «Siguiente» sin confundirlo con el de un carrusel), filtra con `feedElegirStories` (solo controladas; salta «vista» según la casilla) y llama a `descargarStories(false, {job:true, username})` **sin navegar ni abrir la story**. Solo cuenta la cuenta si bajó ≥ 1 story. Espera `delay_between_accounts_s` entre cuentas.
+  * **Posts**: lee los `<article>` montados (`feedLeerArticulos`: anuncios = sin enlace), consulta al GUI `POST /check`, aplica los contadores independientes (posts / cuentas nuevas) y avanza con **una** pulsación de `simularPageDown` por paso, esperando hasta `wait_new_s` a artículos nuevos y, entre pasos, el rango `delay_between_steps_ms`. Fin: límites llenos, `K` pulsaciones sin posts nuevos (`FIN_DEL_FEED`) o `MAX_STEPS`.
+  * Sin puente o si `/check` falla se detiene (`bridge`, P4). 🛑 Parar, 429/401/403/checkpoint/login y errores inesperados terminan con el resultado parcial por `POST /result`; si el GUI no responde sale el modal Copiar.
+  * Los vídeos del feed se pausan al leerlos.
+* `descargarStories` acepta `opciones.username` (hasta ahora siempre lo deducía de la URL).
+
+### Limitaciones conocidas
+* Tras un F5 durante el escaneo el runner continúa con el feed recién cargado (los contadores y los posts vistos se conservan); no hay «Reanudar» propio para el feed.
+* **Sin probar en Instagram real** (ver Pruebas).
+
+### Archivos
+Modificados: `userscript/tampermonkey-save-url.js`, `userscript/CLAUDE.md`, documentación y versión. Nuevo: `tasks/done/v5/feat-gui-61.md`.
+
+### Pruebas
+`python -m pytest -q`: 1139 passed; `node --check` / `node userscript/tests/test_pure_core.js` (38 OK). **No se pudo probar** (solo a mano): lectura de la bandeja y del texto de «vista», paginación con «Siguiente», lectura de `<article>`, `PageDown` real, `GM_xmlhttpRequest` a `/check`, descarga de stories por username sin navegar y el flujo completo con el GUI.
+
 ## v5.13.0 - feat: escaneo del feed «Para ti», fase 2: puente con /check (feat-gui-60)
 
 Fecha: 2026-12-18 · Rama: `master`

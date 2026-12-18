@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.8.0
-// @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories y runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local)
+// @version      3.9.0
+// @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
 // @grant        GM_download
@@ -2216,7 +2216,7 @@
             res.error = 'EN_CURSO';
             return res;
         }
-        const username = usernameParaStory();
+        const username = opciones.username || usernameParaStory(); // el feed pasa el username (no navega)
         if (!username) {
             estadoStory('Abre un perfil o /stories/<usuario>/');
             res.error = 'SIN_USERNAME';
@@ -3231,7 +3231,8 @@
 
     // «🔌 Conectar con el GUI»: pide el código de enlace (puerto:token), descarga el job del
     // puente y arranca el runner con el puente activo (progreso y resultado al GUI).
-    async function bridgeConectar() {
+    async function bridgeConectar(opciones) {
+        const soloFeed = !!(opciones && opciones.soloFeed);
         if (jobBucleActivo) {
             mostrarToast('Ya hay un job en curso');
             return;
@@ -3239,6 +3240,9 @@
         const previo = jobLeerEstado();
         if (previo && JOB_FASES_ACTIVAS.includes(previo.fase)
             && !window.confirm(`Hay un job sin terminar (${previo.job.job_id}). ¿Descartarlo y conectar con el GUI?`)) {
+            return;
+        }
+        if (feedHayJobActivo() && !window.confirm('Hay un escaneo del feed sin terminar. ¿Descartarlo y conectar con el GUI?')) {
             return;
         }
         const texto = await pedirTexto('Código de enlace del GUI (puerto:token). Pégalo con Ctrl+V:', false);
@@ -3263,6 +3267,19 @@
             mostrarToast('El GUI devolvió un job ilegible', 5000);
             return;
         }
+        if (datos && datos.schema === FEED_JOB_SCHEMA) { // escaneo del feed «Para ti»
+            const f = feedNormalizar(datos);
+            if (!f.ok) {
+                mostrarToast(`Job del feed no válido: ${f.error}`, 6000);
+                return;
+            }
+            feedArrancar(f.job, puente);
+            return;
+        }
+        if (soloFeed) {
+            mostrarToast('El GUI no ofrece un escaneo del feed (job distinto). Usa 🔌 Conectar.', 6000);
+            return;
+        }
         const v = jobNormalizar(datos);
         if (!v.ok) {
             mostrarToast(`Job no válido: ${v.error}`, 6000);
@@ -3270,6 +3287,266 @@
         }
         jobArrancar(v.job, puente);
     }
+
+    // =====================================================================
+    // Runner del feed «Para ti» (feat-gui-61, fase 3 de tasks/spikes/spike_foryou_scan.md).
+    // Se arranca con «▶ Feed» (código de enlace del GUI; el puente es obligatorio). Recarga
+    // instagram.com UNA vez (ese feed queda fijo), baja las stories por la API (sin abrirlas),
+    // y recorre el feed con UNA pulsación de PageDown por paso. Estado en GM_setValue; el DOM
+    // de Instagram solo se prueba a mano. Lógica sin DOM: núcleo puro (`feed*`).
+    // =====================================================================
+    const FEED_STATE_KEY = 'tm_feed_job_state';
+    const FEED_RESULT_KEY = 'tm_feed_job_last_result';
+    const FEED_FASES_ACTIVAS = ['stories', 'posts'];
+    const FEED_ESPERA_CARGA_MS = 25000;
+    const FEED_BANDEJA_PAGINAS_MAX = 15;
+
+    function feedLeerEstado() {
+        try {
+            const raw = GM_getValue(FEED_STATE_KEY, '');
+            return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function feedGuardarEstado(est) {
+        GM_setValue(FEED_STATE_KEY, JSON.stringify(est));
+    }
+
+    function feedHayJobActivo() {
+        const est = feedLeerEstado();
+        return !!(est && FEED_FASES_ACTIVAS.includes(est.fase));
+    }
+
+    // ---- Lectura del DOM (selectores y textos: FEED_SEL) ----
+    function feedLeerBandeja() {
+        const botones = document.querySelectorAll('[aria-label^="Historia de "]');
+        return Array.from(botones).map((b) => feedHistoriaDeAria(b.getAttribute('aria-label'))).filter(Boolean);
+    }
+
+    // «Siguiente» de la bandeja (no el de un carrusel de post): sube desde el primer botón de historia.
+    function feedBotonSiguienteBandeja() {
+        const primero = document.querySelector('[aria-label^="Historia de "]');
+        let nodo = primero ? (primero.closest('ul') || primero) : null;
+        for (let i = 0; nodo && i < 5; i += 1) {
+            nodo = nodo.parentElement;
+            const boton = nodo && nodo.querySelector('[aria-label="Siguiente"]');
+            if (boton && !boton.closest('article')) return boton;
+        }
+        return null;
+    }
+
+    async function feedLeerBandejaCompleta() {
+        const mapa = new Map();
+        const sumar = () => feedLeerBandeja().forEach((e) => {
+            if (!mapa.has(e.username.toLowerCase())) mapa.set(e.username.toLowerCase(), e);
+        });
+        sumar();
+        for (let pagina = 0; pagina < FEED_BANDEJA_PAGINAS_MAX; pagina += 1) {
+            jobComprobarParada();
+            const boton = feedBotonSiguienteBandeja();
+            if (!boton) break;
+            const antes = mapa.size;
+            boton.click();
+            await jobEsperar(aleatorioEntre(700, 1300), 'Leyendo la bandeja de stories');
+            sumar();
+            if (mapa.size === antes) break;
+        }
+        return Array.from(mapa.values());
+    }
+
+    function feedTieneSeguir(articulo) {
+        const cabecera = articulo.querySelector('header') || articulo;
+        return Array.from(cabecera.querySelectorAll('button, [role="button"]'))
+            .some((b) => (b.textContent || '').trim() === 'Seguir');
+    }
+
+    // Posts de los <article> montados ahora (el DOM está virtualizado: 4–9). Anuncios = sin enlace → no salen.
+    function feedLeerArticulos() {
+        const posts = [];
+        for (const articulo of document.querySelectorAll('article')) {
+            const enlaces = Array.from(articulo.querySelectorAll('a[href]')).map((a) => a.getAttribute('href'));
+            const compartir = articulo.querySelector('[aria-label^="Compartir publicación de"]');
+            const post = feedPostDeDatos({
+                enlaces,
+                ariaCompartir: compartir ? compartir.getAttribute('aria-label') : '',
+                enlacesPerfil: enlaces,
+                botonSeguir: feedTieneSeguir(articulo),
+            });
+            if (post) posts.push(post);
+            articulo.querySelectorAll('video').forEach((v) => { try { v.pause(); } catch (error) { /* nada */ } });
+        }
+        return posts;
+    }
+
+    function feedNuevosVisibles(ctx) {
+        const vistos = new Set();
+        return feedLeerArticulos().filter((p) => {
+            if (ctx.vistos[p.shortcode] || vistos.has(p.shortcode)) return false;
+            vistos.add(p.shortcode);
+            return true;
+        });
+    }
+
+    async function feedEsperarCarga() {
+        const fin = Date.now() + FEED_ESPERA_CARGA_MS;
+        while (Date.now() < fin) {
+            jobComprobarParada();
+            if (document.querySelector('article') || document.querySelector('[aria-label^="Historia de "]')) break;
+            estadoStory('Feed: esperando a que cargue instagram.com…');
+            await esperar(500);
+        }
+        await esperar(1500);
+    }
+
+    // ---- Fases ----
+    async function feedFaseStories(est) {
+        const ctx = est.ctx;
+        const job = ctx.job;
+        if (job.limits.stories <= 0) return;
+        estadoStory('Feed: leyendo la bandeja de stories…');
+        const entradas = await feedLeerBandejaCompleta();
+        const hechas = new Set(est.procesadas);
+        const lista = feedElegirStories(entradas, job).filter((u) => !hechas.has(u.toLowerCase()));
+        console.log(`[Feed] Bandeja: ${entradas.length} cuenta(s), ${lista.length} controlada(s) a procesar`);
+        for (let i = 0; i < lista.length && !feedStoriesLlenas(ctx); i += 1) {
+            const username = lista[i];
+            jobComprobarParada();
+            estadoStory(`Feed · stories ${ctx.contadores.stories}/${job.limits.stories} · ${username}`);
+            // Por API, sin navegar ni abrir la story (no se marca como vista).
+            const r = await descargarStories(false, { job: true, username });
+            jobComprobarParada();
+            if (r.abortar) throw jobErrorAbortar(r.abortar, r.error || 'Instagram rechazó la petición de stories');
+            if (r.cancelado) throw jobErrorParada();
+            est.procesadas.push(username.toLowerCase());
+            feedRegistrarStory(ctx, username, { downloaded: r.bajadas, skipped: r.omitidas, dir: `${username}/story` });
+            feedGuardarEstado(est);
+            feedEnviarProgreso(est.puente, ctx, 'stories', username);
+            if (feedStoriesLlenas(ctx) || i === lista.length - 1) break;
+            const [lo, hi] = job.options.delay_between_accounts_s;
+            await jobEsperar(aleatorioEntre(lo, hi) * 1000, 'Feed · siguiente cuenta de stories en');
+        }
+    }
+
+    // Consulta al GUI (P4: sin puente no hay forma de saber qué está descargado) y aplica los contadores.
+    async function feedProcesarNuevos(est, posts) {
+        if (!posts.length) return;
+        const ctx = est.ctx;
+        const r = await feedConsultarPosts(est.puente, ctx.job, posts);
+        if (!r.ok) throw jobErrorAbortar('bridge', 'El GUI no respondió a la consulta de posts (/check)');
+        for (const post of posts) feedRegistrarPost(ctx, post, r.respuestas[post.shortcode] || { state: 'invalid' });
+    }
+
+    async function feedFasePosts(est) {
+        const ctx = est.ctx;
+        const op = ctx.job.options;
+        if (!feedMotivoFin(ctx)) await feedProcesarNuevos(est, feedNuevosVisibles(ctx));
+        while (!feedMotivoFin(ctx)) {
+            jobComprobarParada();
+            const c = ctx.contadores;
+            estadoStory(`Feed · posts ${c.posts}/${ctx.job.limits.posts} · cuentas nuevas ${c.nuevas}/${ctx.job.limits.new_accounts} · paso ${ctx.pasos + 1}`);
+            simularPageDown(); // UNA pulsación por paso; el feed de esta carga no se refresca
+            const limite = Date.now() + op.wait_new_s * 1000;
+            let nuevos = [];
+            while (Date.now() < limite) {
+                await esperar(500);
+                jobComprobarParada();
+                nuevos = feedNuevosVisibles(ctx);
+                if (nuevos.length) break;
+            }
+            feedRegistrarPaso(ctx, nuevos.length > 0);
+            await feedProcesarNuevos(est, nuevos);
+            feedGuardarEstado(est);
+            feedEnviarProgreso(est.puente, ctx, 'posts', '');
+            if (feedMotivoFin(ctx)) break;
+            await jobPausa({ job: ctx.job }, 'Feed · siguiente paso en');
+        }
+        return feedMotivoFin(ctx);
+    }
+
+    function feedTerminar(est, abortado, motivo, mensaje) {
+        const resultado = feedConstruirResultado(est.ctx, abortado, motivo, est.iniciadoEn, jobFechaLocalISO(new Date()));
+        GM_setValue(FEED_RESULT_KEY, JSON.stringify(resultado));
+        est.fase = 'fin';
+        feedGuardarEstado(est);
+        jobSoltarWakeLock();
+        const c = est.ctx.contadores;
+        const resumen = `stories ${c.stories} · posts ${c.posts} · cuentas nuevas ${c.nuevas} · ${est.ctx.pasos} paso(s)`;
+        estadoStory(abortado ? `⛔ Feed detenido (${abortado}): ${mensaje || ''} · ${resumen}` : `✅ Feed terminado (${motivo}): ${resumen}`);
+        bridgeLlamar(est.puente, 'POST', '/result', resultado).then((r) => {
+            if (r.ok) {
+                mostrarToast('Resultado del feed enviado al GUI. Revisa la ventana del orquestador.', 6000);
+            } else {
+                mostrarToast('El GUI no respondió: copia el resultado a mano', 6000);
+                feedMostrarResultado(resultado);
+            }
+        });
+    }
+
+    function feedMostrarResultado(resultado) {
+        const texto = JSON.stringify(resultado, null, 2);
+        mostrarModalCopiar(texto, `Resultado ${resultado.schema} (${resultado.stopped_by}). El GUI no lo recibió por el puente.`, [{
+            texto: '💾 Descargar .json',
+            color: '#00695c',
+            accion: () => jobDescargarJSON(texto, `ig-feed-result-${resultado.job_id}.json`),
+        }]);
+    }
+
+    async function feedContinuar() {
+        if (jobBucleActivo || !/(^|\.)instagram\.com$/i.test(window.location.hostname)) return;
+        const est = feedLeerEstado();
+        if (!est || !FEED_FASES_ACTIVAS.includes(est.fase) || est.tab !== jobTabId()) return;
+        const ruta = window.location.pathname;
+        const login = /^\/accounts\/login/.test(ruta);
+        const reto = /^\/challenge/.test(ruta);
+        if (ruta !== '/' && !login && !reto) return; // una carga fuera del feed no continúa el escaneo
+
+        jobBucleActivo = true;
+        jobParadaSolicitada = false;
+        jobContexto = null;
+        try {
+            if (login) throw jobErrorAbortar('login_required', 'Instagram pidió iniciar sesión');
+            if (reto) throw jobErrorAbortar('checkpoint', 'Instagram pidió verificación (checkpoint)');
+            await jobPedirWakeLock();
+            await feedEsperarCarga();
+            if (est.fase === 'stories') {
+                await feedFaseStories(est);
+                est.fase = 'posts';
+                feedGuardarEstado(est);
+            }
+            const motivo = await feedFasePosts(est);
+            feedTerminar(est, null, motivo);
+        } catch (error) {
+            if (error.parada) feedTerminar(est, 'user_stop', null, 'parada del usuario');
+            else if (error.abortarJob) feedTerminar(est, error.abortarJob, null, error.message);
+            else {
+                console.error('[Feed] Error inesperado:', error);
+                feedTerminar(est, 'error', null, error.message);
+            }
+        } finally {
+            jobBucleActivo = false;
+        }
+    }
+
+    function feedArrancar(job, puente) {
+        const est = {
+            tab: jobTabId(),
+            puente,
+            ctx: feedCrearContexto(job),
+            fase: 'stories',
+            iniciadoEn: jobFechaLocalISO(new Date()),
+            procesadas: [],
+        };
+        GM_deleteValue(FEED_RESULT_KEY);
+        feedGuardarEstado(est);
+        estadoStory('Feed: recargando instagram.com…');
+        // Carga completa: ese feed es el del escaneo y no se vuelve a refrescar.
+        if (window.location.pathname === '/') window.location.reload();
+        else window.location.href = 'https://www.instagram.com/';
+    }
+
+    const feedConectar = () => bridgeConectar({ soloFeed: true });
 
     function jobReanudar() {
         if (jobBucleActivo) {
@@ -3481,6 +3758,9 @@
         #tm-bridge-button {
             background: #0d47a1;
         }
+        #tm-feed-button {
+            background: #00695c;
+        }
         #tm-job-resume-button {
             background: #6a1b9a;
         }
@@ -3676,6 +3956,9 @@
     const btnBridge = crearBoton('🔌 Conectar', 'Conectar con el GUI: pedir el job al orquestador por el puente local (código puerto:token) y devolverle el resultado', '#1565c0', bridgeConectar);
     btnBridge.id = 'tm-bridge-button';
 
+    const btnFeed = crearBoton('▶ Feed', 'Escanear el feed «Para ti»: pide el job del feed al GUI por el puente local (código puerto:token), recarga instagram.com, baja stories por la API y detecta posts/reels sin descargar y cuentas nuevas', '#00695c', feedConectar);
+    btnFeed.id = 'tm-feed-button';
+
     const btnJobResume = crearBoton('↻ Reanudar', 'Reanudar job: continuar el job detenido/interrumpido o ver su último resultado', '#8e24aa', jobReanudar);
     btnJobResume.id = 'tm-job-resume-button';
 
@@ -3708,7 +3991,7 @@
     const grupoAuto = document.createElement('div');
     grupoAuto.className = 'tm-group';
     grupoAuto.id = 'tm-group-auto';
-    grupoAuto.append(btnJob, btnBridge, btnJobResume, btnJobStop);
+    grupoAuto.append(btnJob, btnBridge, btnFeed, btnJobResume, btnJobStop);
 
     function aplicarModoAutomatico(auto) {
         checkAuto.checked = auto;
@@ -3725,8 +4008,10 @@
         aplicarModoAutomatico(checkAuto.checked);
     });
     const estadoJobInicial = jobLeerEstado();
+    const estadoFeedInicial = feedLeerEstado();
     const hayJobEnEstaPestana = !!(estadoJobInicial && JOB_FASES_ACTIVAS.includes(estadoJobInicial.fase)
-        && estadoJobInicial.tab === jobTabId());
+        && estadoJobInicial.tab === jobTabId())
+        || !!(estadoFeedInicial && FEED_FASES_ACTIVAS.includes(estadoFeedInicial.fase) && estadoFeedInicial.tab === jobTabId());
     let modoGuardado = null;
     try {
         modoGuardado = localStorage.getItem(MODO_AUTO_KEY);
@@ -3897,4 +4182,5 @@
 
     // Si hay un job activo de esta pestaña, continúa donde lo dejó (carga completa de página / F5).
     jobContinuar();
+    feedContinuar();
 })();

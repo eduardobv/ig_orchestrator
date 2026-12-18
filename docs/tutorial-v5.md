@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-61 · Escaneo del feed «Para ti», fase 3 (runner y botón «▶ Feed») | v5.14.0 | [Feat gui-61](#feat-gui-61--escaneo-del-feed-para-ti-fase-3-v5140) |
 | gui-60 · Escaneo del feed «Para ti», fase 2 (puente `/check`) | v5.13.0 | [Feat gui-60](#feat-gui-60--escaneo-del-feed-para-ti-fase-2-v5130) |
 | gui-59 · Escaneo del feed «Para ti», fase 1 (contrato y núcleo, sin UI) | v5.12.0 | [Feat gui-59](#feat-gui-59--escaneo-del-feed-para-ti-fase-1-v5120) |
 | gui-58 · Flujo automático escanear → lote → ejecutar | v5.11.0 | [Feat gui-58](#feat-gui-58--flujo-automático-escanear--crear-lote--ejecutar-v5110) |
@@ -384,3 +385,17 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 1. `python -m pytest tests/chrome_scan/test_bridge_feed.py -q`
 2. `node userscript/tests/test_pure_core.js`
 3. Pendiente (fase 3): probar `GM_xmlhttpRequest` → `/check` con Tampermonkey real.
+
+---
+
+## Feat gui-61 · Escaneo del feed «Para ti», fase 3 (v5.14.0)
+
+**Qué es:** el userscript (3.9.0) ya sabe escanear el feed. Botón **▶ Feed** en la botonera A (modo Automatic). Todavía no hay ventana en el GUI que prepare el job (fase 4).
+
+**Qué hace:** recarga instagram.com, baja las stories de las cuentas controladas por la API (sin abrirlas), recorre el feed con una pulsación de PageDown por paso, pregunta al GUI por cada post nuevo y cuenta posts no descargados y cuentas nuevas por separado. Termina por límites, fin del feed o tope de pasos; 🛑 Parar envía lo hecho.
+
+### Cómo probarlo (a mano)
+1. Instala el script 3.9.0 en Tampermonkey y abre instagram.com con sesión.
+2. Con un `ig-feed-job/1` servido por un `ScanBridge` (hasta la fase 4 solo desde consola Python: `plan_feed_job` + `ScanBridge(job, checker=database_checker(db))`), pulsa **▶ Feed** y pega el código.
+3. Comprueba: bandeja leída (consola `[Feed] Bandeja: …`), stories bajadas, contadores en el panel, que no aparezca ninguna story «vista» por la acción del script y que el resultado llegue al puente.
+4. Pendiente de confirmar: texto exacto de «vista» en el aria-label y paginación de la bandeja.

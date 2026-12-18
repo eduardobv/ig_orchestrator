@@ -24,6 +24,7 @@ Userscript (`@match` instagram.com y sssinstagram.com; `@grant` `GM_download`, `
 | Modales y toast | `mostrarModalCopiar(texto, titulo, extras)`, `pedirTexto`, `mostrarToast`, `copiarTexto` | UI auxiliar |
 | `detenerAutomatizaciones` | 🛑; también llama a `jobSolicitarParada` | parada global |
 | **Download story** | `descargarStories(forzar, opciones)` (devuelve resumen), `pedirIG`, `errorStory(msg, fatal, abortar)`, `STORY_DEFAULTS`, `alternarPanelAjustesStory` | stories, tiempos «⚙ Story», códigos de aborto |
+| **Runner del feed** (`const FEED_STATE_KEY`…, antes de `jobReanudar`) | lectura DOM: `feedLeerBandeja(Completa)`, `feedBotonSiguienteBandeja`, `feedLeerArticulos`, `feedNuevosVisibles`; fases: `feedFaseStories`, `feedFasePosts`, `feedProcesarNuevos`; control: `feedContinuar`, `feedArrancar`, `feedTerminar`, `feedConectar`; estado `tm_feed_job_state` | escaneo del feed «Para ti» (`ig-feed-job/1`); la lógica sin DOM está en el núcleo puro (`feed*`) |
 | **Runner de job** (`const JOB_STATE_KEY`…) | estado: `jobLeerEstado/jobGuardarEstado`; esperas: `jobEsperar/jobPausa`; grid: `jobLeerGrid/jobEscanear/jobEsperarPagina`; fases: `jobFasePerfil/jobFaseReels/jobFaseLike/jobFaseEspera`; control: `jobContinuar`, `jobIniciar`, `jobReanudar`, `jobTerminar`; UI: `jobPedirModal`, `jobMostrarResultado` | todo el escaneo de cuentas |
 | UI | `crearBoton`, bloque `<style>`, `topRightControls.append(...)` | añadir/mover botones (actualiza la tabla de abajo) |
 | Final de la IIFE | `jobContinuar()` | arranque: continúa el job activo en cada carga |
@@ -77,6 +78,7 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 8 | manual | `btnBack` | Atrás | `history.back()` |
 | 9 | automático (`#tm-group-auto`) | `btnJob` | ▶ Escanear | Modal para pegar un `ig-scan-job/1` y recorrer sus cuentas en esta pestaña (estado en `GM_setValue`) |
 | 10 | automático | `btnBridge` | 🔌 Conectar | Pide el código de enlace `puerto:token`, descarga el job del puente local (`GM_xmlhttpRequest`) y lo corre; progreso/resultado van al GUI |
+| 10b | automático | `btnFeed` | ▶ Feed | Pide el código de enlace, descarga el `ig-feed-job/1` del puente, recarga instagram.com y escanea el feed «Para ti» (stories por API sin abrirlas, posts con `POST /check`); 🛑 Parar lo detiene con resultado parcial |
 | 11 | automático | `btnJobResume` | ↻ Reanudar | Continúa el job parado/interrumpido por la cuenta en curso, o muestra el último resultado si ya terminó |
 | 12 | automático | `btnJobStop` | 🛑 Parar | Parada limpia del job (igual que 🛑 de B y Escape 1,5 s); existe porque B está oculta en modo Automatic |
 | — | (siempre) | `#tm-story-status` | (texto) | Progreso/cuenta atrás/errores de Download story y del job (debajo de los botones) |
@@ -109,7 +111,9 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
-- Sin subir `@version` (feat-gui-60, v5.13.0):
+- v3.9.0 (feat-gui-61, v5.14.0):
+  - Runner del feed «Para ti» y botón **▶ Feed** (botonera A, grupo automático). Una sola recarga de instagram.com; stories de las cuentas controladas por `descargarStories(false, {job:true, username})` (nuevo `opciones.username`, sin navegar ni abrir la story); posts con `feedLeerArticulos` + `POST /check`, una pulsación de `simularPageDown` por paso. `bridgeConectar({soloFeed})` también reconoce un job de feed. Estado en `tm_feed_job_state`; sin «Reanudar» propio. DOM sin probar en Instagram real.
+- Sin subir `@version` (feat-gui-60, v5.13.0; el runner llegó en 3.9.0):
   - Puente del feed: `feedCuerposCheck`, `feedRespuestasCheck`, `feedProgreso` (núcleo puro) y `feedConsultarPosts`/`feedEnviarProgreso` sobre `bridgeLlamar` (`POST /check`, lotes de 100). Sin runner todavía (fase 3).
 - Sin subir `@version` (feat-gui-59, v5.12.0):
   - Núcleo puro del feed «Para ti» (`feedNormalizar`, `feedPostDeDatos`, `feedHistoriaDeAria`, `feedElegirStories`, contadores `feedRegistrar*`, `feedMotivoFin`, `feedConstruirResultado`, `FEED_SEL`). Aún sin runner ni botón (fase 3 de `tasks/spikes/spike_foryou_scan.md`).
