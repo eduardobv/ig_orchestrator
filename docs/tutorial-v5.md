@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-51 · Posts y reels de cuentas privadas bajados en Chrome (y por HTTP si no) | v5.4.0 | [Feat gui-51](#feat-gui-51--posts-y-reels-de-cuentas-privadas-v540) |
 | gui-52 · Modo scan: preparar cuentas con clics en el catálogo | v5.5.0 | [Feat gui-52](#feat-gui-52--modo-scan-v550) |
 | gui-53 · Botón «Copiar username» en el feed de Instagram | v5.6.0 | [Feat gui-53](#feat-gui-53--copiar-username-en-el-feed-v560) |
+| gui-59 · Escaneo del feed «Para ti», fase 1 (contrato y núcleo, sin UI) | v5.12.0 | [Feat gui-59](#feat-gui-59--escaneo-del-feed-para-ti-fase-1-v5120) |
 | gui-58 · Flujo automático escanear → lote → ejecutar | v5.11.0 | [Feat gui-58](#feat-gui-58--flujo-automático-escanear--crear-lote--ejecutar-v5110) |
 | gui-57 · Añadir a un lote existente y abrir lote | v5.10.0 | [Feat gui-57](#feat-gui-57--añadir-a-un-lote-existente-y-abrir-lote-v5100) |
 | gui-56 · Motivo del fallo y reintentar fallidas | v5.9.0 | [Feat gui-56](#feat-gui-56--motivo-del-fallo-y-reintentar-fallidas-v590) |
@@ -356,3 +357,16 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 2. Con todo OK: se crea el lote y empieza a ejecutarse.
 3. Repite incluyendo una cuenta inexistente: el flujo se detiene antes de crear el lote.
 4. Pruebas: `python -m pytest tests/chrome_scan/test_retry.py -q`.
+
+---
+
+## Feat gui-59 · Escaneo del feed «Para ti», fase 1 (v5.12.0)
+
+**Qué es:** primera de las 5 fases del escaneo del feed (`tasks/spikes/spike_foryou_scan.md`). Solo deja listos el contrato y la lógica; **todavía no hay menú ni botón**.
+
+**Qué hay:** `ig-feed-job/1` (límites de stories, posts y cuentas nuevas; `known_accounts` = cuentas controladas), `ig-feed-result/1`, comprobación de posts contra la base (`check_posts`), tabla `feed_candidate_accounts` y el núcleo puro del userscript (contadores; fin por límites, `FIN_DEL_FEED` o `MAX_STEPS`).
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_feed.py -q`
+2. `node --check userscript/tampermonkey-save-url.js` y `node userscript/tests/test_pure_core.js`
+3. Pendiente (fase 3): comprobar a mano el aria-label exacto de una story ya vista y la paginación de la bandeja.

@@ -17,6 +17,8 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 
 | `store.py`, `schema.py` | Escaneos guardados (tablas `chrome_scan_*`): crear, runs, registrar cuentas/resultado, lote desde lo guardado, «escaneada recientemente» y sus ajustes (feat-gui-50) |
 
+| `feed.py` | Escaneo del feed «Para ti» (feat-gui-59, fase 1): `ig-feed-job/1`/`ig-feed-result/1`, `check_posts`, `to_scan_result`, `save_candidates` (tabla `feed_candidate_accounts`) |
+
 | `private_downloads.py` | URLs de cuentas privadas que bajó Chrome → COMPLETED con sus archivos al crear el lote; tabla `chrome_downloads` (feat-gui-51) |
 
 Tras el escaneo, las cuentas `NOT_FOUND` se pueden marcar como eliminadas desde la GUI (feat-gui-54; `store.deleted_usernames`, disco en `library/account_lifecycle.py`).

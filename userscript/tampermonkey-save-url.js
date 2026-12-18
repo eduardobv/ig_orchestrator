@@ -325,6 +325,219 @@
     function uiModoAutomatico(guardado, hayJobActivo) {
         return !!hayJobActivo || guardado === '1';
     }
+
+    // ---- Escaneo del feed «Para ti» (feat-gui-59, fase 1: solo lógica pura; el runner es la fase 3) ----
+    const FEED_JOB_SCHEMA = 'ig-feed-job/1';
+    const FEED_RESULT_SCHEMA = 'ig-feed-result/1';
+    const FEED_MAX_LIMITE = 500;
+    // Selectores y textos de Instagram (español) en un solo sitio: cambian con el idioma y con la web.
+    const FEED_SEL = {
+        compartir: /^Compartir publicación de (.+)$/, // aria-label del botón Compartir de cada post
+        historia: /^Historia de (.+), (no vista|vista)$/, // aria-label del botón de la bandeja (texto de «vista» sin confirmar)
+        enlacePost: /\/(?:p|reel)\/([A-Za-z0-9_-]{11,64})\//, // los reels también salen como /p/
+        enlacePerfil: /^\/([A-Za-z0-9._]{1,30})\/$/,
+        rutasReservadas: ['p', 'reel', 'reels', 'explore', 'stories', 'accounts', 'direct', 'tv'],
+    };
+
+    function feedLimitar(valor, porDefecto, min, max) {
+        const num = Math.round(Number(valor));
+        return Math.min(max, Math.max(min, Number.isFinite(num) ? num : porDefecto));
+    }
+
+    // Valida y normaliza un job `ig-feed-job/1` (mismos topes que `chrome_scan/feed.py`).
+    function feedNormalizar(raw) {
+        if (!raw || typeof raw !== 'object') return { ok: false, error: 'El job no es un objeto JSON' };
+        if (raw.schema !== FEED_JOB_SCHEMA) return { ok: false, error: `Esquema no soportado (se espera ${FEED_JOB_SCHEMA})` };
+        if (typeof raw.job_id !== 'string' || !raw.job_id.trim()) return { ok: false, error: 'Falta job_id' };
+        const lim = raw.limits && typeof raw.limits === 'object' ? raw.limits : {};
+        const op = raw.options && typeof raw.options === 'object' ? raw.options : {};
+        const conocidas = [];
+        const vistas = new Set();
+        for (const nombre of Array.isArray(raw.known_accounts) ? raw.known_accounts : []) {
+            if (typeof nombre !== 'string' || !JOB_USERNAME_RE.test(nombre)) continue;
+            const clave = nombre.toLowerCase();
+            if (vistas.has(clave)) continue;
+            vistas.add(clave);
+            conocidas.push(nombre);
+        }
+        return {
+            ok: true,
+            job: {
+                schema: FEED_JOB_SCHEMA,
+                job_id: raw.job_id,
+                limits: {
+                    stories: feedLimitar(lim.stories, 10, 0, FEED_MAX_LIMITE),
+                    posts: feedLimitar(lim.posts, 20, 0, FEED_MAX_LIMITE),
+                    new_accounts: feedLimitar(lim.new_accounts, 10, 0, FEED_MAX_LIMITE),
+                },
+                options: {
+                    skip_seen_stories: op.skip_seen_stories === undefined ? true : !!op.skip_seen_stories,
+                    no_news_presses: feedLimitar(op.no_news_presses, 5, 1, 50),
+                    max_steps: feedLimitar(op.max_steps, 200, 1, 2000),
+                    wait_new_s: feedLimitar(op.wait_new_s, 4, 1, 30),
+                    delay_between_accounts_s: jobRango(op.delay_between_accounts_s, [20, 60], JOB_CUENTA_MIN_S, 3600),
+                    delay_between_steps_ms: jobRango(op.delay_between_steps_ms, [2500, 6000], JOB_PASO_MIN_MS, 600000),
+                    speed_mode: typeof op.speed_mode === 'string' ? op.speed_mode : 'medium',
+                },
+                known_accounts: conocidas,
+            },
+        };
+    }
+
+    // Datos ya leídos del DOM de un <article> -> post del feed, o null (anuncio: sin enlace /p/ ni /reel/).
+    // datos = { enlaces: [href], ariaCompartir: string, enlacesPerfil: [href], botonSeguir: bool }
+    function feedPostDeDatos(datos) {
+        if (!datos || typeof datos !== 'object') return null;
+        let shortcode = null;
+        for (const href of Array.isArray(datos.enlaces) ? datos.enlaces : []) {
+            const m = FEED_SEL.enlacePost.exec(String(href || ''));
+            if (m) { shortcode = m[1]; break; }
+        }
+        if (!shortcode) return null;
+        const id = jobMediaIdDeCode(shortcode);
+        if (id === null) return null;
+        let username = null;
+        const compartir = FEED_SEL.compartir.exec(String(datos.ariaCompartir || '').trim());
+        if (compartir && JOB_USERNAME_RE.test(compartir[1])) username = compartir[1];
+        if (!username) {
+            for (const href of Array.isArray(datos.enlacesPerfil) ? datos.enlacesPerfil : []) {
+                const m = FEED_SEL.enlacePerfil.exec(String(href || ''));
+                if (m && !FEED_SEL.rutasReservadas.includes(m[1].toLowerCase())) { username = m[1]; break; }
+            }
+        }
+        if (!username) return null;
+        return { shortcode, media_id: id.toString(), username, follow: !!datos.botonSeguir };
+    }
+
+    // aria-label de un botón de la bandeja -> { username, vista } (vista = null si el texto no se reconoce).
+    function feedHistoriaDeAria(aria) {
+        const m = FEED_SEL.historia.exec(String(aria || '').trim());
+        if (!m || !JOB_USERNAME_RE.test(m[1])) return null;
+        return { username: m[1], vista: m[2] === 'vista' };
+    }
+
+    // Bandeja [{username, vista}] -> usernames a procesar en orden: solo controladas (job.known_accounts)
+    // y, con skip_seen_stories, sin las de historia ya vista.
+    function feedElegirStories(entradas, job) {
+        const controladas = new Set(job.known_accounts.map((n) => n.toLowerCase()));
+        const hechas = new Set();
+        const elegidas = [];
+        for (const e of Array.isArray(entradas) ? entradas : []) {
+            if (!e || typeof e.username !== 'string') continue;
+            const clave = e.username.toLowerCase();
+            if (hechas.has(clave) || !controladas.has(clave)) continue;
+            hechas.add(clave);
+            if (job.options.skip_seen_stories && e.vista === true) continue;
+            elegidas.push(e.username);
+        }
+        return elegidas;
+    }
+
+    // Estado del escaneo (objetos planos: se guarda tal cual en GM_setValue).
+    function feedCrearContexto(job) {
+        return {
+            job,
+            contadores: { stories: 0, posts: 0, nuevas: 0 },
+            stories: [],
+            posts: [],
+            nuevas: [], // toda cuenta desconocida vista; `contada` = suma al límite (no estaba guardada, P2)
+            vistos: {}, // shortcode -> true
+            pasos: 0,
+            sinNovedades: 0,
+        };
+    }
+
+    // Una cuenta suma al límite de stories solo si bajó >= 1 story nueva (decisión 3).
+    function feedRegistrarStory(ctx, username, resumen) {
+        const bajadas = Number(resumen && resumen.downloaded) || 0;
+        if (bajadas < 1) return false;
+        ctx.contadores.stories += 1;
+        ctx.stories.push({
+            username,
+            downloaded: bajadas,
+            skipped: Number(resumen.skipped) || 0,
+            dir: (resumen && resumen.dir) || '',
+        });
+        return true;
+    }
+
+    function feedStoriesLlenas(ctx) {
+        return ctx.contadores.stories >= ctx.job.limits.stories;
+    }
+
+    // Aplica la respuesta de `POST /check` {state, candidate_known} a un post. Devuelve qué pasó:
+    // 'duplicate' | 'downloaded' | 'ignored' | 'added' | 'full' | 'new_account' | 'known_account' | 'seen_again'.
+    function feedRegistrarPost(ctx, post, respuesta) {
+        if (ctx.vistos[post.shortcode]) return 'duplicate';
+        ctx.vistos[post.shortcode] = true;
+        const estado = respuesta && respuesta.state;
+        if (estado === 'downloaded') return 'downloaded';
+        if (estado === 'pending') {
+            if (ctx.contadores.posts >= ctx.job.limits.posts) return 'full';
+            ctx.contadores.posts += 1;
+            ctx.posts.push({ shortcode: post.shortcode, media_id: post.media_id, username: post.username });
+            return 'added';
+        }
+        if (estado !== 'unknown_account') return 'ignored'; // uncontrolled / invalid
+        // Sus posts nunca entran al batch (P3): solo se guarda la cuenta.
+        const clave = post.username.toLowerCase();
+        const previa = ctx.nuevas.find((n) => n.username.toLowerCase() === clave);
+        if (previa) {
+            previa.posts_seen += 1;
+            previa.follow = previa.follow || !!post.follow;
+            return 'seen_again';
+        }
+        const guardada = !!(respuesta && respuesta.candidate_known);
+        if (!guardada && ctx.contadores.nuevas >= ctx.job.limits.new_accounts) return 'full';
+        if (!guardada) ctx.contadores.nuevas += 1;
+        ctx.nuevas.push({
+            username: post.username,
+            example_shortcode: post.shortcode,
+            follow: !!post.follow,
+            posts_seen: 1,
+            contada: !guardada,
+        });
+        return guardada ? 'known_account' : 'new_account';
+    }
+
+    // Un límite a 0 desactiva esa parte (ya está «lleno»).
+    function feedPostsLlenos(ctx) {
+        return ctx.contadores.posts >= ctx.job.limits.posts && ctx.contadores.nuevas >= ctx.job.limits.new_accounts;
+    }
+
+    // Tras UNA pulsación de PageDown: ¿aparecieron posts nuevos?
+    function feedRegistrarPaso(ctx, huboNovedades) {
+        ctx.pasos += 1;
+        ctx.sinNovedades = huboNovedades ? 0 : ctx.sinNovedades + 1;
+    }
+
+    // Motivo de fin del bucle de posts, o null para seguir.
+    function feedMotivoFin(ctx) {
+        if (feedPostsLlenos(ctx)) return 'limits';
+        if (ctx.sinNovedades >= ctx.job.options.no_news_presses) return 'FIN_DEL_FEED';
+        if (ctx.pasos >= ctx.job.options.max_steps) return 'MAX_STEPS';
+        return null;
+    }
+
+    function feedConstruirResultado(ctx, abortado, motivo, iniciadoEn, finalizadoEn) {
+        return {
+            schema: FEED_RESULT_SCHEMA,
+            job_id: ctx.job.job_id,
+            aborted: abortado || null,
+            stopped_by: abortado || motivo || '',
+            started_at: iniciadoEn,
+            finished_at: finalizadoEn,
+            steps: ctx.pasos,
+            stories: ctx.stories,
+            posts: ctx.posts,
+            new_accounts: ctx.nuevas.map((n) => ({
+                username: n.username,
+                example_shortcode: n.example_shortcode,
+                follow: n.follow,
+                posts_seen: n.posts_seen,
+            })),
+        };
+    }
     // <<PURE-CORE-FIN>>
 
     const DELAY_MS = 1000;

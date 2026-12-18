@@ -109,6 +109,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- Sin subir `@version` (feat-gui-59, v5.12.0):
+  - Núcleo puro del feed «Para ti» (`feedNormalizar`, `feedPostDeDatos`, `feedHistoriaDeAria`, `feedElegirStories`, contadores `feedRegistrar*`, `feedMotivoFin`, `feedConstruirResultado`, `FEED_SEL`). Aún sin runner ni botón (fase 3 de `tasks/spikes/spike_foryou_scan.md`).
 - v3.8.0:
   - Feed «Para ti» (feat-gui-53): botón minimalista «Copiar username» (icono de copiar, `inyectarBotonesCopiarFeed`) al final de la botonera de cada post/reel, junto a Compartir. Username desde el aria-label «Compartir publicación de X»; respaldo: primer enlace de perfil del `article`. Se reinyecta con un MutationObserver con debounce.
 - v3.7.0:

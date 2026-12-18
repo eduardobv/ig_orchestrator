@@ -14,6 +14,9 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
     'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
+    'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
+    'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado',
 ];
 const codigo = fuente.slice(inicio, fin) + `\n;({ ${nombres.join(', ')} })`;
 const nucleo = vm.runInNewContext(codigo, {});
@@ -362,6 +365,128 @@ prueba('privada: el resultado lleva private_downloads (vacío por defecto)', () 
     const privadas = { downloaded: [{ url: 'https://www.instagram.com/p/A/', files: ['x/1.jpg'] }],
         failed: [{ url: 'https://www.instagram.com/p/B/', error: 'HTTP 404' }] };
     assert.deepStrictEqual(plano(nucleo.jobCuentaAResultado({ username: 'x', privadas }).private_downloads), privadas);
+});
+
+// ---- Feed «Para ti» (feat-gui-59, fase 1) ----
+const feedJob = (extra = {}) => nucleo.feedNormalizar({
+    schema: 'ig-feed-job/1', job_id: 'f1', limits: { stories: 2, posts: 2, new_accounts: 1 },
+    options: {}, known_accounts: ['ana', 'Bea', 'ANA', 'mal nombre'], ...extra,
+}).job;
+
+prueba('feed: job normalizado con topes y valores por defecto del spike', () => {
+    const r = nucleo.feedNormalizar({ schema: 'ig-feed-job/1', job_id: 'f1', limits: { stories: 99999, posts: -4 },
+        options: { no_news_presses: 0, max_steps: 99999 }, known_accounts: ['ana', 'ANA', 'x y', 5] });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(plano(r.job.limits), { stories: 500, posts: 0, new_accounts: 10 });
+    assert.strictEqual(r.job.options.no_news_presses, 1);
+    assert.strictEqual(r.job.options.max_steps, 2000);
+    assert.strictEqual(r.job.options.skip_seen_stories, true);
+    assert.strictEqual(r.job.options.wait_new_s, 4);
+    assert.deepStrictEqual(plano(r.job.known_accounts), ['ana']);
+    const def = nucleo.feedNormalizar({ schema: 'ig-feed-job/1', job_id: 'f1' }).job;
+    assert.strictEqual(def.options.no_news_presses, 5);
+    assert.strictEqual(def.options.max_steps, 200);
+    assert.strictEqual(nucleo.feedNormalizar({ schema: 'ig-scan-job/1', job_id: 'x' }).ok, false);
+    assert.strictEqual(nucleo.feedNormalizar({ schema: 'ig-feed-job/1' }).ok, false);
+});
+
+prueba('feed: post desde datos del DOM (reel como /p/, respaldo de username, anuncio)', () => {
+    const p = nucleo.feedPostDeDatos({ enlaces: ['/p/DgfFo15IUf8/', '/p/DgfFo15IUf8/liked_by/'],
+        ariaCompartir: 'Compartir publicación de murbovision', enlacesPerfil: [], botonSeguir: true });
+    assert.deepStrictEqual(plano(p), { shortcode: 'DgfFo15IUf8', media_id: '4043975787280418812',
+        username: 'murbovision', follow: true });
+    const r = nucleo.feedPostDeDatos({ enlaces: ['https://www.instagram.com/reel/DJryedPJmGk/'],
+        ariaCompartir: '', enlacesPerfil: ['/explore/', '/p/', '/ana.b/'] });
+    assert.strictEqual(r.username, 'ana.b');
+    assert.strictEqual(r.media_id, '3633219519706980772');
+    assert.strictEqual(r.follow, false);
+    assert.strictEqual(nucleo.feedPostDeDatos({ enlaces: ['https://facebook.com/ads/ig_redirect'] }), null);
+    assert.strictEqual(nucleo.feedPostDeDatos({ enlaces: ['/p/DgfFo15IUf8/'], ariaCompartir: '', enlacesPerfil: [] }), null);
+    assert.strictEqual(nucleo.feedPostDeDatos(null), null);
+});
+
+prueba('feed: aria-label de la bandeja y selección de stories', () => {
+    assert.deepStrictEqual(plano(nucleo.feedHistoriaDeAria('Historia de ana, no vista')), { username: 'ana', vista: false });
+    assert.deepStrictEqual(plano(nucleo.feedHistoriaDeAria('Historia de bea, vista')), { username: 'bea', vista: true });
+    assert.strictEqual(nucleo.feedHistoriaDeAria('Otra cosa'), null);
+    const entradas = [{ username: 'ana', vista: false }, { username: 'bea', vista: true },
+        { username: 'zed', vista: false }, { username: 'ANA', vista: false }, { username: 'ok', vista: null }];
+    const job = feedJob({ known_accounts: ['ana', 'bea', 'ok'] });
+    assert.deepStrictEqual(plano(nucleo.feedElegirStories(entradas, job)), ['ana', 'ok']);
+    const todas = feedJob({ known_accounts: ['ana', 'bea', 'ok'], options: { skip_seen_stories: false } });
+    assert.deepStrictEqual(plano(nucleo.feedElegirStories(entradas, todas)), ['ana', 'bea', 'ok']);
+});
+
+prueba('feed: stories solo cuentan si bajó alguna', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob());
+    assert.strictEqual(nucleo.feedRegistrarStory(ctx, 'ana', { downloaded: 0, skipped: 4 }), false);
+    assert.strictEqual(nucleo.feedStoriesLlenas(ctx), false);
+    assert.strictEqual(nucleo.feedRegistrarStory(ctx, 'ana', { downloaded: 3, skipped: 1, dir: 'ana/story' }), true);
+    assert.strictEqual(nucleo.feedRegistrarStory(ctx, 'bea', { downloaded: 1 }), true);
+    assert.strictEqual(nucleo.feedStoriesLlenas(ctx), true);
+    assert.deepStrictEqual(plano(ctx.stories.map((s) => s.username)), ['ana', 'bea']);
+});
+
+prueba('feed: contadores independientes de posts y cuentas nuevas', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob()); // posts 2, cuentas nuevas 1
+    const post = (sc, u) => ({ shortcode: sc, media_id: '1', username: u, follow: false });
+    const reg = (sc, u, state, extra = {}) => nucleo.feedRegistrarPost(ctx, post(sc, u), { state, ...extra });
+    assert.strictEqual(reg('AAAAAAAAAAA', 'ana', 'downloaded'), 'downloaded');
+    assert.strictEqual(reg('AAAAAAAAAAA', 'ana', 'pending'), 'duplicate'); // mismo shortcode: no se re-evalúa
+    assert.strictEqual(reg('BBBBBBBBBBB', 'ana', 'pending'), 'added');
+    assert.strictEqual(reg('CCCCCCCCCCC', 'off', 'uncontrolled'), 'ignored');
+    assert.strictEqual(reg('DDDDDDDDDDD', 'nova', 'unknown_account'), 'new_account');
+    assert.strictEqual(reg('EEEEEEEEEEE', 'nova', 'unknown_account'), 'seen_again'); // varios posts = 1 cuenta
+    assert.strictEqual(reg('FFFFFFFFFFF', 'otra', 'unknown_account'), 'full'); // límite de cuentas lleno
+    assert.strictEqual(reg('GGGGGGGGGGG', 'guardada', 'unknown_account', { candidate_known: true }), 'known_account');
+    assert.deepStrictEqual(plano(ctx.contadores), { stories: 0, posts: 1, nuevas: 1 });
+    assert.strictEqual(nucleo.feedPostsLlenos(ctx), false); // faltan posts
+    assert.strictEqual(reg('HHHHHHHHHHH', 'bea', 'pending'), 'added');
+    assert.strictEqual(reg('IIIIIIIIIII', 'bea', 'pending'), 'full'); // ya hay 2 posts
+    assert.strictEqual(nucleo.feedPostsLlenos(ctx), true);
+    assert.strictEqual(nucleo.feedMotivoFin(ctx), 'limits');
+    // las cuentas nuevas ya guardadas se informan (suben times_seen) pero no suman; sus posts no entran
+    assert.deepStrictEqual(plano(ctx.nuevas.map((n) => [n.username, n.contada, n.posts_seen])),
+        [['nova', true, 2], ['guardada', false, 1]]);
+    assert.deepStrictEqual(plano(ctx.posts.map((p) => p.username)), ['ana', 'bea']);
+});
+
+prueba('feed: fin por FIN_DEL_FEED, MAX_STEPS y límites a 0', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob({ options: { no_news_presses: 3, max_steps: 6 } }));
+    assert.strictEqual(nucleo.feedMotivoFin(ctx), null);
+    nucleo.feedRegistrarPaso(ctx, false);
+    nucleo.feedRegistrarPaso(ctx, false);
+    nucleo.feedRegistrarPaso(ctx, true); // una novedad reinicia la cuenta
+    assert.strictEqual(ctx.sinNovedades, 0);
+    nucleo.feedRegistrarPaso(ctx, false);
+    nucleo.feedRegistrarPaso(ctx, false);
+    assert.strictEqual(nucleo.feedMotivoFin(ctx), null);
+    nucleo.feedRegistrarPaso(ctx, false);
+    assert.strictEqual(nucleo.feedMotivoFin(ctx), 'FIN_DEL_FEED'); // 3 seguidas
+    const tope = nucleo.feedCrearContexto(feedJob({ options: { no_news_presses: 50, max_steps: 2 } }));
+    nucleo.feedRegistrarPaso(tope, true);
+    nucleo.feedRegistrarPaso(tope, true);
+    assert.strictEqual(nucleo.feedMotivoFin(tope), 'MAX_STEPS');
+    const sinPosts = nucleo.feedCrearContexto(feedJob({ limits: { stories: 5, posts: 0, new_accounts: 0 } }));
+    assert.strictEqual(nucleo.feedMotivoFin(sinPosts), 'limits'); // solo stories: no hay bucle de posts
+});
+
+prueba('feed: resultado ig-feed-result/1 (sin campos internos)', () => {
+    const ctx = nucleo.feedCrearContexto(feedJob());
+    nucleo.feedRegistrarStory(ctx, 'ana', { downloaded: 2, skipped: 0, dir: 'ana/story' });
+    nucleo.feedRegistrarPost(ctx, { shortcode: 'BBBBBBBBBBB', media_id: '77', username: 'ana', follow: false }, { state: 'pending' });
+    nucleo.feedRegistrarPost(ctx, { shortcode: 'DDDDDDDDDDD', media_id: '5', username: 'nova', follow: true }, { state: 'unknown_account' });
+    nucleo.feedRegistrarPaso(ctx, true);
+    const r = plano(nucleo.feedConstruirResultado(ctx, null, 'limits', '2026-12-18T12:00:00', '2026-12-18T12:05:00'));
+    assert.strictEqual(r.schema, 'ig-feed-result/1');
+    assert.strictEqual(r.aborted, null);
+    assert.strictEqual(r.stopped_by, 'limits');
+    assert.strictEqual(r.steps, 1);
+    assert.deepStrictEqual(r.posts, [{ shortcode: 'BBBBBBBBBBB', media_id: '77', username: 'ana' }]);
+    assert.deepStrictEqual(r.new_accounts, [{ username: 'nova', example_shortcode: 'DDDDDDDDDDD', follow: true, posts_seen: 1 }]);
+    const parada = plano(nucleo.feedConstruirResultado(ctx, 'user_stop', null, 'a', 'b'));
+    assert.strictEqual(parada.aborted, 'user_stop');
+    assert.strictEqual(parada.stopped_by, 'user_stop');
 });
 
 console.log(`\n${pruebas} pruebas OK`);

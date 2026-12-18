@@ -1,0 +1,445 @@
+"""Scan of the Instagram «Para ti» feed (feat-gui-59, phase 1 of ``tasks/spikes/spike_foryou_scan.md``).
+
+Pure logic, no Tk and no network: the ``ig-feed-job/1`` the userscript will read, the
+``ig-feed-result/1`` it will return, the live post check the bridge will serve (``POST /check``, phase 2),
+the table of candidate accounts and the conversion of a feed result to an ``ig-scan-result/1`` (so the
+existing ``plan_import`` / ``build_draft`` / scan modal can be reused).
+
+Every media id travels as a **string** (ids exceed 2**53).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+from pathlib import Path
+from sqlite3 import Connection
+
+from ig_orchestrator.chrome_scan.job import JobOptions, _is_excluded_folder, _stamp
+from ig_orchestrator.chrome_scan.result import (
+    RESULT_SCHEMA,
+    _completed_media_ids,
+    _disk_ids,
+    on_disk,
+    shortcode_to_media_id,
+)
+
+FEED_JOB_SCHEMA = "ig-feed-job/1"
+FEED_RESULT_SCHEMA = "ig-feed-result/1"
+MAX_LIMIT = 500
+DEFAULT_NO_NEWS_PRESSES = 5  # K: consecutive PageDown presses without new posts = end of feed
+DEFAULT_MAX_STEPS = 200  # hard cap of PageDown presses
+DEFAULT_WAIT_NEW_S = 4  # T: seconds to wait for new articles after one press
+NORMAL_ENDS = ("limits", "FIN_DEL_FEED", "MAX_STEPS")  # any other ``stopped_by`` is an abort reason
+
+# States of ``check_posts`` (the bridge answers one per post).
+STATE_DOWNLOADED = "downloaded"
+STATE_PENDING = "pending"
+STATE_UNKNOWN = "unknown_account"  # username not in the catalog: only the account is saved (P3)
+STATE_UNCONTROLLED = "uncontrolled"  # in the catalog but not ENABLED / in an excluded folder: ignored
+STATE_INVALID = "invalid"
+
+CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED = "NEW", "APPROVED", "DISMISSED"
+CANDIDATE_STATUSES = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED)
+
+_USERNAME = re.compile(r"^[A-Za-z0-9._]{1,30}$")
+_SHORTCODE = re.compile(r"^[A-Za-z0-9_-]{11,64}$")
+_DIGITS = re.compile(r"^\d+$")
+
+
+class FeedError(ValueError):
+    """The text is not a valid ``ig-feed-result/1``."""
+
+
+def _clamp(value: object, default: int, low: int, high: int) -> int:
+    try:
+        number = int(value)  # type: ignore[call-overload]
+    except (TypeError, ValueError):
+        number = default
+    return max(low, min(high, number))
+
+
+@dataclass(frozen=True, slots=True)
+class FeedLimits:
+    """Independent counters of the scan (a limit of 0 switches that part off)."""
+
+    stories: int = 10  # accounts with stories really downloaded
+    posts: int = 20  # not-downloaded posts/reels of controlled accounts
+    new_accounts: int = 10  # accounts never seen (not in the app, not saved as candidates)
+    skip_seen_stories: bool = True  # P7: skip accounts whose tray button says the story was seen
+    no_news_presses: int = DEFAULT_NO_NEWS_PRESSES
+    max_steps: int = DEFAULT_MAX_STEPS
+    wait_new_s: int = DEFAULT_WAIT_NEW_S
+
+    def clamped(self) -> "FeedLimits":
+        return FeedLimits(
+            stories=_clamp(self.stories, 10, 0, MAX_LIMIT),
+            posts=_clamp(self.posts, 20, 0, MAX_LIMIT),
+            new_accounts=_clamp(self.new_accounts, 10, 0, MAX_LIMIT),
+            skip_seen_stories=bool(self.skip_seen_stories),
+            no_news_presses=_clamp(self.no_news_presses, DEFAULT_NO_NEWS_PRESSES, 1, 50),
+            max_steps=_clamp(self.max_steps, DEFAULT_MAX_STEPS, 1, 2000),
+            wait_new_s=_clamp(self.wait_new_s, DEFAULT_WAIT_NEW_S, 1, 30),
+        )
+
+
+@dataclass(slots=True)
+class FeedJobPlan:
+    limits: FeedLimits
+    options: JobOptions = field(default_factory=JobOptions)  # only the speed fields are used
+    known_accounts: list[str] = field(default_factory=list)  # controlled usernames
+    job_id: str = ""
+    created_at: str = ""
+
+    def to_dict(self) -> dict:
+        limits, options = self.limits, self.options
+        return {
+            "schema": FEED_JOB_SCHEMA,
+            "job_id": self.job_id,
+            "created_at": self.created_at,
+            "limits": {"stories": limits.stories, "posts": limits.posts, "new_accounts": limits.new_accounts},
+            "options": {
+                "skip_seen_stories": limits.skip_seen_stories,
+                "no_news_presses": limits.no_news_presses,
+                "max_steps": limits.max_steps,
+                "wait_new_s": limits.wait_new_s,
+                "delay_between_accounts_s": list(options.delay_between_accounts_s),
+                "delay_between_steps_ms": list(options.delay_between_steps_ms),
+                "speed_mode": options.speed_mode,
+            },
+            "known_accounts": list(self.known_accounts),
+        }
+
+
+def controlled_usernames(connection: Connection) -> list[str]:
+    """Accounts the app controls: ENABLED and outside ``07.QUARANTINE`` / ``-Deleted`` / ``-Inactive``.
+
+    Same status and folder rules as ``plan_job``. Unlike it, files on disk are not required: the feed needs
+    no cutoff, a post is judged against ``media_index`` and the batch history.
+    """
+
+    rows = connection.execute(
+        """
+        SELECT a.username, COALESCE(f.full_path, '')
+        FROM catalog_accounts a
+        JOIN catalog_account_statuses s ON s.id = a.status_id
+        LEFT JOIN catalog_folders f ON f.id = a.folder_id
+        WHERE s.code = 'ENABLED'
+        """
+    ).fetchall()
+    names = {str(r[0]) for r in rows if not _is_excluded_folder(str(r[1]))}
+    return sorted(names, key=str.casefold)
+
+
+def plan_feed_job(
+    connection: Connection,
+    limits: FeedLimits | None = None,
+    options: JobOptions | None = None,
+    *,
+    now: datetime | None = None,
+) -> FeedJobPlan:
+    now = now or datetime.now(timezone.utc)
+    return FeedJobPlan(
+        limits=(limits or FeedLimits()).clamped(),
+        options=replace(options or JobOptions()),
+        known_accounts=controlled_usernames(connection),
+        **_stamp(now, "feed"),
+    )
+
+
+def save_feed_job_file(plan: FeedJobPlan, directory: Path) -> tuple[Path, str]:
+    """Write ``<job_id>.json`` in ``data/chrome_jobs`` and return it with the JSON text."""
+
+    text = json.dumps(plan.to_dict(), ensure_ascii=False, indent=2)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{plan.job_id}.json"
+    path.write_text(text, encoding="utf-8")
+    return path, text
+
+
+# --------------------------------------------------------------------------- live post check (§6-B)
+
+
+def check_posts(
+    connection: Connection,
+    posts: list[dict],
+    *,
+    controlled: set[str] | None = None,
+) -> list[dict]:
+    """State of each ``{shortcode, username}`` with the same rules as ``plan_import``.
+
+    ``downloaded``: the post is COMPLETED in a batch of the account, or its id (or a carousel's slides, 180 s
+    window) is in ``media_index``. ``pending``: controlled account, not downloaded. ``unknown_account``:
+    the username is not in the catalog (its answer also carries ``candidate_known``: already saved as a
+    candidate, so it must not count again, P2). ``uncontrolled``: in the catalog but not controlled.
+    """
+
+    names = {n.casefold() for n in (controlled if controlled is not None else controlled_usernames(connection))}
+    candidates = candidate_usernames(connection)
+    cache: dict[str, tuple[set[int], list[int], set[int]]] = {}
+    answers: list[dict] = []
+    for post in posts:
+        shortcode = str(post.get("shortcode") or "")
+        username = str(post.get("username") or "")
+        answer: dict = {"shortcode": shortcode, "state": STATE_INVALID}
+        if not _SHORTCODE.match(shortcode) or not _USERNAME.match(username):
+            answers.append(answer)
+            continue
+        try:
+            media_id = shortcode_to_media_id(shortcode[:11])  # long (private) codes: id in the first 11
+        except ValueError:
+            answers.append(answer)
+            continue
+        key = username.casefold()
+        if key in names:
+            if key not in cache:
+                ids, _owner, publications = _disk_ids(connection, username)
+                cache[key] = (ids, publications, _completed_media_ids(connection, username))
+            ids, publications, completed = cache[key]
+            done = media_id in completed or on_disk(media_id, ids, publications)
+            answer["state"] = STATE_DOWNLOADED if done else STATE_PENDING
+        elif connection.execute(
+            "SELECT 1 FROM catalog_accounts WHERE username = ? COLLATE NOCASE", (username,)
+        ).fetchone():
+            answer["state"] = STATE_UNCONTROLLED
+        else:
+            answer["state"] = STATE_UNKNOWN
+            answer["candidate_known"] = key in candidates
+        answers.append(answer)
+    return answers
+
+
+# --------------------------------------------------------------------------- result
+
+
+@dataclass(slots=True)
+class FeedStory:
+    username: str
+    downloaded: int = 0
+    skipped: int = 0
+    dir: str = ""
+
+
+@dataclass(slots=True)
+class FeedPost:
+    shortcode: str
+    media_id: str
+    username: str
+
+
+@dataclass(slots=True)
+class FeedNewAccount:
+    username: str
+    example_shortcode: str = ""
+    follow: bool = False  # the feed showed a «Seguir» button (extra data only, P1)
+    posts_seen: int = 1
+
+
+@dataclass(slots=True)
+class FeedResult:
+    job_id: str
+    aborted: str | None
+    stopped_by: str
+    started_at: str
+    finished_at: str
+    stories: list[FeedStory] = field(default_factory=list)
+    posts: list[FeedPost] = field(default_factory=list)  # pending posts of controlled accounts
+    new_accounts: list[FeedNewAccount] = field(default_factory=list)  # every unknown account seen
+    steps: int = 0
+
+
+def parse_feed_result(text: str) -> FeedResult:
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError) as exc:
+        raise FeedError(f"JSON inválido: {exc}") from exc
+    if not isinstance(data, dict) or data.get("schema") != FEED_RESULT_SCHEMA:
+        raise FeedError(f"Esquema desconocido (se esperaba {FEED_RESULT_SCHEMA})")
+    job_id = data.get("job_id")
+    if not isinstance(job_id, str) or not job_id or re.search(r"[\\/]|\.\.", job_id):
+        raise FeedError("job_id ausente o inválido")
+    for key in ("stories", "posts", "new_accounts"):
+        if not isinstance(data.get(key, []), list):
+            raise FeedError(f"{key} debe ser una lista")
+    aborted = data.get("aborted")
+    result = FeedResult(
+        job_id=job_id,
+        aborted=str(aborted) if aborted else None,
+        stopped_by=str(data.get("stopped_by") or (aborted or "")),
+        started_at=str(data.get("started_at") or ""),
+        finished_at=str(data.get("finished_at") or ""),
+        steps=_clamp(data.get("steps"), 0, 0, 10_000_000),
+    )
+    for raw in data.get("stories") or []:
+        username = _username(raw, "stories")
+        result.stories.append(
+            FeedStory(
+                username=username,
+                downloaded=_clamp(raw.get("downloaded"), 0, 0, 100_000),
+                skipped=_clamp(raw.get("skipped"), 0, 0, 100_000),
+                dir=str(raw.get("dir") or ""),
+            )
+        )
+    seen: set[str] = set()
+    for raw in data.get("posts") or []:
+        username = _username(raw, "posts")
+        shortcode = str(raw.get("shortcode") or "")
+        media_id = raw.get("media_id")
+        if not _SHORTCODE.match(shortcode):
+            raise FeedError(f"posts: shortcode inválido: {shortcode!r}")
+        if isinstance(media_id, bool) or not isinstance(media_id, str) or not _DIGITS.match(media_id):
+            raise FeedError(f"posts.{shortcode}.media_id debe ser string numérico (los ids superan 2^53)")
+        if shortcode in seen:
+            continue
+        seen.add(shortcode)
+        result.posts.append(FeedPost(shortcode=shortcode, media_id=media_id, username=username))
+    names: set[str] = set()
+    for raw in data.get("new_accounts") or []:
+        username = _username(raw, "new_accounts")
+        if username.casefold() in names:
+            continue
+        names.add(username.casefold())
+        result.new_accounts.append(
+            FeedNewAccount(
+                username=username,
+                example_shortcode=_optional_shortcode(raw.get("example_shortcode")),
+                follow=bool(raw.get("follow")),
+                posts_seen=_clamp(raw.get("posts_seen"), 1, 1, 100_000),
+            )
+        )
+    return result
+
+
+def _username(raw: object, where: str) -> str:
+    if not isinstance(raw, dict) or not isinstance(raw.get("username"), str):
+        raise FeedError(f"{where}: entrada sin username")
+    username = raw["username"].strip()
+    if not _USERNAME.match(username):
+        raise FeedError(f"{where}: username inválido: {username!r}")
+    return username
+
+
+def _optional_shortcode(value: object) -> str:
+    return value if isinstance(value, str) and _SHORTCODE.match(value) else ""
+
+
+def to_scan_result(feed: FeedResult) -> dict:
+    """``ig-scan-result/1`` (as a dict) of the controlled accounts of a feed result.
+
+    Stories first, then posts, each account once; posts only of controlled accounts (the script already left
+    the rest out). Reuse it with ``result.parse_result(json.dumps(...))`` → ``plan_import`` → ``build_draft``.
+    """
+
+    entries: dict[str, dict] = {}
+
+    def entry(username: str) -> dict:
+        key = username.casefold()
+        if key not in entries:
+            entries[key] = {
+                "username": username,
+                "status": "OK",
+                "owner_id_seen": "",
+                "current_username": None,
+                "urls": [],
+                "newest_media_id": None,
+                "pages_scanned": 0,
+                "stories": {"downloaded": 0, "skipped": 0, "dir": None},
+                "liked": False,
+                "gaps": [],
+                "notes": ["Feed «Para ti»"],
+                "private_downloads": {"downloaded": [], "failed": []},
+            }
+        return entries[key]
+
+    for story in feed.stories:
+        item = entry(story.username)
+        item["stories"] = {
+            "downloaded": item["stories"]["downloaded"] + story.downloaded,
+            "skipped": item["stories"]["skipped"] + story.skipped,
+            "dir": story.dir or item["stories"]["dir"],
+        }
+    for post in feed.posts:
+        item = entry(post.username)
+        item["urls"].append(f"https://www.instagram.com/p/{post.shortcode}/")  # reels also come as /p/ (P5)
+        if item["newest_media_id"] is None or int(post.media_id) > int(item["newest_media_id"]):
+            item["newest_media_id"] = post.media_id
+    return {
+        "schema": RESULT_SCHEMA,
+        "job_id": feed.job_id,
+        "aborted": feed.aborted,
+        "started_at": feed.started_at,
+        "finished_at": feed.finished_at,
+        "accounts": list(entries.values()),
+    }
+
+
+# --------------------------------------------------------------------------- candidate accounts
+
+
+def candidate_usernames(connection: Connection) -> set[str]:
+    """Casefolded usernames already saved as candidates, in any state (P2: they do not count again)."""
+
+    return {str(r[0]).casefold() for r in connection.execute("SELECT username FROM feed_candidate_accounts")}
+
+
+def save_candidates(connection: Connection, feed: FeedResult, *, now: datetime | None = None) -> list[str]:
+    """Store the unknown accounts of a result; returns the usernames saved for the first time.
+
+    A known candidate (any state) only gets ``times_seen`` / ``last_seen_at`` updated; its state is never
+    changed here, so a dismissed account does not come back.
+    """
+
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+    created: list[str] = []
+    for account in feed.new_accounts:
+        row = connection.execute(
+            "SELECT id FROM feed_candidate_accounts WHERE username = ? COLLATE NOCASE", (account.username,)
+        ).fetchone()
+        if row is None:
+            example = account.example_shortcode
+            connection.execute(
+                """
+                INSERT INTO feed_candidate_accounts
+                    (username, status, times_seen, example_shortcode, example_url, follow_seen,
+                     first_seen_at, last_seen_at, first_run_job_id, last_run_job_id)
+                VALUES (?, 'NEW', ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    account.username,
+                    account.posts_seen,
+                    example,
+                    f"https://www.instagram.com/p/{example}/" if example else "",
+                    int(account.follow),
+                    stamp,
+                    stamp,
+                    feed.job_id,
+                    feed.job_id,
+                ),
+            )
+            created.append(account.username)
+        else:
+            connection.execute(
+                """
+                UPDATE feed_candidate_accounts
+                SET times_seen = times_seen + ?, last_seen_at = ?, last_run_job_id = ?,
+                    follow_seen = MAX(follow_seen, ?),
+                    example_shortcode = CASE WHEN example_shortcode = '' THEN ? ELSE example_shortcode END,
+                    example_url = CASE WHEN example_url = '' AND ? <> ''
+                                       THEN 'https://www.instagram.com/p/' || ? || '/' ELSE example_url END
+                WHERE id = ?
+                """,
+                (
+                    account.posts_seen,
+                    stamp,
+                    feed.job_id,
+                    int(account.follow),
+                    account.example_shortcode,
+                    account.example_shortcode,
+                    account.example_shortcode,
+                    row[0],
+                ),
+            )
+    connection.commit()
+    return created

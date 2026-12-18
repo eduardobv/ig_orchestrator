@@ -1,5 +1,27 @@
 # Changelog
 
+## v5.12.0 - feat: escaneo del feed «Para ti», fase 1: contrato y núcleo puro (feat-gui-59)
+
+Fecha: 2026-12-18 · Rama: `master`
+
+Fase 1 de 5 de `tasks/spikes/spike_foryou_scan.md`. **Sin cambios visibles**: no hay menú, puente, runner ni botón todavía (fases 2–5).
+
+### Añadido
+* `chrome_scan/feed.py`: contratos **`ig-feed-job/1`** (`plan_feed_job`, `save_feed_job_file`) e **`ig-feed-result/1`** (`parse_feed_result`); `check_posts` (estado `downloaded`/`pending`/`unknown_account`/`uncontrolled`/`invalid` por post, con la lógica de `plan_import`: `media_index` + `batch_urls COMPLETED` + carruseles de 180 s); `to_scan_result` (feed → `ig-scan-result/1`, reutiliza `plan_import`/`build_draft`); `save_candidates`/`candidate_usernames`.
+* Tabla `feed_candidate_accounts` (NEW/APPROVED/DISMISSED, `times_seen`, post de ejemplo, «Seguir» visto) creada con `ensure_chrome_scan_schema` (sin subir `user_version`).
+* Núcleo puro del userscript (`feedNormalizar`, `feedPostDeDatos`, `feedHistoriaDeAria`, `feedElegirStories`, `feedCrearContexto`, `feedRegistrarStory`/`Post`/`Paso`, `feedMotivoFin`, `feedConstruirResultado`, constante `FEED_SEL`). Aún no lo llama el runner; `@version` del script sin cambio (3.8.0).
+
+### Decisiones al implementar
+* Cuenta **controlada** = ENABLED fuera de `07.QUARANTINE`/`-Deleted`/`-Inactive` (reglas de `plan_job`) **sin exigir ficheros en disco** (el feed no usa corte).
+* `check_posts` añade el estado `uncontrolled` (en el catálogo pero no controlada: ni se descarga ni cuenta como nueva) y `candidate_known` en `unknown_account` (P2: una candidata ya guardada no suma).
+* El resultado lista **todas** las cuentas desconocidas vistas; `save_candidates` solo inserta las nunca vistas y a las conocidas les sube `times_seen` sin tocar su estado (una descartada no vuelve).
+
+### Archivos
+Nuevos: `chrome_scan/feed.py`, `tests/chrome_scan/test_feed.py`, `tasks/done/v5/feat-gui-59.md`. Modificados: `chrome_scan/schema.py`, `userscript/tampermonkey-save-url.js` (núcleo puro), `userscript/tests/test_pure_core.js`, documentación y versión.
+
+### Pruebas
+`python -m pytest -q`: 1131 passed, 1 skipped; `node --check` y `node userscript/tests/test_pure_core.js`: 36 OK. El DOM real del feed no se probó (fase 3).
+
 ## v5.11.0 - feat: flujo automático escanear → crear lote → ejecutar (feat-gui-58)
 
 Fecha: 2026-12-17 · Rama: `master`

@@ -52,5 +52,20 @@ def ensure_chrome_scan_schema(connection: Connection) -> None:
             finished_at TEXT,
             aborted TEXT
         );
+        -- «Posibles cuentas a seguir» of the «Para ti» feed scan (feat-gui-59).
+        CREATE TABLE IF NOT EXISTS feed_candidate_accounts (
+            id INTEGER PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            status TEXT NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'APPROVED', 'DISMISSED')),
+            times_seen INTEGER NOT NULL DEFAULT 1,
+            example_shortcode TEXT NOT NULL DEFAULT '',
+            example_url TEXT NOT NULL DEFAULT '',
+            follow_seen INTEGER NOT NULL DEFAULT 0,
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            first_run_job_id TEXT,
+            last_run_job_id TEXT,
+            decided_at TEXT
+        );
         """
     )
