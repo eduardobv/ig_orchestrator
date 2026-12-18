@@ -45,8 +45,8 @@ from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import _instagram_profile_url, _open_chrome_tab
 from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
 
-COLUMNS = ("tick", "username", "status", "hint", "seen", "follow", "last", "example")
-WIDTHS = {"tick": 34, "username": 160, "status": 90, "hint": 330, "seen": 80, "follow": 70, "last": 130, "example": 260}
+COLUMNS = ("tick", "username", "status", "batch", "hint", "seen", "follow", "last", "example")
+WIDTHS = {"tick": 34, "username": 160, "status": 90, "batch": 150, "hint": 330, "seen": 80, "follow": 70, "last": 130, "example": 260}
 CENTERED = ("tick", "seen", "follow")
 FILTERS = (CANDIDATE_NEW, CANDIDATE_APPROVED, CANDIDATE_DISMISSED, CANDIDATE_RENAMED, "ALL")
 INFO = "#333333"
@@ -74,6 +74,7 @@ def row_values(account: CandidateAccount, hint: CandidateHint | None = None, tic
         tick_text(account, ticked),
         account.username,
         t(f"cand.status.{account.status}"),
+        account.batch_name,
         hint_text(account, hint),
         str(account.times_seen),
         t("cand.yes") if account.follow_seen else "",
@@ -241,6 +242,8 @@ class CandidatesDialog:
         self.ticked.symmetric_difference_update({key})
         if key in self.ticked and account.origin == ORIGIN_CATALOG:
             self.say(t("cand.tick_catalog", account=account.username), WARN)
+        elif key in self.ticked and account.batch_id is not None:
+            self.say(t("cand.tick_batched", account=account.username, name=account.batch_name), WARN)
         self.redraw_ticks()
 
     def on_click(self, event: tk.Event) -> str | None:

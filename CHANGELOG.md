@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.22.0 - feat: crear el lote de cuentas nuevas desde el escaneo (feat-gui-69)
+
+Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 4 (última) de `tasks/spikes/spike_new_accounts_scan.md`
+
+### Añadido
+* **Crear lote** en la ventana *Escaneo de cuentas nuevas*: nombre propuesto `Chrome_<fecha>_NEWS` (con sufijo `_2`… si existe), botón **Crear lote con las marcadas** y **Abrir lote** (`app._load_persisted_draft`, como el diálogo de escaneo). `newaccounts.build_newscan_draft` crea un `AccountDraft` **cuenta nueva** por fila completa (`owner_id`, `start_init_date` = primer post, `destination_path` = ruta de la fila —la carpeta contenedora, igual que el campo *Ruta* de «New account»—, stories off) con las URLs de posts y reels más nuevas primero y luego los highlights; `save_batch_draft` registra cada cuenta en el catálogo (`account_history`) al guardar, sin otro camino. Se filtran las URLs ya COMPLETADAS en otros lotes (`batch_urls`); una cuenta sin URLs nuevas se deja fuera y se avisa.
+* **Candidatas tratadas:** `feed_candidate_accounts.batch_id`/`batch_name` (columnas añadidas solas, también a tablas antiguas). `mark_candidates_batched`: una candidata `NEW` pasa a `APPROVED` y sale de *Pendientes*; descartadas/renombradas conservan su estado. *Posibles cuentas a seguir* muestra la columna **Lote**; una candidata ya en un lote no se marca con *Marcar visibles*. Se reutiliza `APPROVED` + marca de lote en vez de un estado `ADDED` (evita reconstruir la tabla).
+* Las filas del escaneo que entraron en un lote pasan a azul y no se pueden marcar otra vez.
+
+### Archivos
+Nuevos: `tests/chrome_scan/test_newscan_batch.py`, `tasks/done/v5/feat-gui-69.md`. Modificados: `chrome_scan/newaccounts.py`, `feed.py`, `schema.py`, `gui/chrome_scan/newscan_dialog.py`, `candidates_dialog.py`, `locales/es.json`/`en.json`, docs.
+
+### Pruebas
+`python -m pytest -q` (1205 OK; el lote se crea contra una base SQLite real con `save_batch_draft` y se comprueba el registro en el catálogo). No probado de punta a punta con el script en Chrome real ni con `G:` real. Fuera de alcance (spike): flujo automático opcional «escanear → lote → ejecutar» y descarga de highlights desde Chrome.
+
 ## v5.21.0 - feat: ventana «Escaneo de cuentas nuevas» con verificación (feat-gui-68)
 
 Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 3 de `tasks/spikes/spike_new_accounts_scan.md`

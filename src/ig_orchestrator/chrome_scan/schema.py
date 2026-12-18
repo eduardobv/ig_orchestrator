@@ -21,7 +21,9 @@ _CANDIDATES_SQL = """
         first_run_job_id TEXT,
         last_run_job_id TEXT,
         decided_at TEXT,
-        origin TEXT NOT NULL DEFAULT 'UNKNOWN'
+        origin TEXT NOT NULL DEFAULT 'UNKNOWN',
+        batch_id INTEGER,
+        batch_name TEXT NOT NULL DEFAULT ''
     );
 """
 
@@ -34,6 +36,7 @@ def _ensure_candidates(connection: Connection) -> None:
         connection.executescript(_CANDIDATES_SQL)
         return
     if "RENAMED" in str(row[0]):
+        _add_batch_columns(connection)
         return
     connection.executescript(
         "ALTER TABLE feed_candidate_accounts RENAME TO feed_candidate_accounts_old;"
@@ -48,6 +51,16 @@ def _ensure_candidates(connection: Connection) -> None:
         DROP TABLE feed_candidate_accounts_old;
         """
     )
+
+
+def _add_batch_columns(connection: Connection) -> None:
+    """feat-gui-69: the batch an approved candidate went into (it leaves the «pending» list but keeps its state)."""
+
+    columns = {str(r[1]) for r in connection.execute("PRAGMA table_info(feed_candidate_accounts)")}
+    if "batch_id" not in columns:
+        connection.execute("ALTER TABLE feed_candidate_accounts ADD COLUMN batch_id INTEGER")
+    if "batch_name" not in columns:
+        connection.execute("ALTER TABLE feed_candidate_accounts ADD COLUMN batch_name TEXT NOT NULL DEFAULT ''")
 
 
 def ensure_chrome_scan_schema(connection: Connection) -> None:

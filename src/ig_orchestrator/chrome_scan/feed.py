@@ -656,6 +656,8 @@ class CandidateAccount:
     decided_at: str
     origin: str = ORIGIN_UNKNOWN
     example_shortcode: str = ""
+    batch_id: int | None = None  # batch the account went into (new-accounts scan, feat-gui-69)
+    batch_name: str = ""
 
 
 def list_candidates(connection: Connection, status: str | None = None) -> list[CandidateAccount]:
@@ -666,7 +668,7 @@ def list_candidates(connection: Connection, status: str | None = None) -> list[C
     rows = connection.execute(
         """
         SELECT username, status, times_seen, follow_seen, example_url, first_seen_at, last_seen_at,
-               COALESCE(decided_at, ''), origin, example_shortcode
+               COALESCE(decided_at, ''), origin, example_shortcode, batch_id, COALESCE(batch_name, '')
         FROM feed_candidate_accounts
         WHERE (? IS NULL OR status = ?)
         ORDER BY last_seen_at DESC, username COLLATE NOCASE
@@ -676,7 +678,7 @@ def list_candidates(connection: Connection, status: str | None = None) -> list[C
     return [
         CandidateAccount(
             str(r[0]), str(r[1]), int(r[2]), bool(r[3]), str(r[4] or ""), str(r[5]), str(r[6]), str(r[7]),
-            str(r[8]), str(r[9] or ""),
+            str(r[8]), str(r[9] or ""), None if r[10] is None else int(r[10]), str(r[11]),
         )
         for r in rows
     ]
@@ -708,6 +710,30 @@ def set_candidate_status(
             "UPDATE feed_candidate_accounts SET status = ?, decided_at = ? WHERE username = ? COLLATE NOCASE"
             " AND status <> ?",
             (status, None if status == CANDIDATE_NEW else stamp, username, status),
+        )
+        changed += cursor.rowcount
+    connection.commit()
+    return changed
+
+
+def mark_candidates_batched(
+    connection: Connection, usernames: list[str], batch_id: int, batch_name: str, *, now: datetime | None = None
+) -> int:
+    """The accounts went into a batch: they are remembered (``batch_id``/``batch_name``) and a pending one becomes
+    ``APPROVED``, so it does not come back as pending. Dismissed / renamed ones keep their state."""
+
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+    changed = 0
+    for username in usernames:
+        cursor = connection.execute(
+            """
+            UPDATE feed_candidate_accounts
+            SET batch_id = ?, batch_name = ?,
+                decided_at = CASE WHEN status = 'NEW' THEN ? ELSE decided_at END,
+                status = CASE WHEN status = 'NEW' THEN 'APPROVED' ELSE status END
+            WHERE username = ? COLLATE NOCASE
+            """,
+            (batch_id, batch_name, stamp, username),
         )
         changed += cursor.rowcount
     connection.commit()

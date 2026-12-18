@@ -467,3 +467,11 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_newscan_window.py -q`.
 2. A mano: marca 2 cuentas, abre la ventana, **Iniciar escaneo**, conecta el script 3.11.0 y mira cómo llegan las filas. Para(🛑) a mitad: la cuenta en curso queda *Pendiente*; **Iniciar escaneo** continúa por las pendientes. Edita el owner id de una fila a algo no numérico y comprueba el rechazo.
+
+## Feat gui-69 · Crear el lote de cuentas nuevas (v5.22.0)
+
+**Qué es:** en la ventana *Escaneo de cuentas nuevas*, las cuentas completas y marcadas se convierten en un lote de **cuentas nuevas** (Owner Id, fecha del primer post y ruta de cada fila; URLs de posts, reels y highlights). Al guardar el lote las cuentas se registran en el catálogo. Las candidatas salen de *Pendientes* y muestran su lote.
+
+### Cómo probarlo
+1. `python -m pytest tests/chrome_scan/test_newscan_batch.py -q`.
+2. A mano (copia de la base, nunca `G:` real): tras escanear 2 cuentas, **Crear lote con las marcadas**; comprueba en *Abrir lote* que cada cuenta tiene *New account* con su Owner Id/fecha/ruta, y en *Posibles cuentas a seguir* que salieron de *Pendientes* y tienen el lote en la columna *Lote*.

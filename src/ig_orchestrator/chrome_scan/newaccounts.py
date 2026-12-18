@@ -132,7 +132,7 @@ def can_tick(account: CandidateAccount) -> bool:
 def tick_by_default(account: CandidateAccount) -> bool:
     """«Marcar visibles» ticks those that may be new; catalog accounts (already in the app) are not ticked."""
 
-    return can_tick(account) and account.origin != ORIGIN_CATALOG
+    return can_tick(account) and account.origin != ORIGIN_CATALOG and account.batch_id is None
 
 
 def plan_from_candidates(
@@ -528,6 +528,7 @@ class ScanRow:
     username: str
     path: str
     result: NewScanAccountResult | None = None
+    batch_name: str = ""  # set once the account went into a batch (feat-gui-69): it cannot be ticked again
 
     def account(self) -> NewScanAccountResult | None:
         """The result with the row's (editable) path applied; ``None`` while not scanned."""
@@ -545,6 +546,12 @@ class ScanRow:
     @property
     def complete(self) -> bool:
         return self.result is not None and not self.problems
+
+    @property
+    def selectable(self) -> bool:
+        """Complete and not in a batch yet: it can be ticked for the batch."""
+
+        return self.complete and not self.batch_name
 
 
 def rows_from_plan(plan: NewScanPlan) -> list[ScanRow]:
@@ -618,3 +625,69 @@ def edit_first_post_date(row: ScanRow, text: str) -> None:
 
 def edit_path(row: ScanRow, text: str, default_path: str) -> None:
     row.path = text.strip() or default_path
+
+
+# ------------------------------------------------------------------------------ batch (feat-gui-69)
+
+NEWS_BATCH_FOLDER = "NEWS"
+
+
+def suggest_newscan_batch_name(connection: Connection, *, now: datetime | None = None) -> str:
+    """``Chrome_<date>_NEWS`` (a ``_2``, ``_3``… suffix when a batch has that name)."""
+
+    from ig_orchestrator.chrome_scan.result import suggest_batch_name
+
+    today = (now or datetime.now()).strftime("%Y-%m-%d")
+    try:
+        existing = {str(r[0]) for r in connection.execute("SELECT name FROM batches")}
+    except Exception:  # v1 database: no ``batches`` table
+        existing = set()
+    return suggest_batch_name({"created_at": today, "source": {"path": NEWS_BATCH_FOLDER}}, today, existing)
+
+
+def batch_urls(connection: Connection, account: NewScanAccountResult) -> list[str]:
+    """URLs of one account for the batch: posts and reels newest first, then the highlights.
+
+    Publications already COMPLETED in any batch for that account are left out (the account may have gone
+    through a batch before); highlights have no media code and always go in.
+    """
+
+    from ig_orchestrator.chrome_scan.result import _completed_media_ids
+
+    done = _completed_media_ids(connection, account.username)
+    keyed = [(key[0], url) for url in [*account.posts, *account.reels] if (key := publication_key(url)) is not None]
+    keyed = [(media_id, url) for media_id, url in keyed if media_id not in done]
+    keyed.sort(key=lambda item: -item[0])
+    return [url for _id, url in keyed] + list(account.highlights)
+
+
+def build_newscan_draft(connection: Connection, rows: list[ScanRow], batch_name: str, start_date: str):
+    """``BatchDraft`` with one **new account** per complete row: owner id, first post date (= ``start_init_date``),
+    ``destination_path`` (the container folder of the row) and its URLs; stories off (they are not asked for).
+
+    ``save_batch_draft`` registers each new account in the catalog (``account_history``) when the batch is saved.
+    A row that is not complete is an error; an account left without URLs after the filter is left out.
+    """
+
+    from ig_orchestrator.gui.draft.models import AccountDraft, BatchDraft  # lazy: ``gui`` loads the shell
+
+    draft = BatchDraft(batch_name=batch_name.strip(), default_start_now_date=start_date)
+    for row in rows:
+        account = row.account()
+        if account is None or verify_account(account):
+            raise NewScanError(f"{row.username}: la cuenta no está completa.")
+        urls = batch_urls(connection, account)
+        if not urls:
+            continue
+        draft.accounts.append(
+            AccountDraft(
+                username=account.username,
+                download_stories=False,
+                urls=urls,
+                is_new_account=True,
+                owner_id=account.owner_id.strip(),
+                start_init_date=account.first_post_date,
+                destination_path=row.path.strip(),
+            )
+        )
+    return draft

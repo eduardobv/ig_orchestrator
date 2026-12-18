@@ -4,7 +4,7 @@ Opened from «Posibles cuentas a seguir» with the ticked accounts. Starts the l
 ``ig-newscan-job/1``, follows the progress (each account is saved as it arrives) and shows one row per account
 with what the script read — owner id, first post date, path, posts / reels / highlights — and what is missing
 (``verify_account``). An account with something missing or a status other than OK is not selectable; owner id,
-date and path can be typed by hand. The batch is made in the next phase.
+date and path can be typed by hand. With the ticked complete accounts it makes the batch (feat-gui-69).
 
 The logic lives in ``ig_orchestrator.chrome_scan.newaccounts`` (no Tk); this file only draws and reacts.
 """
@@ -14,6 +14,7 @@ from __future__ import annotations
 import queue
 import sqlite3
 import tkinter as tk
+from datetime import date
 from tkinter import ttk
 from tkinter.simpledialog import askstring
 from typing import Any
@@ -35,6 +36,7 @@ from ig_orchestrator.chrome_scan.newaccounts import (
     NewScanResultError,
     ScanRow,
     apply_account,
+    build_newscan_draft,
     create_newscan_run,
     edit_first_post_date,
     edit_owner_id,
@@ -47,8 +49,13 @@ from ig_orchestrator.chrome_scan.newaccounts import (
     record_newscan_result,
     rows_from_plan,
     save_newscan_job_file,
+    suggest_newscan_batch_name,
     summary_counts,
 )
+from ig_orchestrator.chrome_scan.feed import mark_candidates_batched
+from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
+from ig_orchestrator.gui.batches.resume import load_batch_draft
+from ig_orchestrator.gui.draft.service import BatchDraftValidationError, save_batch_draft
 from ig_orchestrator.chrome_scan.speed import MODES, load_default_mode, load_profiles
 from ig_orchestrator.gui.chrome_scan.table import TICK_NONE, TICK_OFF, TICK_ON
 from ig_orchestrator.gui.i18n import t
@@ -77,13 +84,17 @@ def problem_text(code: str) -> str:
     return t(f"ns.problem.{base}")
 
 
-def row_values(row: ScanRow, ticked: bool = False) -> tuple[str, ...]:
+def row_values(row: ScanRow, ticked: bool = False) -> tuple[str, ...]:  # noqa: C901
     account = row.account()
     if account is None:
         return (TICK_NONE, row.username, "", "", row.path, "", "", "", t("ns.status.PENDING"), t("ns.problem.pending"))
     problems = row.problems
+    if row.batch_name:
+        reason = t("ns.in_batch", name=row.batch_name)
+    else:
+        reason = "; ".join(problem_text(p) for p in problems)
     return (
-        (TICK_ON if ticked else TICK_OFF) if not problems else TICK_NONE,
+        (TICK_ON if ticked else TICK_OFF) if row.selectable else TICK_NONE,
         row.username,
         account.owner_id,
         account.first_post_date,
@@ -92,13 +103,15 @@ def row_values(row: ScanRow, ticked: bool = False) -> tuple[str, ...]:
         str(len(account.reels)),
         str(len(account.highlights)),
         t(f"ns.status.{account.status}"),
-        "; ".join(problem_text(p) for p in problems),
+        reason,
     )
 
 
 def row_tag(row: ScanRow) -> str:
     if row.result is None:
         return "pending"
+    if row.batch_name:
+        return "batched"
     return "bad" if row.problems else "good"
 
 
@@ -114,6 +127,7 @@ class NewScanDialog:
         self.rows: list[ScanRow] = rows_from_plan(plan)
         self.ticked: set[str] = set()  # usernames (casefold) of complete rows chosen for the batch
         self.run_job_id = ""
+        self.batch_id: int | None = None  # last batch made from this window
         self._build(plan)
         self.refresh()
 
@@ -175,6 +189,7 @@ class NewScanDialog:
         tree.tag_configure("good", foreground=GOOD)
         tree.tag_configure("bad", foreground=BAD)
         tree.tag_configure("pending", foreground="#7a7a7a")
+        tree.tag_configure("batched", foreground="#1565c0")
         tree.grid(row=4, column=0, sticky="nsew")
         scroll = ttk.Scrollbar(frame, orient=tk.VERTICAL, command=tree.yview)
         scroll.grid(row=4, column=1, sticky="ns")
@@ -207,6 +222,17 @@ class NewScanDialog:
         self.start_button.pack(side=tk.RIGHT, padx=(0, 6))
         self.open_button = ttk.Button(bottom, text=t("cand.open"), command=self.open_selected)
         self.open_button.pack(side=tk.LEFT)
+        batch_row = ttk.Frame(frame)
+        batch_row.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        ttk.Label(batch_row, text=t("ns.batch_name")).pack(side=tk.LEFT)
+        self.name_var = tk.StringVar(value=self.suggested_name())
+        self.name_entry = ttk.Entry(batch_row, textvariable=self.name_var, width=34)
+        self.name_entry.pack(side=tk.LEFT, padx=6)
+        self.batch_button = ttk.Button(batch_row, text=t("ns.create_batch"), command=self.create_batch)
+        self.batch_button.pack(side=tk.LEFT)
+        self.open_batch_button = ttk.Button(batch_row, text=t("chrome.open_batch"), command=self.open_batch)
+        self.open_batch_button.pack(side=tk.LEFT, padx=(6, 0))
+        self.open_batch_button.state(["disabled"])
 
         window.protocol("WM_DELETE_WINDOW", self.on_close)
         window.bind("<Escape>", lambda _e: self.on_close())
@@ -250,7 +276,7 @@ class NewScanDialog:
         chosen = set(self.tree.selection())
         self.tree.delete(*self.tree.get_children())
         for index, row in enumerate(self.rows):
-            if not row.complete:
+            if not row.selectable:
                 self.ticked.discard(row.username.casefold())
             self.tree.insert("", tk.END, iid=str(index), values=row_values(row, row.username.casefold() in self.ticked),
                              tags=(row_tag(row),))
@@ -262,6 +288,7 @@ class NewScanDialog:
         self.update_buttons()
 
     def update_buttons(self) -> None:
+        self.batch_button.state(["!disabled"] if self.ticked and not self.running else ["disabled"])
         self.open_button.state(["!disabled"] if self.tree.selection() else ["disabled"])
         if not self.running:
             self.start_button.state(["!disabled"] if pending_usernames(self.rows) else ["disabled"])
@@ -269,6 +296,9 @@ class NewScanDialog:
     # ------------------------------------------------------------ check boxes
     def toggle_tick(self, index: int) -> None:
         row = self.rows[index]
+        if row.batch_name:
+            self.say(t("ns.already_in_batch", account=row.username, name=row.batch_name), WARN)
+            return
         if not row.complete:
             self.say(t("ns.cannot_tick", account=row.username), WARN)
             return
@@ -321,7 +351,7 @@ class NewScanDialog:
         return True
 
     def _after_edit(self, row: ScanRow) -> None:
-        if row.complete:  # a row completed by hand is ticked like one that arrived complete
+        if row.selectable:  # a row completed by hand is ticked like one that arrived complete
             self.ticked.add(row.username.casefold())
         self.refresh()
 
@@ -360,7 +390,7 @@ class NewScanDialog:
         if self.running:
             self.say(t("ns.busy_edit"), WARN)
             return
-        rows = self.selected_rows()
+        rows = [r for r in self.selected_rows() if not r.batch_name]
         if not rows:
             return
         for row in rows:
@@ -482,7 +512,7 @@ class NewScanDialog:
             self.say(t("chrome.invalid", error=str(exc)), BAD)
             return
         row = apply_account(self.rows, account)
-        if row is not None and row.complete:
+        if row is not None and row.selectable:
             self.ticked.add(row.username.casefold())
         self.refresh()
         self.say(t("ns.progress", index=data.get("index", "?"), total=data.get("total", "?"), username=account.username,
@@ -518,13 +548,72 @@ class NewScanDialog:
             return
         for account in result.accounts:
             row = apply_account(self.rows, account)
-            if row is not None and row.complete:
+            if row is not None and row.selectable:
                 self.ticked.add(row.username.casefold())
         self.refresh()
         complete, problems, pending = summary_counts(self.rows)
         text = t("ns.finished", reason=result.aborted or "-", complete=complete, problems=problems, pending=pending)
         self.app._write_console(text.replace("\n", " · ") + "\n")
         self.say(text, WARN if result.aborted or pending else GOOD)
+
+    # ------------------------------------------------------------------ batch (feat-gui-69)
+    def suggested_name(self) -> str:
+        try:
+            return suggest_newscan_batch_name(self.connection)
+        except sqlite3.Error:
+            return ""
+
+    def create_batch(self) -> bool:
+        """A batch with the ticked complete accounts as **new accounts** (saving it registers them in the catalog)."""
+
+        chosen = [r for r in self.rows if r.selectable and r.username.casefold() in self.ticked]
+        if not chosen:
+            self.say(t("ns.nothing_ticked"), WARN)
+            return False
+        name = self.name_var.get().strip()
+        if not name:
+            self.say(t("chrome.name_required"), WARN)
+            return False
+        try:
+            draft = build_newscan_draft(self.connection, chosen, name, date.today().isoformat())
+            if not draft.accounts:
+                self.say(t("ns.nothing_new"), WARN)
+                return False
+            batch_id = create_empty_draft_batch(self.connection, name)
+            save_batch_draft(draft, self.connection, settings=self.app.settings, batch_id=batch_id)
+        except (BatchManageError, BatchDraftValidationError, NewScanError, sqlite3.Error, ValueError) as exc:
+            self.say(t("chrome.batch_failed", error=str(exc)), BAD)
+            return False
+        added = {a.username.casefold(): a for a in draft.accounts}
+        for row in chosen:
+            if row.username.casefold() in added:
+                row.batch_name = name
+                self.ticked.discard(row.username.casefold())
+        mark_candidates_batched(self.connection, [a.username for a in draft.accounts], batch_id, name)
+        self.batch_id = batch_id
+        urls = sum(len(a.urls) for a in draft.accounts)
+        self.app._write_console(t("ns.batch_log", name=name, accounts=len(draft.accounts), urls=urls) + "\n")
+        left_out = len(chosen) - len(draft.accounts)
+        text = t("ns.batch_created", name=name, accounts=len(draft.accounts), urls=urls)
+        if left_out:
+            text += "\n" + t("ns.batch_left_out", count=left_out)
+        self.say(text, GOOD)
+        self.name_var.set(self.suggested_name())
+        self.open_batch_button.state(["!disabled"])
+        self.refresh()
+        candidates = getattr(self.app, "_chrome_candidates_window", None)
+        if candidates is not None and candidates.alive():
+            candidates.reload()
+        return True
+
+    def open_batch(self) -> None:
+        if self.batch_id is None:
+            return
+        runner = getattr(self.app, "process_runner", None)
+        if runner is not None and runner.is_running():
+            self.say(t("chrome.open_busy"), WARN)
+            return
+        self.app._load_persisted_draft(self.batch_id, load_batch_draft(self.connection, self.batch_id))
 
     # ------------------------------------------------------------------ close
     def on_close(self) -> None:
