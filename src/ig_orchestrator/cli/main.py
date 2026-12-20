@@ -113,6 +113,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=0,
         help="Stop the run after this many failed URLs in a row (0 = never).",
     )
+    run_continue_parser.add_argument(
+        "--http-only",
+        action="store_true",
+        help="Download every post/reel over HTTP (the bot is never used); stories are left pending.",
+    )
+    run_continue_parser.add_argument(
+        "--http-interval",
+        type=float,
+        default=None,
+        help="With --http-only: seconds between HTTP downloads (no jitter, no night window).",
+    )
+    run_continue_parser.add_argument(
+        "--http-limit",
+        type=int,
+        default=None,
+        help="With --http-only: stop after this many HTTP downloads.",
+    )
 
     audit_parser = subparsers.add_parser(
         "audit-library",
@@ -178,6 +195,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 dry_run=args.dry_run,
                 account_ids=_parse_account_ids(args.accounts),
                 stop_after_failures=max(0, int(args.stop_after_failures or 0)),
+                http_only=bool(args.http_only),
+                http_interval=args.http_interval,
+                http_limit=args.http_limit if args.http_limit and args.http_limit > 0 else None,
             )
 
     if args.input is not None:
@@ -579,6 +599,9 @@ def _run_continue(
     dry_run: bool = False,
     account_ids: frozenset[int] | None = None,
     stop_after_failures: int = 0,
+    http_only: bool = False,
+    http_interval: float | None = None,
+    http_limit: int | None = None,
 ) -> int:
     execution_started_at = datetime.now(timezone.utc)
     configure_app_logging()
@@ -596,9 +619,10 @@ def _run_continue(
     connection = connect(settings.sqlite_db_path)
     run_settings = load_run_settings(connection, settings)
     settings = run_settings.apply_to(settings)
+    # feat-run-45: an HTTP-only run never opens Telegram.
     telegram_client = (
         None
-        if dry_run
+        if dry_run or http_only
         else TelethonTelegramClient(TelegramClientConfig.from_settings(settings))
     )
     report_paths: list[Path] = []
@@ -621,6 +645,20 @@ def _run_continue(
 
         if dry_run:
             url_job_processor = _DryRunUrlJobProcessor()
+        elif http_only:
+            from ig_orchestrator.http_fallback.manual import NoConversation
+
+            url_job_processor = UrlJobProcessor(
+                url_job_repository=url_job_repository,
+                account_repository=account_repository,
+                download_repository=download_repository,
+                conversation_service=NoConversation(),
+                config=UrlJobProcessorConfig(
+                    default_working_folder=settings.working_folder,
+                    availability_checker=_availability_checker(run_settings),
+                    arrival_filter=arrival_filter_for(connection),
+                ),
+            )
         else:
             if telegram_client is None:
                 raise RuntimeError("Telegram client is required for a real run")
@@ -661,19 +699,31 @@ def _run_continue(
                     arrival_filter=arrival_filter_for(connection),
                 ),
             )
-        http_fallback = (
-            None
-            if dry_run or telegram_client is None
-            else _build_http_fallback(
+        if http_only and not dry_run:
+            http_fallback = _build_http_only_fallback(
                 connection=connection,
                 settings=settings,
                 run_settings=run_settings,
-                telegram_client=telegram_client,
                 url_job_repository=url_job_repository,
                 account_repository=account_repository,
                 url_job_processor=url_job_processor,
+                interval=http_interval,
+                limit=http_limit,
             )
-        )
+        else:
+            http_fallback = (
+                None
+                if dry_run or telegram_client is None
+                else _build_http_fallback(
+                    connection=connection,
+                    settings=settings,
+                    run_settings=run_settings,
+                    telegram_client=telegram_client,
+                    url_job_repository=url_job_repository,
+                    account_repository=account_repository,
+                    url_job_processor=url_job_processor,
+                )
+            )
         account_orchestrator = AccountOrchestrator(
             account_repository=account_repository,
             url_job_repository=url_job_repository,
@@ -683,7 +733,7 @@ def _run_continue(
             fallback=http_fallback,
             quarantine=(
                 None
-                if dry_run
+                if dry_run or http_only
                 else _build_quarantine_guard(
                     connection, settings, run_settings, telegram_client
                 )
@@ -984,6 +1034,56 @@ def _build_http_fallback(
         probe=probe,
         connection=connection,
         status_callback=_print_http_status,
+    )
+
+
+def _build_http_only_fallback(
+    *,
+    connection,
+    settings,
+    run_settings,
+    url_job_repository,
+    account_repository,
+    url_job_processor,
+    interval: float | None,
+    limit: int | None,
+):
+    """feat-run-45: coordinator for a run that downloads every post/reel over HTTP."""
+
+    import dataclasses
+
+    from ig_orchestrator.http_fallback import (
+        HttpFallbackConfig,
+        HttpFallbackCoordinator,
+        InstagramHttpClient,
+        ensure_http_fallback_schema,
+    )
+
+    config = dataclasses.replace(
+        HttpFallbackConfig.from_run_settings(run_settings),
+        enabled=True,
+        posts=True,
+        reels=True,
+        max_per_run=limit if limit else 1_000_000,
+    )
+    if interval is not None:
+        config = dataclasses.replace(
+            config,
+            interval_seconds=max(0.0, float(interval)),
+            jitter_percent=0,
+            night_enabled=False,
+        )
+    ensure_http_fallback_schema(connection)
+    return HttpFallbackCoordinator(
+        config=config,
+        client=InstagramHttpClient(config),
+        url_job_repository=url_job_repository,
+        account_repository=account_repository,
+        processor=url_job_processor,
+        download_folder=settings.telegram_download_target_folder,
+        connection=connection,
+        status_callback=_print_http_status,
+        http_only=True,
     )
 
 

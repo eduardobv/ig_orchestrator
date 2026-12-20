@@ -348,6 +348,9 @@ class RunControllerMixin:
         *,
         account_ids: frozenset[int] | None = None,
         stop_after_failures: int = 0,
+        http_only: bool = False,
+        http_interval: float | None = None,
+        http_limit: int | None = None,
     ) -> None:
         """Run the batch; with ``account_ids`` only those accounts (right-click Run).
 
@@ -401,6 +404,9 @@ class RunControllerMixin:
             dry_run=self.last_run_was_dry_run,
             account_ids=account_ids,
             stop_after_failures=stop_after_failures,
+            http_only=http_only,
+            http_interval=http_interval,
+            http_limit=http_limit,
         )
         self._begin_run_monitor(batch_id, command, account_ids)
         self.account_progress_var.set("Cuentas: iniciando...")
@@ -541,6 +547,7 @@ class RunControllerMixin:
         if self.cancel_requested:
             mark_batch_interrupted(self.connection, batch_id)
         self._finish_bot_complete()  # feat-gui-37: no-op unless «Completar por bot» ran
+        self._finish_http_run()  # feat-run-45: no-op unless an HTTP-only run ran
         self._refresh_runtime_progress()
         self._reload_catalog()
         self.batch_ready_for_rename = (

@@ -176,7 +176,11 @@ class BatchOrchestrator:
                     accounts=processable_accounts,
                 )
             )
-            if self._fallback is not None and not self._stopped_by_failures():
+            if (
+                self._fallback is not None
+                and not self._http_only()
+                and not self._stopped_by_failures()
+            ):
                 account_results.extend(await self._process_http_phase(batch_id))
             if (
                 self._config.global_retry_queue
@@ -349,6 +353,14 @@ class BatchOrchestrator:
     def _in_scope(self, account: Account) -> bool:
         only = self._config.only_account_ids
         return only is None or account.id in only
+
+    def _http_only(self) -> bool:
+        """feat-run-45: the whole run goes over HTTP (no bot, no stories pass)."""
+
+        return bool(
+            self._fallback is not None
+            and getattr(self._fallback, "http_only", False) is True
+        )
 
     def _fallback_aborted(self) -> bool:
         return bool(self._fallback is not None and self._fallback.aborted)
@@ -546,7 +558,11 @@ class BatchOrchestrator:
             self._batch_repository.connection,
             [account.id for account in accounts if account.id is not None],
         )
-        stories_pass = stories_sweep_accounts(accounts, jobs_by_account, order_info)
+        stories_pass = (
+            []
+            if self._http_only()
+            else stories_sweep_accounts(accounts, jobs_by_account, order_info)
+        )
         non_story_pass = non_story_sweep_accounts(
             accounts, jobs_by_account, order_info
         )

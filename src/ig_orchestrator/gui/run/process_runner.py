@@ -27,6 +27,9 @@ def build_run_continue_command(
     dry_run: bool = False,
     account_ids: frozenset[int] | None = None,
     stop_after_failures: int = 0,
+    http_only: bool = False,
+    http_interval: float | None = None,
+    http_limit: int | None = None,
 ) -> list[str]:
     command = [
         sys.executable,
@@ -40,6 +43,12 @@ def build_run_continue_command(
         command.extend(["--accounts", ",".join(str(i) for i in sorted(account_ids))])
     if stop_after_failures > 0:
         command.extend(["--stop-after-failures", str(int(stop_after_failures))])
+    if http_only:  # feat-run-45: the whole run over HTTP, the bot is never used
+        command.append("--http-only")
+        if http_interval is not None:
+            command.extend(["--http-interval", f"{max(0.0, float(http_interval)):g}"])
+        if http_limit:
+            command.extend(["--http-limit", str(int(http_limit))])
     return command
 
 

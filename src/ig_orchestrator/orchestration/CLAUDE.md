@@ -46,6 +46,10 @@ Viven en `app_settings`, editables en *Configuración > Ejecución*; precedencia
 
 `AccountOrchestrator` y `BatchOrchestrator` reciben `fallback=` (el coordinador de `http_fallback/`, duck-typed para evitar ciclos). Tras cada intento del pase principal llaman a `after_attempt`; si pide aparcar la cuenta, el bucle de la cuenta se corta. `BatchOrchestrator._process_http_phase` (antes de la ronda de reintentos) corre el modo final. Con HTTP o bot caído activos, `cli/main.py` apaga el modo espera sin límite de v4.16.0. Detalle: `http_fallback/CLAUDE.md`. Ajustes `run.http.*`, `run.night.*`, `run.botdown.*`, `run.httpsession.*` (tipos nuevos `text`, `secret`, `list`, `time` en `RunSettingSpec`).
 
+## Run solo HTTP (v5.40.1, feat-run-45)
+
+`run_continue --http-only` reutiliza `BatchOrchestrator`/`AccountOrchestrator` con un coordinador `http_only`: no hay pasada de stories, las stories/highlights se saltan y las cuentas con todas sus URLs completadas se cierran (`_finalize_idle_accounts`). Detalle: `http_fallback/CLAUDE.md`.
+
 ## Resultado por URL y parada por fallos seguidos (v4.40.0, feat-gui-37)
 
 `AccountOrchestratorConfig.url_result_callback(account, job, is_retry)` se llama tras cada intento (pase principal y reintentos); el CLI lo imprime como `[GUI_URL_RESULT] usuario: OK|FAIL <error> [retry]` bajo `IG_ORCHESTRATOR_GUI_PROGRESS=1`. `stop_after_failures` (CLI `run_continue --stop-after-failures N`, 0 = nunca) corta la ejecución tras N intentos fallidos **seguidos** (un `COMPLETED` reinicia la cuenta): `AccountOrchestrator.stopped_by_failures`; `BatchOrchestrator` entonces no sigue con más cuentas, ni fase HTTP ni ronda de reintentos, y el CLI imprime `[GUI_RUN_STOP] N`. Lo usa «Completar por bot…» de la GUI (`gui/batch_accounts/bot_complete_actions.py`, `gui/batches/bot_complete.py`).

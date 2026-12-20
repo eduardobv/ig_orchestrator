@@ -162,3 +162,17 @@ def test_new_locale_keys_exist_in_both_languages() -> None:
     assert dataclasses.is_dataclass(AccountRuntimeProgress)
     with pytest.raises(KeyError):
         en["botc.missing"]
+
+
+def test_http_only_command_flags() -> None:
+    from ig_orchestrator.gui.run.process_runner import build_run_continue_command
+
+    plain = build_run_continue_command(5)
+    assert "--http-only" not in plain
+    command = build_run_continue_command(
+        5, account_ids=frozenset({7}), http_only=True, http_interval=2.5, http_limit=10
+    )
+    assert "--http-only" in command
+    assert command[command.index("--http-interval") + 1] == "2.5"
+    assert command[command.index("--http-limit") + 1] == "10"
+    assert command[command.index("--accounts") + 1] == "7"

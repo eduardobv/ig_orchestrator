@@ -715,7 +715,7 @@ No borra nada.
 Para cuando el bot está caído y quieres bajar posts y reels directamente de Instagram.
 
 * **Una cuenta:** clic derecho en la cuenta ▸ *Completar cuenta ▸ Descargar por http…*. Vale aunque sus URLs estén *Pendientes* (no hace falta ejecutarla antes).
-* **Todo el lote:** menú *Lote ▸ Ejecutar por HTTP…* con el lote abierto y sin ejecución en marcha. Elige todas o las primeras N y la espera entre URLs; verás la estimación.
+* **Todo el lote:** menú *Lote ▸ Ejecutar por HTTP…* con el lote abierto y sin ejecución en marcha. La modal resume el lote (cuentas, URLs, ya completadas, por bajar, stories fuera). Elige todas o las primeras N y la espera entre URLs; verás la estimación. Desde v5.40.1 corre como el Run normal: mismo orden (menos URLs primero), barra de estado y tabla en vivo, y **Detener** funciona.
 * Requiere la sesión de *Configuración > Ejecución > Sesión HTTP*. Stories y highlights no se bajan por HTTP.
 * Al terminar, las cuentas con todas sus URLs bajadas quedan Completadas; si todas lo están, el lote pasa a *Por renombrar*.
 * **Probar:** abre un lote con URLs pendientes, usa *Ejecutar por HTTP…* con N=2 y espera 5 s; mira la barra de estado y la consola `[HTTP]`.

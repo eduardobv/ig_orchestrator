@@ -50,7 +50,6 @@ class ManualProgress:
     text: str = ""
     finished: bool = False
     error: str | None = None
-    closed_account_ids: list[int] = dataclasses.field(default_factory=list)
 
 
 def estimate_http_duration(count: int, interval_seconds: float) -> float:
@@ -88,26 +87,69 @@ def list_http_candidate_ids(connection, account_id: int) -> list[int]:
     return [int(r["id"]) for r in rows if str(r["publication_type"]) in usable]
 
 
-def list_http_batch_candidate_ids(connection, batch_id: int) -> list[tuple[int, int]]:
-    """``(account_id, job_id)`` of every post/reel not COMPLETED in the batch.
+@dataclass(frozen=True, slots=True)
+class HttpBatchSummary:
+    """Numbers shown before running a batch over HTTP (feat-run-45)."""
 
-    Order: account order of the batch, then import order. Quarantined and
-    already completed accounts are left out (feat-run-41).
-    """
+    accounts_total: int
+    urls_total: int
+    urls_completed: int
+    candidate_urls: int  # posts/reels not completed: what HTTP will download
+    candidate_accounts: int
+    story_urls: int  # stories/highlights not completed: left for the bot
 
+
+def http_batch_summary(connection, batch_id: int, account_ids=None) -> HttpBatchSummary:
     rows = connection.execute(
-        "SELECT a.id AS account_id, j.id AS job_id, j.publication_type "
-        "FROM accounts a JOIN url_jobs j ON j.account_id = a.id "
-        "WHERE a.batch_id = ? AND a.status NOT IN ('QUARANTINED', 'COMPLETED') "
-        "AND j.status != 'COMPLETED' ORDER BY a.id, j.id",
+        "SELECT a.id AS account_id, a.status AS account_status, j.status, j.publication_type "
+        "FROM accounts a LEFT JOIN url_jobs j ON j.account_id = a.id WHERE a.batch_id = ?",
         (batch_id,),
     ).fetchall()
     usable = {PublicationType.POST.value, PublicationType.REEL.value}
-    return [
-        (int(r["account_id"]), int(r["job_id"]))
-        for r in rows
-        if str(r["publication_type"]) in usable
-    ]
+    accounts: set[int] = set()
+    done = total = story = candidates = 0
+    candidate_accounts: set[int] = set()
+    for row in rows:
+        account_id = int(row["account_id"])
+        if account_ids is not None and account_id not in account_ids:
+            continue
+        accounts.add(account_id)
+        if row["status"] is None:
+            continue
+        total += 1
+        if str(row["status"]) == "COMPLETED":
+            done += 1
+            continue
+        if str(row["account_status"]) == "QUARANTINED":
+            continue
+        if str(row["publication_type"]) in usable:
+            candidates += 1
+            candidate_accounts.add(account_id)
+        else:
+            story += 1
+    return HttpBatchSummary(
+        accounts_total=len(accounts),
+        urls_total=total,
+        urls_completed=done,
+        candidate_urls=candidates,
+        candidate_accounts=len(candidate_accounts),
+        story_urls=story,
+    )
+
+
+def accounts_downloaded_since(connection, batch_id: int, since: str) -> list[int]:
+    """Ids of the batch accounts with an HTTP download recorded at or after ``since`` (UTC text)."""
+
+    try:
+        rows = connection.execute(
+            "SELECT DISTINCT j.account_id FROM http_downloads h "
+            "JOIN url_jobs j ON j.id = h.url_job_id JOIN accounts a ON a.id = j.account_id "
+            "WHERE a.batch_id = ? AND h.downloaded_at >= ? ORDER BY j.account_id",
+            (batch_id, since),
+        ).fetchall()
+    except Exception:  # noqa: BLE001 - http_downloads is created lazily
+        return []
+    return [int(r[0]) for r in rows]
 
 
 def close_finished_accounts(connection, account_ids) -> list[int]:
@@ -148,7 +190,7 @@ def check_session(config: HttpFallbackConfig) -> int:
     return len(InstagramHttpClient(config).fetch_media_files(url))
 
 
-class _NoConversation:
+class NoConversation:
     async def process_url_job(self, job):  # pragma: no cover - never used
         raise RuntimeError("manual HTTP downloads never talk to the bot")
 
@@ -198,7 +240,7 @@ def run_manual_http_download(
             url_job_repository=jobs,
             account_repository=accounts,
             download_repository=DownloadRepository(connection),
-            conversation_service=_NoConversation(),
+            conversation_service=NoConversation(),
             config=UrlJobProcessorConfig(
                 default_working_folder=settings.working_folder,
                 arrival_filter=arrival_filter_for(connection),
@@ -246,6 +288,8 @@ def run_manual_http_download(
                     continue
                 account = accounts.get_by_id(job.account_id)
                 code = await coordinator.download_job(job, account)
+                if close_accounts:
+                    close_finished_accounts(connection, [job.account_id])
                 progress.done += 1
                 if code == "OK":
                     progress.ok += 1
@@ -257,13 +301,6 @@ def run_manual_http_download(
                 report(progress)
 
         asyncio.run(main())
-        if close_accounts:
-            touched = {
-                job.account_id
-                for job in (jobs.get_by_id(i) for i in job_ids)
-                if job is not None
-            }
-            progress.closed_account_ids = close_finished_accounts(connection, touched)
     except Exception as exc:  # report instead of dying silently in the thread
         logger.exception("Manual HTTP download failed")
         progress.error = progress.error or str(exc)
@@ -281,8 +318,11 @@ __all__ = [
     "HttpFallbackError",
     "ManualProgress",
     "list_http_candidate_ids",
-    "list_http_batch_candidate_ids",
+    "HttpBatchSummary",
+    "http_batch_summary",
+    "NoConversation",
     "close_finished_accounts",
+    "accounts_downloaded_since",
     "run_manual_http_download",
     "check_session",
 ]

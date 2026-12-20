@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.40.1 - fix: «Ejecutar por HTTP» pasa a ser un Run normal sin bot (feat-run-45)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript
+
+### Corregido
+* **Mismo Run que con el bot, pero por HTTP.** *Lote ▸ Ejecutar por HTTP…* y *Descargar por http…* (clic derecho) ya no usan un hilo propio: lanzan `run_continue --http-only` (nuevo, con `--http-interval` y `--http-limit`). Así tienen el mismo orden, la misma barra de estado (cuenta actual, restantes, `Http[n]`, tiempo, %), la tabla de cuentas en vivo con la cuenta en curso resaltada, **Run desactivado y Detener/Pausar activados**, y el cierre del Run (*Por renombrar*, etc.).
+* **Orden.** Antes iba por orden de alta; ahora usa la política del Run normal (`non_story_sweep_accounts`): de menos a más URLs abiertas, más reels primero, etc.
+* **Cuentas con estado desfasado.** Cuentas con todas sus URLs completadas pero en `PENDING`/`PROCESSING` (por descargas manuales anteriores o un Run interrumpido) se cierran como `COMPLETED` al ejecutar; ya se cierran también tras cada URL de una descarga manual.
+* **Cifras de la modal.** Ahora explica: cuentas y URLs del lote, cuántas ya están completadas, cuántos posts/reels se bajan y de cuántas cuentas, y cuántas stories quedan fuera (lote 435: 37 cuentas y 75 URLs son los totales; 62 por bajar de 24 cuentas).
+
+### Comportamiento del modo `--http-only`
+* No abre Telegram ni usa cuarentena. Stories y highlights se saltan y quedan pendientes (la cuenta no se completa) para un Run con bot.
+* Un fallo HTTP deja la URL en `RETRY_PENDING` y entra en la ronda de reintentos como siempre. Sin sesión, sesión rechazada, 429 repetido o límite alcanzado: la ejecución se detiene (reanudable) sin marcar nada como fallido.
+
+### Archivos
+* `http_fallback/coordinator.py` (`http_only`), `http_fallback/manual.py` (`http_batch_summary`, `accounts_downloaded_since`; sin `list_http_batch_candidate_ids`), `orchestration/account_orchestrator.py`, `orchestration/batch_orchestrator.py`, `cli/main.py`, `gui/run/process_runner.py`, `gui/run/controller.py`, `gui/batch_accounts/problem_urls.py`, locales, tests (`tests/orchestration/test_http_only_run.py` nuevo), documentación.
+
+### Pruebas
+* `python -m pytest -q` completo. Prueba real del CLI sobre una copia de la base del lote 435 y sin sesión HTTP (no se tocó Instagram): arranca sin Telegram, empieza por la cuenta con menos URLs, cierra las cuentas desfasadas y se detiene con el aviso de sesión.
+* Sin probar: descarga real contra Instagram y la GUI con el ratón.
+
 ## v5.40.0 - feat: descargar por HTTP una cuenta o todo el lote sin pasar por el bot (feat-run-45)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript

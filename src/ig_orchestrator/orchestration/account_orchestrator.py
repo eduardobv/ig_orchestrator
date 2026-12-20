@@ -446,6 +446,8 @@ class AccountOrchestrator:
                 current_job = self._url_job_repository.get_by_id(_require_job_id(job))
                 if current_job is None or current_job.status in TERMINAL_URL_STATUSES:
                     continue
+                if self._skipped_in_http_only(current_job):
+                    continue
                 notify_progress(current_job, is_retry=False)
                 logger.info(
                     "Processing URL job: job_id={} type={} source={} url={}",
@@ -489,6 +491,8 @@ class AccountOrchestrator:
                     break
                 job = self._url_job_repository.get_by_id(job_id)
                 if job is None or job.status in TERMINAL_URL_STATUSES:
+                    continue
+                if self._skipped_in_http_only(job):
                     continue
                 if self._fallback is not None and (
                     self._fallback.aborted or self._fallback.bot_blocked
@@ -605,6 +609,16 @@ class AccountOrchestrator:
         except Exception:
             logger.exception("Account processing failed")
             raise
+
+    def _skipped_in_http_only(self, job: UrlJob) -> bool:
+        """HTTP-only run (feat-run-45): stories/highlights stay for a later run with the bot."""
+
+        fallback = self._fallback
+        return bool(
+            fallback is not None
+            and getattr(fallback, "http_only", False) is True
+            and not fallback.applies(job)
+        )
 
     async def _attempt(self, job: UrlJob, account: Account) -> tuple[UrlJobProcessorResult, bool]:
         """One attempt of *job*: ``(result, True)`` when it went over HTTP (private account, feat-gui-51)."""

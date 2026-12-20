@@ -139,7 +139,10 @@ class HttpFallbackCoordinator:
         now: Callable[[], datetime] = datetime.now,
         sleeper: Callable[[float], Awaitable[None]] = asyncio.sleep,
         rng: random.Random | None = None,
+        http_only: bool = False,
     ) -> None:
+        # feat-run-45: ``http_only`` = a whole run over HTTP, the bot is never used.
+        self._http_only = http_only
         self._config = config
         self._client = client
         self._jobs = url_job_repository
@@ -176,6 +179,10 @@ class HttpFallbackCoordinator:
         return self._config
 
     @property
+    def http_only(self) -> bool:
+        return self._http_only
+
+    @property
     def aborted(self) -> bool:
         return self._aborted
 
@@ -193,8 +200,12 @@ class HttpFallbackCoordinator:
 
     @property
     def bot_blocked(self) -> bool:
-        """True while the bot is down: callers must not send anything to it."""
+        """True while the bot is down: callers must not send anything to it.
 
+        In HTTP-only mode it means «stop the run» (HTTP became unusable)."""
+
+        if self._http_only:
+            return self._aborted
         return self.health.sending_blocked
 
     def parked_account_ids(self) -> list[int]:
@@ -238,6 +249,8 @@ class HttpFallbackCoordinator:
         the URL to the bot as before.
         """
 
+        if self._http_only:
+            return await self._download_http_only(job, account)
         if not is_private_post_url(job.url) or not self.applies(job):
             return None
         if not self.http_available():
@@ -261,6 +274,55 @@ class HttpFallbackCoordinator:
                 retries=fresh.retries,
             )
         return UrlJobProcessorResult(job=fresh)
+
+    async def _download_http_only(
+        self, job: UrlJob, account: Account | None
+    ) -> UrlJobProcessorResult | None:
+        """HTTP-only run: every post/reel goes over HTTP; when HTTP cannot be used the run stops."""
+
+        if not self.applies(job):
+            return None
+        job_id = _job_id(job)
+        if account is not None and account.batch_id is not None:
+            self._batch_id = account.batch_id
+        if not self.http_available():
+            self._stop_http_only(self._unavailable_reason())
+            return UrlJobProcessorResult(job=self._jobs.get_by_id(job_id) or job)
+        outcome = await self._http_download(job, account)
+        if outcome == "DISABLED":
+            self._stop_http_only(self._unavailable_reason())
+        fresh = self._jobs.get_by_id(job_id) or job
+        if outcome == "FAILED" and fresh.status not in TERMINAL_URL_STATUSES:
+            fresh = self._jobs.update_error(
+                job_id,
+                status=UrlJobStatus.RETRY_PENDING,
+                last_error="HTTP download failed",
+                last_error_type="",
+                non_retryable=False,
+                retries=fresh.retries,
+            )
+        return UrlJobProcessorResult(job=fresh)
+
+    def _unavailable_reason(self) -> str:
+        if self._disabled_reason is not None:
+            return self._disabled_reason
+        if not self._config.has_session:
+            from ig_orchestrator.http_fallback.client import NO_SESSION_ADVICE
+
+            return NO_SESSION_ADVICE
+        if self._http_total >= self._config.max_per_run:
+            return f"Límite de {self._config.max_per_run} descarga(s) HTTP alcanzado."
+        return "La descarga HTTP no está disponible."
+
+    def _stop_http_only(self, reason: str) -> None:
+        """Stop the whole run (resumable): the accounts keep their state, nothing is marked FAILED."""
+
+        if self._aborted:
+            return
+        self._aborted = True
+        self._abort_reason = reason
+        logger.error("HTTP-only run stopped: {}", reason)
+        self._notify(f"Se detiene la ejecución por HTTP. {reason}")
 
     async def download_job(self, job: UrlJob, account: Account | None) -> str:
         """Download one job over HTTP now (manual use); returns the outcome code."""
