@@ -7,16 +7,18 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `files.py` | `Entry`, tipos, media id, fechas, `list_folder` (con *Ver todo junto*). Ignora residuales del sistema |
 | `collect.py` | «Mostrar solo»: ficheros de un tipo bajo unas carpetas, por cuenta (`origin`) |
 | `view.py` | Filtro, orden y formatos |
-| `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes |
+| `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes (Descargas) |
+| `library_trash.py` | Lo mismo en la biblioteca: papelera `.trash\files`, plan y vista previa; carpetas vacías y ficha con `library/prune.py` |
 | `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |
 | `library.py` | Índice de la biblioteca desde el catálogo (con `deleted_at`): árbol, Favs / Inactivas / Deleted, filtro «Carpetas» y qué lee «Mostrar solo». Las agrupaciones son rutas ficticias `?nombre` |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
-| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas), `watch`, `style` |
+| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas), `reindex` (índice tras borrar), `trash_dialog`, `watch`, `style` |
 
 Reglas:
-* Solo se escribe bajo la carpeta de descargas; la biblioteca es de solo lectura (`window.in_downloads`, `window.writable`).
+* En Descargas escribe `TrashService`; en la biblioteca, solo `LibraryTrash` (ficheros) y `FsOperationService` (carpetas vacías y ficha). `window.writable` significa «es Descargas» (carpeta vigilada); la biblioteca no se vigila.
+* Sin base de datos (sin catálogo) la biblioteca es de solo lectura (`window.library_trash is None`).
 * Listas grandes: añadir con `EntryModel.append`, rejilla en lista por lotes (no `IconMode`) y claves de orden calculadas en el hilo que lee.
 * Nada se sobrescribe ni se borra con recursión fuera de la papelera. Lo que se elimina para siempre es solo lo que tiene `manifest.json`.
 * Los módulos fuera de `ui/` no importan Qt (se prueban sin PySide6).

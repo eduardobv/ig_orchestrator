@@ -149,3 +149,12 @@ Ninguna por ahora.
 | F1 | **Completa** (2026-12-20), partida en 4 feats (reparto aprobado el 2026-12-20). **1. `feat-gui-70`** visor de Descargas, solo lectura: hecho (v5.24.0). **2. `feat-uc2-35`** borrar, papelera, restaurar, carpetas vacías y anotar en `media_discarded`: hecho (v5.25.0; la ficha del catálogo no aplica a Descargas). **3. `feat-uc2-36`** descartados en el escaneo, importación y llegadas: hecho (v5.26.0). **4. `feat-gui-71`** «Mostrar solo»: hecho (v5.27.0) |
 | F2 | **Completa**, 5 feats (reparto aprobado el 2026-12-20). **1. `feat-gui-72`** biblioteca en el árbol, solo lectura: hecho (v5.28.0). **2. `feat-gui-73`** Favs, Inactivas, Deleted, filtro de carpetas, «Mostrar solo» en la biblioteca y lista que escala: hecho (v5.29.0). **3. `feat-gui-74`** menús y clic derecho para abrir el visor: hecho (v5.30.0). **4. `feat-uc2-37`** borrar ficheros en la biblioteca (papelera `.trash\\files`, índice, contadores, descartes): hecho (v5.31.0). **5. `feat-uc2-38`** carpetas vacías y ficha (la ficha solo se borra si la cuenta no está en lotes, decidido el 2026-12-20): hecho (v5.32.0) |
 | F2b – F5 | Pendientes |
+
+### Notas para F2b (2026-12-20, tras cerrar F2 en v5.32.0)
+
+- **Base ya hecha:** borrar en la biblioteca es `media_viewer/library_trash.py` (`LibraryTrash`: `plan` → confirmación → `delete` → `restore`), con índice por `ui/reindex.py` y carpetas vacías y ficha por `library/prune.py`. Los duplicados deben borrar por ahí, sin otra vía.
+- **Descartes:** `LibraryTrash._keep_discards` ya no anota si queda otra copia del mismo media id **en la misma cuenta**. Revisar el caso de 6.2 entre cuentas distintas.
+- **Escala:** ~551.000 posts y ~157.000 storys; listar toda la biblioteca tarda decenas de segundos y ocupa ~1,1 GB. Trabajar en hilos, por tandas y cancelable. `media_index` está incompleto y no guarda nombre ni tamaño: hay que leer del disco.
+- **Probar** sobre copias de cuentas y de la base (`python -m ig_orchestrator.media_viewer` admite `--library`); las rutas de una carpeta temporal larga superan el límite de Windows con nombres largos.
+- **Sin probar en real:** borrado de ficheros y carpetas en `G:` (v5.31.0 y v5.32.0).
+- **Pendiente de otras fases:** F0 en `inst1`.

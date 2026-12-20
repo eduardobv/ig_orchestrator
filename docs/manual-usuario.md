@@ -444,7 +444,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 * El árbol sale del catálogo: categorías, carpetas de persona, cuentas (también las eliminadas) y sus `reels`, `story` y `highlights`. En las carpetas el número es de **cuentas**; en una cuenta, de **ficheros** según el último escaneo. Verde: favorita; amarillo: inactiva; rojo: eliminada.
 * El contenido de cada carpeta se lee del disco. No se actualiza solo: **F5**. Una carpeta que no esté en el catálogo no sale en el árbol, pero sí al abrir la que la contiene.
-* Es de **solo lectura**: sin *Eliminar* (por ahora). Sin `G:` aparece deshabilitada, igual que las agrupaciones; conéctalo y pulsa **F5**.
+* Permite eliminar ficheros y carpetas vacías (ver arriba); no mueve ni renombra. Sin `G:` aparece deshabilitada, igual que las agrupaciones; conéctalo y pulsa **F5**.
 
 **Agrupaciones y filtro** (v5.29.0)
 
