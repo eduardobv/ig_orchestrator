@@ -407,9 +407,9 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0)
 
-**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y, para mirar, sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
+**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
 | Zona | Qué hace |
 |---|---|
@@ -422,6 +422,14 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
 | 🗑 Papelera | Lista lo borrado (nombre, dónde estaba, tamaño, fecha). **Restaurar** uno o varios; **Vaciar…** borra para siempre, con confirmación. Nunca se vacía sola. |
+
+**Borrar en la biblioteca** (v5.31.0)
+
+* Igual que en Descargas (botón **Eliminar**, `Supr`, clic derecho), pero solo **ficheros** de carpetas de cuentas: las carpetas no se eliminan, aunque queden vacías.
+* Siempre confirma: ficheros, tamaño, cuentas y destino (`.trash\files` dentro de la biblioteca, en el mismo disco).
+* El índice, los contadores y el *último contenido* de la cuenta se actualizan solos. Lo borrado no se vuelve a descargar (si no queda otra copia).
+* **Deshacer** (`Ctrl+Z`) y **Papelera ▸ Restaurar** lo devuelven a la carpeta actual de la cuenta. **Vaciar** borra para siempre las dos papeleras.
+* No deja borrar mientras la app está moviendo carpetas de la biblioteca o renombrando.
 
 **Abrirlo en una carpeta** (v5.30.0): desde el clic derecho de una cuenta (catálogo o lote) o de una carpeta del árbol del catálogo. Si ya está abierto, va a esa carpeta y pasa al frente; no se abre un segundo visor. Solo abre carpetas de Descargas o de la biblioteca.
 

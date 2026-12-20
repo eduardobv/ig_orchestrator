@@ -103,7 +103,7 @@ def test_sections_filter_and_what_show_only_reads(database, library) -> None:
     assert (story.account, story.category) == ("ana", "story")
 
 
-def test_window_browses_the_library_read_only(database, library, tmp_path) -> None:
+def test_window_browses_the_library(database, library, tmp_path) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
@@ -126,7 +126,7 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
     before = sorted(str(p) for p in library.rglob("*"))
     window = ViewerWindow(downloads, tmp_path / "ui.ini", database)
     try:
-        window.ask = lambda _: pytest.fail("the library must not reach a confirmation")
+        window.ask = lambda _: False  # nothing is confirmed: nothing may change
         assert window.tree_panel.tree.topLevelItemCount() >= 1
         wait(lambda: window.tree_panel.tree.topLevelItemCount() == 5)
         assert window.tree_panel.tree.topLevelItem(0).data(0, 256) == downloads
@@ -137,7 +137,6 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
         wait(lambda: [e.name for e in window.model.rows] == [PHOTO])
         window.grid.selectAll()
         window._on_selection()
-        assert not window.delete_button.isEnabled()
         window.delete_selected()
         window.delete([window.model.rows[0]])  # the Supr key of the large view
         window.open_folder(library)
@@ -146,7 +145,6 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
         assert [(e.name, e.origin) for e in window.model.rows] == [(PHOTO, "ana")]
         window.grid.selectAll()
         window._on_selection()
-        assert not window.delete_button.isEnabled()
         window.delete_selected()
 
         window.open_folder(section_path("deleted"))
@@ -157,8 +155,9 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
         wait(lambda: sorted(e.name for e in window.model.rows) == ["00.MODELS", "07.QUARANTINE"])
         window.open_folder(library / "00.MODELS" / "ana" / "story")
         wait(lambda: len(window.model.rows) == 1)
-        assert [a.text() for a in window.file_menu(window.model.rows).actions()
-                if "Eliminar" in a.text()] == []
+        window.open_folder(library / "00.MODELS")
+        wait(lambda: len(window.model.rows) == 1)
+        assert not window.deletable(window.model.rows)  # folders: not yet
 
         for _ in range(3):
             window.go_up()

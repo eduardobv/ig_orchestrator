@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
@@ -14,12 +15,13 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFram
 
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
-from ig_orchestrator.filesystem.run_lock import execution_running, lock_folder_for
+from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_folder, lock_folder_for
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
                                                   section_of, section_path, section_tree, visible)
+from ig_orchestrator.media_viewer.library_trash import LibraryTrash
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
@@ -29,12 +31,14 @@ from ig_orchestrator.media_viewer.ui.center import (COLUMNS, Details, EntryModel
 from ig_orchestrator.media_viewer.ui.large import LargeView
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
+from ig_orchestrator.media_viewer.ui.reindex import Reindexer
 from ig_orchestrator.media_viewer.ui.style import ACCENT, apply_theme
 from ig_orchestrator.media_viewer.ui.trash_dialog import TrashDialog
 from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
 from ig_orchestrator.media_viewer.view import KIND_FILTERS, human_size
 
 SORTS = ("age", "name", "size")
+LIBRARY_REF = "lib:"  # marks the trash refs of the library
 
 
 class ViewerWindow(QMainWindow):
@@ -55,6 +59,13 @@ class ViewerWindow(QMainWindow):
             self.library = library_root(self._database)
         marks = lock_folder_for(self.root)
         self.trash = TrashService(self.root, discards=discards, running=lambda: execution_running(marks))
+        self.library_trash, self.reindexer = None, None
+        if self.library and self._database is not None:  # without the catalog, read-only
+            library_marks = library_lock_folder(self.root)
+            self.library_trash = LibraryTrash(self.library, self._database, discards,
+                                              running=lambda: execution_running(library_marks))
+            self.reindexer = Reindexer(database, self.library)
+            self.reindexer.done.connect(self._on_reindexed)
         self._undo: list[list[str]] = []  # trash refs of each deletion of this session
         state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state = QSettings(str(state_file), QSettings.Format.IniFormat)
@@ -301,6 +312,8 @@ class ViewerWindow(QMainWindow):
         self._update_bar_texts()  # the saved header brings its own sort arrow
 
     def closeEvent(self, event) -> None:
+        if self.reindexer is not None:
+            self.reindexer.finish()
         self.watcher.stop()
         self.collector.cancel()
         self.large.stop()
@@ -377,13 +390,20 @@ class ViewerWindow(QMainWindow):
         else:
             self.open_folder(self.folder)
 
-    def _set_read_only(self) -> None:
-        """Only what comes from the downloads can be deleted."""
+    def deletable(self, entries: list[Entry]) -> bool:
+        """For the buttons and menus; ``delete`` checks every file again."""
 
-        writable = self.writable()
-        self.large.delete_button.setVisible(writable)
-        if not writable:
-            self.delete_button.setEnabled(False)
+        if not entries:
+            return False
+        if self.in_downloads(entries[0].path):
+            return True
+        return self.library_trash is not None and not entries[0].is_dir
+
+    def _set_read_only(self) -> None:
+        """Without the catalog the library cannot be changed."""
+
+        self.large.delete_button.setVisible(self.writable() or self.library_trash is not None)
+        self.delete_button.setEnabled(False)
 
     # -- requests from the app ----------------------------------------------
     def show_folder(self, path: Path) -> None:
@@ -766,7 +786,7 @@ class ViewerWindow(QMainWindow):
         if self._progress:
             text += " · " + self._progress
         self.status.setText(text)
-        self.delete_button.setEnabled(bool(chosen) and self.writable())
+        self.delete_button.setEnabled(self.deletable(chosen))
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
         if self.preview.isHidden():
@@ -810,24 +830,74 @@ class ViewerWindow(QMainWindow):
         self.delete(self.selected())
 
     def delete(self, entries: list[Entry]) -> None:
-        if not all(self.in_downloads(e.path) for e in entries):  # before reading anything
+        if not entries:
+            return
+        if all(self.in_downloads(e.path) for e in entries):
+            if self._confirm_delete(entries):
+                self._delete_with(self.trash, entries, "")
+                self.refresh()
+            return
+        if self.library_trash is None or any(self.in_downloads(e.path) for e in entries):
             self.toast(t("viewer.delete.read_only"))
             return
-        if not entries or not self._confirm_delete(entries):
+        if any(e.is_dir for e in entries):  # before reading anything
+            self.toast(t("viewer.delete.library_folders"))
             return
+        if allowed := self._confirm_library_delete(entries):
+            self._delete_with(self.library_trash, allowed, LIBRARY_REF)
+            self._reindex()
+
+    def _confirm_library_delete(self, entries: list[Entry]) -> list[Entry]:
+        """The preview of what will move and where; the files to delete, or none."""
+
+        allowed, skipped, accounts = self.library_trash.plan(entries)
+        if not allowed:
+            name, reason = skipped[0]
+            self.toast(t("viewer.delete.skipped", name=name, reason=t(f"viewer.reason.{reason}")))
+            return []
+        lines = [t("viewer.delete.library", count=len(allowed),
+                   size=human_size(sum(e.size for e in allowed)), accounts=len(accounts))]
+        most = sorted(accounts.items(), key=lambda item: -item[1])
+        lines.append("\n".join(f"  @{name}: {count}" for name, count in most[:8])
+                     + ("\n  …" if len(most) > 8 else ""))
+        lines.append("\n".join(f"  {e.name}" for e in allowed[:5]) + ("\n  …" if len(allowed) > 5 else ""))
+        if unknown := self.library_trash.without_media_id(allowed):
+            lines.append(t("viewer.delete.no_id", count=len(unknown)))
+        if skipped:
+            lines.append(t("viewer.delete.left", count=len(skipped)))
+        lines.append(t("viewer.delete.library_trash", path=self.library_trash.trash))
+        return allowed if self.ask("\n\n".join(lines)) else []
+
+    def _delete_with(self, service: TrashService, entries: list[Entry], prefix: str) -> None:
         keys = {e.key for e in entries}
         rows = [r for r in (self.model.row_of(k) for k in keys) if r >= 0]
         large_open = self.pages.currentWidget() is self.large
         if large_open:
             self.large.release()
-        result = self.trash.delete(entries)
+        result = service.delete(entries)
         if result.refs:
-            self._undo.append(result.refs)
+            self._undo.append([prefix + ref for ref in result.refs])
             self._drop_from_view(result.deleted, min(rows) if rows else None)
         elif large_open:
             self.large.show_row(self.large.row)
         self.toast(self._delete_message(result))
-        self.refresh()
+
+    def _reindex(self) -> None:
+        affected, self.library_trash.affected = self.library_trash.affected, set()
+        self.reindexer.schedule(affected)
+
+    def _on_reindexed(self, error: str) -> None:
+        if error:
+            self.toast(t("viewer.library.index_failed", error=error))
+            return
+        try:
+            self.index = load_library(self._database, self.library)
+        except sqlite3.Error:
+            return
+        mode = self.tree_panel.mode()
+        self.tree_panel.update_counts(
+            [section_tree(self.index, s, "", mode) for s in SECTIONS]
+            + [library_tree(self.index, "", mode)])
 
     def _drop_from_view(self, deleted: list[Path], row: int | None) -> None:
         """Take them off the list at once and stand on the next element."""
@@ -837,7 +907,7 @@ class ViewerWindow(QMainWindow):
         for key in gone:
             self.thumbs.forget(key)
         scroll = self.current_view().verticalScrollBar().value()
-        self.model.set_entries([e for e in self.model.entries if e.key not in gone])
+        self.model.remove(gone)
         self.grid.apply_size()
         if row is not None and self.model.rows:
             index = self.model.index(min(row, len(self.model.rows) - 1), 0)
@@ -874,7 +944,17 @@ class ViewerWindow(QMainWindow):
         self.restore(self._undo.pop())
 
     def restore(self, refs: list[str]) -> None:
-        result = self.trash.restore(refs)
+        downloads = [r for r in refs if not r.startswith(LIBRARY_REF)]
+        library = [r.removeprefix(LIBRARY_REF) for r in refs if r.startswith(LIBRARY_REF)]
+        result = self.trash.restore(downloads)
+        if library and self.library_trash is not None:
+            if self.library_trash.running():
+                self.toast(t("viewer.reason.busy"))
+                return
+            other = self.library_trash.restore(library)
+            result.restored += other.restored
+            result.failed += other.failed
+            self._reindex()
         for operation in self._undo:
             operation[:] = [r for r in operation if r not in refs]
         self._undo = [operation for operation in self._undo if operation]
@@ -882,7 +962,28 @@ class ViewerWindow(QMainWindow):
             self.toast(t("viewer.restore.failed", names=", ".join(result.failed[:3])))
         else:
             self.toast(t("viewer.restore.done", count=len(refs)))
-        self.refresh()
+        if library and not self.writable():  # the library is not watched: list it again
+            if self.category:
+                self.show_only(self.category, self.scope)
+            else:
+                self.open_folder(self.folder)
+        else:
+            self.refresh()
+
+    def trash_items(self) -> list:
+        """Both trashes, newest first; the library ones keep their mark in the ref."""
+
+        items = self.trash.items()
+        if self.library_trash is not None and self.library_trash.trash.is_dir():
+            items += [replace(i, ref=LIBRARY_REF + i.ref, place=t("viewer.trash.library"))
+                      for i in self.library_trash.items()]
+        return sorted(items, key=lambda i: i.date, reverse=True)
+
+    def empty_trash(self) -> None:
+        self.trash.empty()
+        if self.library_trash is not None and self.library_trash.trash.is_dir():
+            self.library_trash.empty()
+        self._undo.clear()
 
     def show_trash(self) -> None:
         TrashDialog(self).exec()
@@ -992,7 +1093,6 @@ class ViewerWindow(QMainWindow):
     def file_menu(self, entries: list[Entry]) -> QMenu:
         menu = QMenu(self)
         entry = entries[0]
-        downloads = self.in_downloads(entry.path)
         if len(entries) > 1:
             first = next((e for e in entries if not e.is_dir), entry)
             menu.addAction(t("viewer.menu.view_many", count=len(entries)),
@@ -1002,7 +1102,7 @@ class ViewerWindow(QMainWindow):
             folders = [e.path for e in entries if e.is_dir]
             if folders:
                 self._show_menu(menu.addMenu(t("viewer.menu.show_only")), folders)
-            if downloads:
+            if self.deletable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
             return menu
@@ -1016,7 +1116,7 @@ class ViewerWindow(QMainWindow):
         copy.addAction(t("viewer.info.media_id"), lambda: self.copy(entry.media_id)).setEnabled(
             bool(entry.media_id))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(entry.path))
-        if downloads:
+        if self.deletable(entries):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
         return menu

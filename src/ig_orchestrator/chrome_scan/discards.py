@@ -33,6 +33,22 @@ def _usernames(connection: Connection, username: str) -> list[str]:
     return [username, *(str(r[0]) for r in rows if str(r[0]).casefold() != username.casefold())]
 
 
+def library_publications(connection: Connection, username: str) -> list[int]:
+    """Posts and reels deleted from the library (feat-uc2-37): they keep the scan cutoff of an
+    account that has no file left."""
+
+    names = _usernames(connection, username)
+    try:
+        rows = connection.execute(
+            "SELECT media_id FROM media_discarded WHERE origin = 'library' AND kind IN ('post', 'reel')"
+            " AND username IN (%s)" % ",".join("?" * len(names)),
+            names,
+        ).fetchall()
+    except OperationalError:
+        return []
+    return [int(r[0]) for r in rows if str(r[0]).isdigit()]
+
+
 def discarded_for(connection: Connection, username: str) -> Discarded:
     ids: set[int] = set()
     publications: set[int] = set()

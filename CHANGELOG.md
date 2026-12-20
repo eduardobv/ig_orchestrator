@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.31.0 - feat: borrar ficheros en la biblioteca desde el visor (feat-uc2-37)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto feat de la fase F2 del visor
+
+### Añadido
+* En la biblioteca del visor, **Eliminar** ficheros (botón, `Supr`, clic derecho y vista grande), también desde Favs, Inactivas, Deleted y *Mostrar solo*.
+* Confirmación con vista previa: cuántos ficheros, tamaño, cuentas, nombres y a dónde van.
+* Papelera en el mismo disco (`.trash\files` dentro de la biblioteca), con *Deshacer*, *Restaurar* y *Vaciar*. La *Papelera* del visor muestra las dos.
+
+### Comportamiento
+* Tras borrar o restaurar se actualizan el índice, los contadores y la fecha del último contenido de la cuenta.
+* Lo borrado se anota en `media_discarded` (origen `library`): no se vuelve a descargar. No se anota si la cuenta conserva otra copia.
+* Restaurar sigue a la cuenta si cambió de carpeta; si ya no tiene carpeta, el fichero se queda en la papelera.
+* No se eliminan carpetas, ni vacías. No se borra fuera de las carpetas de cuenta ni en cuarentena, ni mientras la app mueve carpetas de la biblioteca (mover, deshacer, volcar, renombrar, papelera de cuentas).
+* La sincronización con el disco no entra en `.trash`.
+* El corte del escaneo de Chrome se mantiene aunque a una cuenta no le quede ningún fichero.
+
+### Archivos
+Nuevos: `media_viewer/library_trash.py`, `media_viewer/ui/reindex.py`, `tests/media_viewer/test_viewer_library_delete.py`, `tasks/done/v5/feat-uc2-37.md`. Modificados: `media_viewer/{trash.py,ui/{window,center,panels,trash_dialog}.py}`, `library/{scanner,fsops,trash}.py`, `staging/service.py`, `filesystem/run_lock.py`, `chrome_scan/{discards,job}.py`, `gui/run/integrated_rename.py`, textos, tests, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1262 OK, 1 omitida (antes de subir la versión). Sobre una copia de dos cuentas reales y de la base: 273 stories eliminadas (0,6 s) y restauradas (0,5 s), ficheros y contadores iguales que al principio. No probado: borrar en `G:` real, el ratón ni miles de ficheros repartidos.
+
 ## v5.30.0 - feat: abrir el visor en una carpeta desde la app (feat-gui-74)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F2 del visor

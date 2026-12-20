@@ -13,6 +13,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from ig_orchestrator.filesystem.run_lock import marks_library
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.library.paths import to_abs
 
@@ -126,6 +127,7 @@ class TrashService:
         return reasons
 
     # ------------------------------------------------------------ actions
+    @marks_library("-trash")
     def quarantine(self, account_id: int, *, retention_days: int | None = None) -> int:
         retention_days = retention_days if retention_days is not None else configured_retention_days(self.conn)
         reasons = self.blockers(account_id)
@@ -220,6 +222,7 @@ class TrashService:
         self.conn.execute("UPDATE trash_items SET status = 'RESTORED' WHERE id = ?", (item["id"],))
         self.conn.commit()
 
+    @marks_library("-restore")
     def restore(self, item_id: int) -> None:
         item = self._item(item_id)
         if item["status"] != QUARANTINED:

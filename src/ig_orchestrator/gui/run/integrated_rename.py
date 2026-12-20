@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from tkinter import messagebox
 
-from ig_orchestrator.filesystem.run_lock import execution_mark, lock_folder_for
+from ig_orchestrator.filesystem.run_lock import execution_mark, library_lock_folder, lock_folder_for
 from ig_orchestrator.db import connect
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.quarantine.mixin import QuarantineRenameScope
@@ -145,12 +145,13 @@ class IntegratedRenameMixin:
             results.put(("progress", f"[{index}/{total}] @{username}"))
 
         marks = lock_folder_for(self.settings.telegram_desktop_download_folder)
+        library_marks = library_lock_folder(self.settings.telegram_desktop_download_folder)
 
         def work() -> None:
             try:
                 connection = connect(gui_db)
                 try:
-                    with execution_mark(marks, "-rename"):
+                    with execution_mark(marks, "-rename"), execution_mark(library_marks, "-rename"):
                         results.put(("done", RenameService(connection).run(preview, progress=progress, cancel_event=self._rename_cancel)))
                 finally:
                     connection.close()

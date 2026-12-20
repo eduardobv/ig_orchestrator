@@ -50,6 +50,7 @@ class TrashItem:
     is_dir: bool
     size: int
     date: str
+    place: str = ""  # shown before the folder: the library
 
     @property
     def name(self) -> str:
@@ -163,8 +164,7 @@ class TrashService:
         running = self.running()
         operation = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
         folder = self.trash / operation
-        items: list[dict] = []
-        discards: list[Discard] = []
+        planned: list[tuple[Path, dict, list[Discard]]] = []
         for entry in entries:
             path = entry.path
             if arrival:
@@ -174,7 +174,7 @@ class TrashService:
             if reason:
                 result.skipped.append((path.name, reason))
                 continue
-            number = len(items) + 1
+            number = len(planned) + 1
             ref = f"{operation}/{number}"
             files = _files_under(path)
             item = {
@@ -182,31 +182,53 @@ class TrashService:
                 "original": "/".join(self._parts(path)),
                 "is_dir": path.is_dir(),
                 "size": sum(f.stat().st_size for f in files if f.exists()),
+                **self._extra(path),
             }
-            found = [d for f in files if (d := self._discard_of(f, ref, "arrived" if arrival else "downloads")) is not None]
-            stored = folder / str(number)
-            stored.mkdir(parents=True, exist_ok=True)
-            self._write_manifest(folder, [*items, item])  # before moving: a crash keeps it listed
+            origin = "arrived" if arrival else "downloads"
+            found = [d for f in files if (d := self._discard_of(f, ref, origin)) is not None]
+            planned.append((path, item, found))
+        if not planned:
+            return result
+        folder.mkdir(parents=True, exist_ok=True)
+        items = [item for _, item, _ in planned]
+        self._write_manifest(folder, items)  # before moving: a crash keeps them listed
+        moved: list[dict] = []
+        discards: list[Discard] = []
+        for path, item, found in planned:
+            stored = folder / str(item["n"])
+            stored.mkdir(exist_ok=True)
             try:
                 _move(path, stored / path.name)
             except OSError:
                 result.skipped.append((path.name, IN_USE))
-                self._write_manifest(folder, items)
                 stored.rmdir()
                 continue
-            items.append(item)
+            moved.append(item)
             discards += found
-            result.refs.append(ref)
+            result.refs.append(f"{operation}/{item['n']}")
             result.deleted.append(path)
-        if not items:
+        if not moved:
             shutil.rmtree(folder, ignore_errors=True)
+        elif len(moved) < len(items):
+            self._write_manifest(folder, moved)
         if discards and self.discards is not None:
+            discards = self._keep_discards(discards)
             try:
                 self.discards.add(discards)
             except sqlite3.Error as exc:
                 result.warnings.append(str(exc))
         result.pruned = self._prune({p.parent for p in result.deleted}, running)
         return result
+
+    # -- hooks (the library trash changes them) ----------------------------
+    def _extra(self, path: Path) -> dict:
+        return {}
+
+    def _target(self, item: dict) -> Path | None:
+        return self.root / item["original"]
+
+    def _keep_discards(self, discards: list[Discard]) -> list[Discard]:
+        return discards
 
     def _discard_of(self, file: Path, ref: str, origin: str) -> Discard | None:
         media_id = media_id_of(file.name)
@@ -279,31 +301,43 @@ class TrashService:
 
     def restore(self, refs: list[str]) -> RestoreResult:
         result = RestoreResult()
+        operations: dict[str, list[str]] = {}
         for ref in refs:
-            operation, _, number = ref.partition("/")
+            operations.setdefault(ref.partition("/")[0], []).append(ref)
+        for operation, wanted in operations.items():
             folder = self.trash / operation
             data = self._read_manifest(folder)
-            item = next((i for i in data["items"] if str(i["n"]) == number), None) if data else None
-            if item is None:
-                result.failed.append(ref)
+            by_number = {str(i["n"]): i for i in data["items"]} if data else {}
+            back: set[str] = set()
+            for ref in wanted:
+                number = ref.partition("/")[2]
+                item = by_number.get(number)
+                if item is None:
+                    result.failed.append(ref)
+                    continue
+                target = self._target(item)
+                name = Path(item["original"]).name
+                if target is None:
+                    result.failed.append(name)
+                    continue
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    self._put_back(folder / number / name, target, result)
+                except OSError:
+                    result.failed.append(name)
+                    continue
+                back.add(number)
+                if self.discards is not None:
+                    try:
+                        self.discards.remove(ref)
+                    except sqlite3.Error as exc:
+                        result.warnings.append(str(exc))
+            if not back:
                 continue
-            target = self.root / item["original"]
-            stored = folder / number / target.name
-            try:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                self._put_back(stored, target, result)
-            except OSError:
-                result.failed.append(target.name)
-                continue
-            data["items"].remove(item)
+            data["items"] = [i for i in data["items"] if str(i["n"]) not in back]
             (folder / MANIFEST).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             if not data["items"]:
                 shutil.rmtree(folder, ignore_errors=True)
-            if self.discards is not None:
-                try:
-                    self.discards.remove(ref)
-                except sqlite3.Error as exc:
-                    result.warnings.append(str(exc))
         return result
 
     def _put_back(self, stored: Path, target: Path, result: RestoreResult) -> None:

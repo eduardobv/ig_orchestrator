@@ -99,6 +99,18 @@ class FolderTree(QWidget):
             top = top.parent()
         return path_key(top.data(0, PATH_ROLE)), path_key(item.data(0, PATH_ROLE))
 
+    def update_counts(self, roots: list[FolderNode]) -> None:
+        """New numbers on the items there are: rebuilding thousands of them would stutter."""
+
+        counts, pending = {}, [(path_key(r.path), r) for r in roots]
+        while pending:
+            top, node = pending.pop()
+            counts[top, path_key(node.path)] = node.count
+            pending += [(top, child) for child in node.children]
+        for item in self.items():
+            if (count := counts.get(self._place(item))) is not None:
+                item.setText(1, str(count))
+
     def _item(self, node: FolderNode) -> QTreeWidgetItem:
         item = QTreeWidgetItem([node.label, str(node.count)])
         item.setData(0, PATH_ROLE, node.path)

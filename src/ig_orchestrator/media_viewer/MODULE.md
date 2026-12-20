@@ -1,6 +1,6 @@
 # Módulo: media_viewer
 
-Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71; biblioteca feat-gui-72 y feat-gui-73; abrir desde la app feat-gui-74). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
+Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71; biblioteca feat-gui-72 y feat-gui-73; abrir desde la app feat-gui-74; borrado en la biblioteca feat-uc2-37). Lo único que mueve ficheros es `trash.py` y su subclase `library_trash.py` (solo ficheros de carpetas de cuenta, papelera `.trash\files`, sin podar carpetas); en la base escribe `media_discarded` y, por `ui/reindex.py`, el índice y contadores de las cuentas tocadas.
 
 | Fichero | Contenido |
 |---|---|

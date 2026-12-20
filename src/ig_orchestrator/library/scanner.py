@@ -270,6 +270,23 @@ class LibraryScanner:
             _SCAN_LOCK.release()
         return report
 
+    def refresh_accounts(self, account_ids: list[int]) -> None:
+        """Index, counters and last content of those accounts, after files were deleted or
+        restored (media viewer). No findings, no status changes."""
+
+        if not account_ids or not self.fs.is_online():
+            return
+        report = ScanReport(ACCOUNTS, "")
+        for row in self._known_accounts(ACCOUNTS, "", None, account_ids).values():
+            if not os.path.isdir(self.fs.abs(str(row["rel_path"]))):
+                continue
+            self._check_account(row, True, report)
+            self.conn.execute(
+                "UPDATE catalog_accounts SET last_media_at = NULL WHERE id = ? AND"
+                " COALESCE(posts_count, 0) + COALESCE(reels_count, 0) + COALESCE(story_count, 0)"
+                " + COALESCE(highlights_count, 0) = 0", (row["id"],))
+            self.conn.commit()
+
     # --------------------------------------------------------------- helpers
     def _known_accounts(
         self, scope: str, rel_scope: str, account_id: int | None, account_ids: list[int] | None = None
@@ -307,8 +324,10 @@ class LibraryScanner:
                 continue
             if depth > 0 and rel.casefold() == self.rules.quarantine_rel:
                 continue  # feat-uc2-33: quarantined accounts are not catalog folders
-            files, folders = _read_dir(path, report)
             name = os.path.basename(path).casefold()
+            if depth > 0 and name == ".trash":
+                continue  # deleted accounts and files, not folders of the library
+            files, folders = _read_dir(path, report)
             if depth > 0 and name not in self.rules.non_account_names and is_account_folder(path, files, folders, self.rules, report):
                 new_paths.append(path)
                 continue

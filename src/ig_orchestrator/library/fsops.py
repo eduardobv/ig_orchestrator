@@ -15,6 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from ig_orchestrator.filesystem.run_lock import marks_library
 from ig_orchestrator.library.fsops_plan import (
     Conflict,
     OpStatus,
@@ -389,6 +390,7 @@ class FsOperationService:
         return plan
 
     # -------------------------------------------------------------- execution
+    @marks_library("-move")
     def execute(self, plan: Plan) -> str:
         if not plan.can_execute:
             raise FsOpsError("; ".join(c.message for c in plan.blocking) or "Plan vacio")
@@ -645,6 +647,7 @@ class FsOperationService:
                     return False, f"El origen ya existe de nuevo: {row['src_rel']}"
         return True, ""
 
+    @marks_library("-undo")
     def undo(self, op_group: str) -> str:
         ok, reason = self.can_undo(op_group)
         if not ok:

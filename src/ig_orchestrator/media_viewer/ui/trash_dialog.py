@@ -41,12 +41,13 @@ class TrashDialog(QDialog):
         self.fill()
 
     def fill(self) -> None:
-        self.items = self.window_.trash.items()
+        self.items = self.window_.trash_items()
         self.list.clear()
         for item in self.items:
             folder = str(PurePosixPath(item.original).parent)
             name = f"📁 {item.name}" if item.is_dir else item.name
-            row = QTreeWidgetItem([name, "" if folder == "." else folder, human_size(item.size), item.date])
+            where = " · ".join(filter(None, (item.place, "" if folder == "." else folder)))
+            row = QTreeWidgetItem([name, where, human_size(item.size), item.date])
             row.setData(0, REF_ROLE, item.ref)
             self.list.addTopLevelItem(row)
         for column, width in enumerate((300, 260, 90, 120)):
@@ -71,6 +72,5 @@ class TrashDialog(QDialog):
             return
         size = human_size(sum(i.size for i in self.items))
         if self.confirm(t("viewer.trash.confirm", count=len(self.items), size=size)):
-            self.window_.trash.empty()
-            self.window_._undo.clear()
+            self.window_.empty_trash()
             self.fill()

@@ -12,6 +12,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-72 · La biblioteca en el visor, solo lectura | v5.28.0 | [Feat gui-72](#feat-gui-72--la-biblioteca-en-el-visor-v5280) |
 | gui-73 · Favs, Inactivas, Deleted y Mostrar solo en la biblioteca | v5.29.0 | [Feat gui-73](#feat-gui-73--agrupaciones-y-mostrar-solo-en-la-biblioteca-v5290) |
 | gui-74 · Abrir el visor en una carpeta desde la app | v5.30.0 | [Feat gui-74](#feat-gui-74--abrir-el-visor-en-una-carpeta-v5300) |
+| uc2-37 · Borrar ficheros en la biblioteca desde el visor | v5.31.0 | [Feat uc2-37](#feat-uc2-37--borrar-en-la-biblioteca-v5310) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
@@ -594,3 +595,15 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 2. Sin cerrar el visor, repite con otra cuenta: el mismo visor cambia de carpeta y pasa al frente.
 3. En las cuentas del lote, **Carpeta ▸ Ver en el visor: descargas**.
 4. Prueba una cuenta sin descargas: avisa y no abre nada.
+
+---
+
+## Feat uc2-37 · Borrar en la biblioteca (v5.31.0)
+
+**Dónde:** visor multimedia, árbol **Biblioteca**, Favs, Inactivas o Deleted. Botón **Eliminar**, `Supr` o clic derecho.
+
+**Cómo probarlo** (empieza con un fichero que no te importe)
+1. Abre una cuenta en el visor, elige un fichero y pulsa `Supr`: revisa la confirmación y acepta.
+2. En unos segundos baja el contador de la carpeta. En el catálogo de la app, recarga para verlo.
+3. Pulsa `Ctrl+Z`: el fichero vuelve y el contador sube.
+4. Borra otro y abre **Papelera**: aparece marcado como *Biblioteca*; restáuralo desde ahí.

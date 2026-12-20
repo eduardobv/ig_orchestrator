@@ -7,8 +7,10 @@ dies, so a crash never leaves the mark on.
 from __future__ import annotations
 
 import os
+import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 try:  # Windows
@@ -34,6 +36,34 @@ except ImportError:
 
 def lock_folder_for(download_folder: Path) -> Path:
     return Path(download_folder).parent / ".ig_ejecuciones"
+
+
+def library_lock_folder(download_folder: Path) -> Path:
+    """Apart from the batch marks: a batch downloads, it does not touch the library."""
+
+    return Path(download_folder).parent / ".ig_biblioteca"
+
+
+def marks_library(name: str):
+    """For methods of the services (with ``conn``) that move library files: the media viewer
+    does not delete in the library while one runs."""
+
+    def decorate(method):
+        @wraps(method)
+        def wrapper(self, *args, **kwargs):
+            try:
+                row = self.conn.execute(
+                    "SELECT path FROM path_roots WHERE code = 'TELEGRAM_DESKTOP'").fetchone()
+            except sqlite3.Error:
+                row = None
+            folder = str(row[0]).strip() if row else ""
+            marks = library_lock_folder(Path(folder)) if folder and Path(folder).is_dir() else None
+            with execution_mark(marks, name):
+                return method(self, *args, **kwargs)
+
+        return wrapper
+
+    return decorate
 
 
 @contextmanager

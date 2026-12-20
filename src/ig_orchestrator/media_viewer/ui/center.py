@@ -87,6 +87,32 @@ class EntryModel(QAbstractTableModel):
         self.size += sum(e.size for e in added)
         self.endInsertRows()
 
+    def remove(self, keys: set[str]) -> None:
+        """Take entries off without rebuilding (a few blocks of rows) or sorting again."""
+
+        self.entries = [e for e in self.entries if e.key not in keys]
+        rows = sorted(r for k in keys if (r := self._row_by_key.get(k)) is not None)
+        if not rows:
+            return
+        self.size -= sum(self.rows[r].size for r in rows)
+        spans = [[rows[0], rows[0]]]
+        for row in rows[1:]:
+            if row == spans[-1][1] + 1:
+                spans[-1][1] = row
+            else:
+                spans.append([row, row])
+        if len(spans) > 200:  # scattered all over: one reset is cheaper
+            self.beginResetModel()
+            self.rows = [e for e in self.rows if e.key not in keys]
+            self._row_by_key = {e.key: row for row, e in enumerate(self.rows)}
+            self.endResetModel()
+            return
+        for first, last in reversed(spans):
+            self.beginRemoveRows(QModelIndex(), first, last)
+            del self.rows[first:last + 1]
+            self.endRemoveRows()
+        self._row_by_key = {e.key: row for row, e in enumerate(self.rows)}
+
     def row_of(self, key: str) -> int:
         return self._row_by_key.get(key, -1)
 

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from ig_orchestrator.filesystem.run_lock import marks_library
 from ig_orchestrator.library.compat_lite import add_to_lite, lite_path_from_settings
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.library.paths import parent_rel, to_rel
@@ -196,6 +197,7 @@ class StagingService:
         return items
 
     # ----------------------------------------------------------------- dump
+    @marks_library("-dump")
     def dump(
         self,
         ids: list[int] | None = None,

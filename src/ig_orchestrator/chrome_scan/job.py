@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from sqlite3 import Connection
 
-from ig_orchestrator.chrome_scan.discards import discarded_for
+from ig_orchestrator.chrome_scan.discards import discarded_for, library_publications
 from ig_orchestrator.chrome_scan.result import on_disk, publication_key
 
 JOB_SCHEMA = "ig-scan-job/1"
@@ -249,7 +249,8 @@ def plan_job(
             (account_id,),
         ).fetchall()
         ids = [int(r[0]) for r in state if r[0] is not None]
-        if not state or not ids:
+        ids = ids or library_publications(connection, str(username))
+        if not ids:
             plan.skipped_no_files.append(str(username))
             continue
         indexed_at = max((str(r[1]) for r in state if r[1]), default=None)
