@@ -1899,5 +1899,15 @@
   "viewer.duplicates.none": "No duplicates",
   "viewer.duplicates.failed": "The search failed: {error}",
   "viewer.duplicates.mixed": "Downloads and library cannot be searched at once",
-  "viewer.duplicates.read_only": "The duplicates view cannot delete yet"
+  "viewer.bar.mark_spare": "☑ Mark spare",
+  "viewer.bar.mark_spare_tip": "Selects all but the one that stays in each group of a single account. Deletes nothing",
+  "viewer.duplicates.marked": "{count} marked: check and press Del",
+  "viewer.duplicates.delete": "{count} duplicates will be deleted ({size}).",
+  "viewer.duplicates.emptied": "WARNING: {count} groups would be left WITHOUT ANY copy.",
+  "viewer.duplicates.refused": "{count} are left alone: {reasons}.",
+  "viewer.reason.keeper_gone": "the copy that stayed is gone or has changed",
+  "viewer.reason.changed": "the file has changed since the search",
+  "viewer.reason.same_file": "it is the same file as the copy that stays",
+  "viewer.restore.working": "Restoring {count} items…",
+  "viewer.delete.working": "Deleting {count} files…"
 }

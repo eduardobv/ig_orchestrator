@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QSlider, QSplitter, QStackedWidget,
@@ -18,7 +19,7 @@ from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
 from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_folder, lock_folder_for
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
-from ig_orchestrator.media_viewer.duplicates import CRITERIA, MEDIA_ID, Finder
+from ig_orchestrator.media_viewer.duplicates import CRITERIA, MEDIA_ID, Finder, review
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
@@ -92,6 +93,9 @@ class ViewerWindow(QMainWindow):
         self.criterion = ""  # duplicates view in use
         self._searched: str | None = None  # kind it was narrowed to by «Mostrar solo»
         self._summary = ""
+        self._found = None  # duplicates.Result of the last search
+        self._dup_gone: set[str] = set()  # keys deleted from those results
+        self._marked_mode = False  # «Seleccionar» was turned on by «Marcar sobrantes»
         self.search_thread = DuplicateSearch()
         self.search_thread.progress.connect(self._on_search_progress)
         self.search_thread.finished.connect(self._on_searched)
@@ -257,6 +261,12 @@ class ViewerWindow(QMainWindow):
         self.cancel_button.clicked.connect(lambda _=False: self.cancel_search())
         self.cancel_button.hide()
         row.addWidget(self.cancel_button)
+        self.mark_button = QPushButton(t("viewer.bar.mark_spare"))
+        self.mark_button.setToolTip(t("viewer.bar.mark_spare_tip"))
+        self.mark_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.mark_button.clicked.connect(lambda _=False: self.mark_spare())
+        self.mark_button.hide()
+        row.addWidget(self.mark_button)
         row.addStretch(1)
         return row
 
@@ -426,7 +436,7 @@ class ViewerWindow(QMainWindow):
     def deletable(self, entries: list[Entry]) -> bool:
         """For the buttons and menus; ``delete`` checks every file again."""
 
-        if not entries or self.criterion:  # the duplicates view does not delete yet
+        if not entries:
             return False
         if self.in_downloads(entries[0].path):
             return True
@@ -450,8 +460,7 @@ class ViewerWindow(QMainWindow):
     def _set_read_only(self) -> None:
         """Without the catalog the library cannot be changed."""
 
-        self.large.delete_button.setVisible(
-            not self.criterion and (self.writable() or self.library_trash is not None))
+        self.large.delete_button.setVisible(self.writable() or self.library_trash is not None)
         self.delete_button.setEnabled(False)
 
     # -- requests from the app ----------------------------------------------
@@ -680,6 +689,7 @@ class ViewerWindow(QMainWindow):
         self.lister.cancel()
         self.collector.cancel()
         self.search.clear()
+        self._forget_results()
         self.category, self._progress, self._summary = "", "", ""
         self.criterion, self.scope, self._searched = criterion, folders, kind
         if self._sort_before is None:
@@ -724,12 +734,56 @@ class ViewerWindow(QMainWindow):
         if result is None:
             self._summary = t("viewer.duplicates.failed", error=error)
         else:
-            self._summary = self._summary_of(result)
-            self.model.set_entries(result.entries)
-            self.grid.apply_size()
+            self._found = result
+            self._show_results()
             if not result.groups:
                 self.toast(t("viewer.duplicates.none"))
         self._on_selection()
+
+    def _current_results(self):
+        return self._found.without(self._dup_gone)
+
+    def _show_results(self) -> None:
+        shown = self._current_results()
+        self._summary = self._summary_of(shown)
+        self.model.set_entries(shown.entries)
+        self.grid.apply_size()
+        self.mark_button.setVisible(self.criterion == MEDIA_ID and bool(shown.spare))
+
+    def _results_changed(self) -> None:
+        """After deleting from the results: take off the files that are alone now."""
+
+        shown = self._current_results()
+        left = {e.key for e in shown.entries}
+        self.model.remove({e.key for e in self.model.entries if e.key not in left})
+        self._summary = self._summary_of(shown)
+        self.mark_button.setVisible(self.criterion == MEDIA_ID and bool(shown.spare))
+        self.grid.apply_size()
+        self.grid.viewport().update()
+        self._on_selection()
+        if self.pages.currentWidget() is self.large:
+            self.large.sync()
+
+    def mark_spare(self) -> None:
+        """Select what is left over; nothing is deleted."""
+
+        if self.criterion != MEDIA_ID or self._found is None:
+            return
+        keys = {e.key for e in self._current_results().spare}
+        if not self.select_box.isChecked():  # a click must not lose the marks
+            self.select_box.setChecked(True)
+            self._marked_mode = True
+        self.current_view().clearSelection()
+        self._select_keys(keys)
+        self._on_selection()
+        self.toast(t("viewer.duplicates.marked", count=len(self.selected())))
+
+    def _forget_results(self) -> None:
+        self._found, self._dup_gone = None, set()
+        self.mark_button.hide()
+        if self._marked_mode:
+            self._marked_mode = False
+            self.select_box.setChecked(False)
 
     def _summary_of(self, result) -> str:
         spare = result.spare
@@ -751,6 +805,7 @@ class ViewerWindow(QMainWindow):
             return
         self.search_thread.cancel()
         self.cancel_button.hide()
+        self._forget_results()
         self.criterion, self.scope, self._summary, self._searched = "", [], "", None
         self.delegate.groups = False
         self._show_group_columns()
@@ -1014,7 +1069,7 @@ class ViewerWindow(QMainWindow):
         if not entries:
             return
         if self.criterion:
-            self.toast(t("viewer.duplicates.read_only"))
+            self._delete_duplicates(entries)
             return
         if all(self.in_downloads(e.path) for e in entries):
             if self._confirm_delete(entries):
@@ -1035,6 +1090,62 @@ class ViewerWindow(QMainWindow):
             self._reindex()
             if result.pruned:
                 self._after_folders()
+
+    def _delete_duplicates(self, entries: list[Entry]) -> None:
+        """Only with the copy that stays still there, and without discarding what remains."""
+
+        if self._found is None:
+            return
+        library = not self.in_downloads(entries[0].path)
+        if library and self.library_trash is None:
+            self.toast(t("viewer.delete.read_only"))
+            return
+        checked = review(self._current_results(), {e.key for e in entries})
+        if not checked.allowed:
+            if checked.refused:
+                name, reason = checked.refused[0]
+                self.toast(t("viewer.delete.skipped", name=name, reason=t(f"viewer.reason.{reason}")))
+            return
+        notes = []
+        if checked.emptied:
+            notes.append(t("viewer.duplicates.emptied", count=checked.emptied))
+        if checked.refused:
+            reasons = sorted({t(f"viewer.reason.{reason}") for _, reason in checked.refused})
+            notes.append(t("viewer.duplicates.refused", count=len(checked.refused),
+                           reasons=", ".join(reasons)))
+        allowed = checked.allowed
+        if library:
+            allowed = self._confirm_library_delete(allowed, notes)
+        elif len(allowed) > 1 or notes or self.trash.without_media_id(allowed):
+            lines = [t("viewer.duplicates.delete", count=len(allowed),
+                       size=human_size(sum(e.size for e in allowed))), *notes]
+            if unknown := self.trash.without_media_id(allowed):
+                lines.append(t("viewer.delete.no_id", count=len(unknown)))
+            if not self.ask("\n\n".join([*lines, t("viewer.delete.to_trash")])):
+                return
+        if not allowed:
+            return
+        service = self.library_trash if library else self.trash
+        with self._busy(t("viewer.delete.working", count=len(allowed))):
+            result = self._delete_with(service, allowed, LIBRARY_REF if library else "", checked.kept)
+        self._dup_gone |= {path_key(p) for p in result.deleted}
+        self._results_changed()
+        if library:
+            self._reindex()
+            if result.pruned:
+                self._after_folders()
+
+    @contextmanager
+    def _busy(self, text: str):
+        """Thousands of files take a while: say so instead of just not answering."""
+
+        self.status.setText(text)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+        try:
+            yield
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def _delete_library_folders(self, entries: list[Entry]) -> None:
         """Empty folders: nothing goes to the trash, the operation is journaled and can be undone."""
@@ -1080,7 +1191,7 @@ class ViewerWindow(QMainWindow):
         """Library folders disappeared or came back: the tree, and the place we are standing on."""
 
         self.reload_library()
-        if self.writable():
+        if self.writable() or self.criterion:
             return
         if self.category:
             self.scope = [f for f in self.scope if section_of(f) or f.is_dir()]
@@ -1094,7 +1205,7 @@ class ViewerWindow(QMainWindow):
             self.large.close_view()
         self.open_folder(folder)
 
-    def _confirm_library_delete(self, entries: list[Entry]) -> list[Entry]:
+    def _confirm_library_delete(self, entries: list[Entry], notes: list[str] = ()) -> list[Entry]:
         """The preview of what will move and where; the files to delete, or none."""
 
         allowed, skipped, accounts = self.library_trash.plan(entries)
@@ -1104,6 +1215,7 @@ class ViewerWindow(QMainWindow):
             return []
         lines = [t("viewer.delete.library", count=len(allowed),
                    size=human_size(sum(e.size for e in allowed)), accounts=len(accounts))]
+        lines += notes
         most = sorted(accounts.items(), key=lambda item: -item[1])
         lines.append("\n".join(f"  @{name}: {count}" for name, count in most[:8])
                      + ("\n  …" if len(most) > 8 else ""))
@@ -1119,13 +1231,14 @@ class ViewerWindow(QMainWindow):
         lines.append(t("viewer.delete.library_trash", path=self.library_trash.trash))
         return allowed if self.ask("\n\n".join(lines)) else []
 
-    def _delete_with(self, service: TrashService, entries: list[Entry], prefix: str):
+    def _delete_with(self, service: TrashService, entries: list[Entry], prefix: str,
+                     kept: set[tuple[str, str]] = frozenset()):
         keys = {e.key for e in entries}
         rows = [r for r in (self.model.row_of(k) for k in keys) if r >= 0]
         large_open = self.pages.currentWidget() is self.large
         if large_open:
             self.large.release()
-        result = service.delete(entries)
+        result = service.delete(entries, kept=kept)
         if result.refs:
             self._undo.append([prefix + ref for ref in result.refs])
             self._drop_from_view(result.deleted + result.pruned, min(rows) if rows else None)
@@ -1195,7 +1308,9 @@ class ViewerWindow(QMainWindow):
         if not self._undo:
             self.toast(t("viewer.undo.nothing"))
             return
-        self.restore(self._undo.pop())
+        refs = self._undo.pop()
+        with self._busy(t("viewer.restore.working", count=len(refs))):
+            self.restore(refs)
 
     def restore(self, refs: list[str]) -> None:
         downloads = [r for r in refs if not r.startswith(LIBRARY_REF)]
@@ -1215,14 +1330,20 @@ class ViewerWindow(QMainWindow):
             self._reindex()
             self._show_warnings()
             self.reload_library()  # a restored file can bring its folder and card back
+        done = set(refs)
         for operation in self._undo:
-            operation[:] = [r for r in operation if r not in refs]
+            operation[:] = [r for r in operation if r not in done]
         self._undo = [operation for operation in self._undo if operation]
         if result.failed:
             self.toast(t("viewer.restore.failed", names=", ".join(result.failed[:3])))
         else:
             self.toast(t("viewer.restore.done", count=len(refs)))
-        if library and not self.writable():  # the library is not watched: list it again
+        if self.criterion:
+            if self._found is not None:
+                self._dup_gone -= {path_key(p) for p in result.restored}
+                self._show_results()
+                self._on_selection()
+        elif library and not self.writable():  # the library is not watched: list it again
             if self.category:
                 self.show_only(self.category, self.scope)
             else:

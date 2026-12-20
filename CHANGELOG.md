@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.34.0 - feat: marcar sobrantes y borrar duplicados en el visor (feat-uc2-40)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F2b del visor
+
+### Añadido
+* La vista de duplicados permite eliminar (botón, `Supr`, clic derecho y vista grande), con la misma papelera, deshacer, índice, carpetas vacías y ficha.
+* **☑ Marcar sobrantes** (solo *Mismo media id*): selecciona todos menos el que se queda, nunca en grupos de varias cuentas. Activa **Seleccionar** para que un clic no pierda las marcas.
+
+### Comportamiento
+* Antes de mover se comprueba en disco que la copia que se queda sigue ahí con el mismo tamaño; si no, ese grupo no se toca. Tampoco un fichero cambiado desde la búsqueda ni un enlace al mismo fichero.
+* La confirmación avisa de los grupos que se quedarían sin ninguna copia.
+* Si queda una copia con el mismo media id (también en otra cuenta o en Descargas), no se anota como descartado.
+* Tras borrar, los ficheros que se quedan solos salen de la lista; deshacer los devuelve.
+
+### Archivos
+* Nuevo: `tasks/done/v5/feat-uc2-40.md`.
+* Modificados: `media_viewer/` (`duplicates.py`, `trash.py`, `library_trash.py`, `ui/window.py`, `MODULE.md`), `gui/shared/locales/`, tests, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`).
+* Biblioteca de mentira: 400 cuentas, 8.000 sobrantes marcados, borrados (18 s) y restaurados (12 s).
+* Sin probar en real: borrado de duplicados en `G:` y en `Telegram_Desktop`.
+
 ## v5.33.0 - feat: duplicados por media id y por tamaño en el visor (feat-uc2-39)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F2b del visor

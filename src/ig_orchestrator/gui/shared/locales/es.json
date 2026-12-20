@@ -1899,5 +1899,15 @@
   "viewer.duplicates.none": "No hay duplicados",
   "viewer.duplicates.failed": "La búsqueda ha fallado: {error}",
   "viewer.duplicates.mixed": "No se puede buscar a la vez en Descargas y en la biblioteca",
-  "viewer.duplicates.read_only": "En la vista de duplicados todavía no se puede eliminar"
+  "viewer.bar.mark_spare": "☑ Marcar sobrantes",
+  "viewer.bar.mark_spare_tip": "Selecciona todos menos el que se queda de cada grupo de una sola cuenta. No borra nada",
+  "viewer.duplicates.marked": "{count} marcados: revisa y pulsa Supr",
+  "viewer.duplicates.delete": "Se van a eliminar {count} duplicados ({size}).",
+  "viewer.duplicates.emptied": "ATENCIÓN: {count} grupos se quedarían SIN NINGUNA copia.",
+  "viewer.duplicates.refused": "{count} no se tocan: {reasons}.",
+  "viewer.reason.keeper_gone": "la copia que se quedaba ya no está o ha cambiado",
+  "viewer.reason.changed": "el fichero ha cambiado desde la búsqueda",
+  "viewer.reason.same_file": "es el mismo fichero que la copia que se queda",
+  "viewer.restore.working": "Restaurando {count} elementos…",
+  "viewer.delete.working": "Eliminando {count} ficheros…"
 }

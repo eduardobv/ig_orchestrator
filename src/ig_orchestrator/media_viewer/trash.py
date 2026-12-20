@@ -156,9 +156,11 @@ class TrashService:
         ]
 
     # -- delete ------------------------------------------------------------
-    def delete(self, entries: list[Entry], *, arrival: bool = False) -> DeleteResult:
+    def delete(self, entries: list[Entry], *, arrival: bool = False,
+               kept: set[tuple[str, str]] = frozenset()) -> DeleteResult:
         """``arrival``: a discarded file that was downloaded again (feat-uc2-36). The caller just
-        received it, so the guards against files still being written do not apply."""
+        received it, so the guards against files still being written do not apply.
+        ``kept``: ``(media id, image/video)`` of copies that stay elsewhere: not discarded."""
 
         result = DeleteResult()
         running = self.running()
@@ -211,6 +213,7 @@ class TrashService:
             shutil.rmtree(folder, ignore_errors=True)
         elif len(moved) < len(items):
             self._write_manifest(folder, moved)
+        discards = [d for d in discards if (d.media_id, file_kind(d.original_name)) not in kept]
         if discards and self.discards is not None:
             discards = self._keep_discards(discards)
             try:

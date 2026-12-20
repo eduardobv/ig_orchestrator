@@ -1,6 +1,6 @@
 """Duplicate photos and videos by media id or by size and extension (feat-uc2-39). No Qt.
 
-Writes nothing. Only the files that end up in a group become entries: the whole library has
+Writes nothing: ``review`` says what of a selection may go to the trash (feat-uc2-40). Only the files that end up in a group become entries: the whole library has
 hundreds of thousands, so the rest are kept as small records while the folders are read.
 """
 
@@ -15,6 +15,7 @@ from ig_orchestrator.media_viewer.files import Entry, file_extension, file_kind,
 
 MEDIA_ID, SIZE = "media_id", "size"
 CRITERIA = (MEDIA_ID, SIZE)
+KEEPER_GONE, CHANGED, SAME_FILE = "keeper_gone", "changed", "same_file"
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,78 @@ class Result:
     @property
     def cross_groups(self) -> int:
         return sum(g.cross for g in self.groups)
+
+    def without(self, gone: set[str]) -> Result:
+        """As it is once the files of those keys are gone: a lone file is no longer a duplicate.
+        Numbers are kept. It marks the entries, which are shared, for this result."""
+
+        groups = []
+        for group in self.groups:
+            left = [e for e in group.entries if e.key not in gone]
+            if len(left) > 1:
+                groups.append(_group(group.number, left))
+        lost = sum(e.key in gone for e in self.entries)
+        return Result(groups, self.files - lost, self.without_id)
+
+
+def _group(number: int, entries: list[Entry]) -> Group:
+    """``entries`` in order: the first one stays, unless several accounts are in it."""
+
+    cross = len({e.origin.casefold() for e in entries}) > 1
+    for position, entry in enumerate(entries):
+        entry.group, entry.cross = number, cross
+        entry.keeper = position == 0 and not cross
+    return Group(number, tuple(entries))
+
+
+@dataclass
+class Review:
+    allowed: list[Entry] = field(default_factory=list)
+    refused: list[tuple[str, str]] = field(default_factory=list)  # (name, reason)
+    emptied: int = 0  # groups that would be left without any copy
+    kept: set[tuple[str, str]] = field(default_factory=set)  # (media id, image/video) staying
+
+
+def _unchanged(entry: Entry) -> bool:
+    try:
+        return os.stat(entry.path).st_size == entry.size
+    except OSError:
+        return False
+
+
+def _same_file(first: Entry, second: Entry) -> bool:
+    try:
+        return os.path.samefile(first.path, second.path)
+    except OSError:
+        return False
+
+
+def review(result: Result, selected: set[str]) -> Review:
+    """Check on disk, just before deleting, that each group still has the copy that stays."""
+
+    found = Review()
+    for group in result.groups:
+        chosen = [e for e in group.entries if e.key in selected]
+        if not chosen:
+            continue
+        staying = [e for e in group.entries if e.key not in selected]
+        keeper = [e for e in staying if e.keeper]  # the proposed one must still be there
+        present = [e for e in (keeper or staying) if _unchanged(e)]
+        if staying and not present:
+            found.refused += [(e.name, KEEPER_GONE) for e in chosen]
+            continue
+        allowed = []
+        for entry in chosen:
+            if not _unchanged(entry):
+                found.refused.append((entry.name, CHANGED))
+            elif any(_same_file(entry, other) for other in present):  # a link, not a copy
+                found.refused.append((entry.name, SAME_FILE))
+            else:
+                allowed.append(entry)
+        found.allowed += allowed
+        found.emptied += bool(allowed) and not staying
+        found.kept |= {(e.media_id, e.kind) for e in present if e.media_id}
+    return found
 
 
 def _place(path: str, root: Path | None) -> str:
@@ -108,9 +181,5 @@ class Finder:
 
         result = Result(files=self.files, without_id=without_id)
         for number, entries in enumerate(groups, 1):
-            cross = len({e.origin.casefold() for e in entries}) > 1
-            for position, entry in enumerate(entries):
-                entry.group, entry.cross = number, cross
-                entry.keeper = position == 0 and not cross
-            result.groups.append(Group(number, tuple(entries)))
+            result.groups.append(_group(number, entries))
         return result

@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from ig_orchestrator.media_viewer.collect import Unit, collect, collect_units
-from ig_orchestrator.media_viewer.duplicates import MEDIA_ID, SIZE, Finder
+from ig_orchestrator.media_viewer.duplicates import (CHANGED, KEEPER_GONE, MEDIA_ID, SAME_FILE, SIZE,
+                                                  Finder, review)
 
 ID = "3701122334455660001"
 OTHER = "3701122334455660002"
@@ -99,7 +100,7 @@ def test_narrowed_to_one_kind(tmp_path) -> None:
     assert len(_find(tmp_path, MEDIA_ID).groups) == 1
 
 
-def test_window_shows_the_groups_and_deletes_nothing(tmp_path) -> None:
+def test_window_shows_the_groups_and_leaving_them(tmp_path) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
     from PySide6.QtWidgets import QApplication
@@ -132,9 +133,6 @@ def test_window_shows_the_groups_and_deletes_nothing(tmp_path) -> None:
         assert [e.keeper for e in window.model.rows] == [True, False]
         assert not window.details.isColumnHidden(8)
         assert "1 grupos" in window.status.text()
-        window.grid.selectAll()
-        window.delete_selected()
-        assert not window.delete_button.isEnabled()
         assert sum(1 for p in root.rglob("*.jpg")) == 3
         window.set_view(1)
         window.set_view(0)
@@ -153,3 +151,150 @@ def test_window_shows_the_groups_and_deletes_nothing(tmp_path) -> None:
         wait(lambda: len(window.model.rows) == 1)
     finally:
         window.close()
+
+
+# -- feat-uc2-40: mark and delete -------------------------------------------
+
+
+def test_review_needs_the_copy_that_stays(tmp_path) -> None:
+    keeper = _write(tmp_path, f"ana/{ID}.jpg", 30)
+    small = _write(tmp_path, f"ana/story/{ID}.jpg", 10)
+    result = _find(tmp_path, MEDIA_ID)
+    keys = {e.path: e.key for e in result.entries}
+
+    checked = review(result, {keys[small]})
+    assert [e.path for e in checked.allowed] == [small]
+    assert checked.kept == {(ID, "image")} and not checked.emptied
+
+    both = review(result, set(keys.values()))
+    assert len(both.allowed) == 2 and both.emptied == 1 and not both.kept
+
+    keeper.write_bytes(b"x")  # changed since the search
+    assert review(result, {keys[small]}).refused == [(small.name, KEEPER_GONE)]
+    small.write_bytes(b"xx")
+    assert review(result, set(keys.values())).refused == [(keeper.name, CHANGED), (small.name, CHANGED)]
+
+
+def test_review_does_not_take_a_link_for_a_copy(tmp_path) -> None:
+    keeper = _write(tmp_path, f"ana/{ID}.jpg", 10)
+    linked = tmp_path / "ana" / "story" / f"{ID}.jpg"
+    linked.parent.mkdir()
+    os.link(keeper, linked)
+    result = _find(tmp_path, MEDIA_ID)
+
+    spare = {e.key for e in result.spare}
+
+    assert [reason for _, reason in review(result, spare).refused] == [SAME_FILE]
+
+
+def test_without_drops_lone_files_and_names_a_new_keeper(tmp_path) -> None:
+    for size, sub in ((30, ""), (20, "story/"), (10, "reels/")):
+        _write(tmp_path, f"ana/{sub}{ID}.jpg", size)
+    result = _find(tmp_path, MEDIA_ID)
+    first, second, third = result.entries
+
+    left = result.without({first.key})
+    assert [(e.path, e.keeper) for e in left.entries] == [(second.path, True), (third.path, False)]
+    assert not result.without({first.key, second.key}).groups
+    assert result.without(set()).entries[0].keeper
+
+
+def test_window_marks_deletes_and_undoes(tmp_path, monkeypatch) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from ig_orchestrator.db.connection import connect
+    from ig_orchestrator.db.gui_migrations import init_gui_database
+    from ig_orchestrator.media_viewer import texts
+    from ig_orchestrator.media_viewer.ui.window import ViewerWindow
+
+    texts.load("es")
+    application = QApplication.instance() or QApplication([])
+    root = tmp_path / "Telegram_Desktop"
+    keeper = _write(root, f"ana/{ID}.jpg", 30)
+    spare = _write(root, f"ana/story/{ID}.jpg", 10)
+    other = _write(root, f"eva/{OTHER}.jpg", 5)
+    shared = _write(root, f"ana/{OTHER}.jpg", 5)  # two accounts: never marked
+    database = tmp_path / "gui.sqlite"
+    init_gui_database(database)
+
+    def wait(condition) -> None:
+        deadline = time.monotonic() + 10
+        while not condition():
+            application.processEvents()
+            assert time.monotonic() < deadline, "timeout"
+            time.sleep(0.01)
+
+    def discarded() -> list[str]:
+        connection = connect(database)
+        try:
+            return [r[0] for r in connection.execute("SELECT media_id FROM media_discarded")]
+        finally:
+            connection.close()
+
+    window = ViewerWindow(root, tmp_path / "ui.ini", database=database)
+    asked: list[str] = []
+    monkeypatch.setattr(window, "ask", lambda text: asked.append(text) or True)
+    try:
+        window.show()
+        wait(lambda: len(window.model.rows) == 2)
+        window.find_duplicates(MEDIA_ID)
+        wait(lambda: not window._listing and len(window.model.rows) == 4)
+
+        assert not window.mark_button.isHidden()
+        window.mark_spare()
+        assert [e.path for e in window.selected()] == [spare] and window.select_box.isChecked()
+        window.delete_selected()
+
+        assert not spare.exists() and keeper.exists() and other.exists() and shared.exists()
+        assert not discarded()  # a copy with the same id stays
+        assert sorted(e.path for e in window.model.rows) == sorted([other, shared])
+        assert window.mark_button.isHidden()
+
+        window.undo()
+        assert spare.exists() and len(window.model.rows) == 4
+
+        window.select_box.setChecked(False)
+        window._select_keys({e.key for e in window.model.rows if e.path in (keeper, spare)})
+        window.delete_selected()  # both copies: warns, and now it is discarded
+        assert "SIN NINGUNA" in asked[-1]
+        assert not keeper.exists() and set(discarded()) == {ID}
+
+        window.find_duplicates("size")
+        wait(lambda: not window._listing)
+        assert window.mark_button.isHidden()
+    finally:
+        window.close()
+
+
+def test_library_delete_from_the_results_does_not_discard_the_copy_that_stays(tmp_path) -> None:
+    from ig_orchestrator.db.connection import connect
+    from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
+    from ig_orchestrator.db.gui_migrations import init_gui_database
+    from ig_orchestrator.media_viewer.library_trash import LibraryTrash
+
+    library = tmp_path / "Library"
+    _write(library, f"00.MODELS/ana/2026-01-02 10.00.00 {ID}_555.jpg", 30)
+    spare = _write(library, f"00.MODELS/eva/2026-01-02 10.00.00 {ID}_555.jpg", 10)
+    database = tmp_path / "gui.sqlite"
+    init_gui_database(database)
+    connection = connect(database)
+    try:
+        ensure_discarded_schema(connection)
+        for username in ("ana", "eva"):
+            connection.execute(
+                "INSERT INTO catalog_accounts (username, rel_path, status_id, created_at, updated_at)"
+                " VALUES (?, ?, 1, '', '')", (username, f"00.MODELS\\{username}"))
+        connection.commit()
+        result = _find(library, MEDIA_ID)
+        entry = next(e for e in result.entries if e.path == spare)
+        checked = review(result, {entry.key})  # the user's choice across accounts
+
+        done = LibraryTrash(library, connection, DiscardedRepository(connection)).delete(
+            checked.allowed, kept=checked.kept)
+
+        assert not spare.exists() and done.refs
+        assert connection.execute("SELECT COUNT(*) FROM media_discarded").fetchone()[0] == 0
+    finally:
+        connection.close()

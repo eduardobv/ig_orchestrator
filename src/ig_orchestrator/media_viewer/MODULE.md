@@ -6,7 +6,7 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 |---|---|
 | `files.py` | `Entry`, tipos, media id, fechas, `list_folder` (con *Ver todo junto*). Ignora residuales del sistema |
 | `collect.py` | «Mostrar solo»: ficheros de un tipo (o todos) bajo unas carpetas, por cuenta (`origin`) |
-| `duplicates.py` | Grupos por media id o por tamaño y extensión y cuál se queda; solo crea `Entry` para lo agrupado (feat-uc2-39) |
+| `duplicates.py` | Grupos por media id o por tamaño y extensión y cuál se queda; solo crea `Entry` para lo agrupado (feat-uc2-39). `review` comprueba en disco qué se puede borrar (feat-uc2-40) |
 | `view.py` | Filtro, orden y formatos |
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes (Descargas) |
 | `library_trash.py` | Lo mismo en la biblioteca: papelera `.trash\files`, plan y vista previa; carpetas vacías y ficha con `library/prune.py` |

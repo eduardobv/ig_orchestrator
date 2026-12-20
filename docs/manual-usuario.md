@@ -407,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0; borrar duplicados v5.34.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
@@ -437,7 +437,11 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * Busca en las carpetas seleccionadas o, si no hay, en la que estás viendo, incluidas `reels`, `story` y `highlights`. Sirve una cuenta, *Favs*, *Inactivas*, *Deleted*, la biblioteca entera o Descargas (Descargas y biblioteca, por separado). Desde «Mostrar solo» busca solo ese tipo.
 * Cada elemento muestra su cuenta, su ruta y su grupo; los grupos alternan el fondo. **se queda** marca el mayor (a igualdad, el más antiguo). **varias cuentas**: no se propone ninguno.
 * La barra de estado resume grupos, cuántos sobrarían y su tamaño. **✖ Cancelar búsqueda** vuelve a la carpeta. **F5** repite la búsqueda.
-* En esta vista **no se puede eliminar** todavía.
+* **Eliminar** (v5.34.0): como en el resto del visor, a la papelera y con `Ctrl+Z`.
+* **☑ Marcar sobrantes** (solo *Mismo media id*) selecciona todos menos el que se queda; no marca grupos de varias cuentas y no borra nada. Revisa, quita o añade marcas con un clic y pulsa `Supr`.
+* Antes de borrar se comprueba que la copia que se queda sigue en disco; si no, ese grupo no se toca. La confirmación avisa si algún grupo se quedaría **sin ninguna copia**.
+* Si queda una copia con el mismo media id, lo borrado **no** se anota como descartado. Si lo borras de una cuenta y la copia está en otra, el escaneo de la primera puede volver a descargarlo.
+* Miles de ficheros tardan un rato (8.000: unos 20 s en un disco rápido); la ventana no responde mientras tanto.
 * *Mismo tamaño y extensión* da falsos positivos, sobre todo entre cuentas distintas: revisa antes de fiarte.
 * Con la biblioteca entera tarda entre 1 y 2 minutos.
 
