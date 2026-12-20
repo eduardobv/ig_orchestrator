@@ -18,6 +18,8 @@ from ig_orchestrator.media_viewer.ui.style import MUTED
 from ig_orchestrator.media_viewer.view import human_duration, human_size
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
+# same backgrounds as the catalog, with dark text so they read in both themes
+TONES = {"favorite": "#d9ead3", "inactive": "#fff2cc", "deleted": "#f4cccc"}
 
 
 class FolderTree(QWidget):
@@ -42,21 +44,28 @@ class FolderTree(QWidget):
         layout.addWidget(self.search)
         layout.addWidget(self.tree)
 
-    def fill(self, root: FolderNode) -> None:
-        """Rebuild keeping what was open, the current folder and the scroll."""
+    def fill(self, index: int, root: FolderNode) -> None:
+        """Rebuild one root (0 downloads, 1 library), keeping what was open, the current folder
+        and the scroll."""
 
-        first = not self.tree.topLevelItemCount()
+        wanted = path_key(root.path)
+        found = next((i for i in range(self.tree.topLevelItemCount())
+                      if path_key(self.tree.topLevelItem(i).data(0, PATH_ROLE)) == wanted), None)
+        first = found is None
         expanded = {path_key(i.data(0, PATH_ROLE)) for i in self.items() if i.isExpanded()}
         current = self.current_path()
         scroll = self.tree.verticalScrollBar().value()
         self.tree.blockSignals(True)
-        self.tree.clear()
         top = self._item(root)
-        self.tree.addTopLevelItem(top)
+        if first:  # the roots may arrive in any order
+            self.tree.insertTopLevelItem(min(index, self.tree.topLevelItemCount()), top)
+        else:
+            self.tree.takeTopLevelItem(found)
+            self.tree.insertTopLevelItem(found, top)
         for item in self.items():
             if path_key(item.data(0, PATH_ROLE)) in expanded:
                 item.setExpanded(True)
-        if first:
+        if first and index == 0:
             top.setExpanded(True)
         self.tree.blockSignals(False)
         if current:
@@ -70,6 +79,10 @@ class FolderTree(QWidget):
         item.setToolTip(0, str(node.path))
         item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight)
         item.setForeground(1, QColor(MUTED))
+        if node.tone:
+            item.setBackground(0, QColor(TONES[node.tone]))
+            item.setForeground(0, QColor("#202020"))
+        item.setDisabled(not node.enabled)
         item.addChildren([self._item(child) for child in node.children])
         return item
 

@@ -1,6 +1,6 @@
 # Módulo: media_viewer
 
-Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
+Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71; biblioteca feat-gui-72). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
 
 | Fichero | Contenido |
 |---|---|
@@ -10,11 +10,13 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes |
 | `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |
+| `library.py` | Árbol de la biblioteca desde el catálogo (con `deleted_at`, tonos); carpetas ocultas fuera |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
 | `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas), `watch`, `style` |
 
 Reglas:
+* Solo se escribe bajo la carpeta de descargas; la biblioteca es de solo lectura (`window.in_downloads`).
 * Nada se sobrescribe ni se borra con recursión fuera de la papelera. Lo que se elimina para siempre es solo lo que tiene `manifest.json`.
 * Los módulos fuera de `ui/` no importan Qt (se prueban sin PySide6).
 * Ficheros: leer entero y cerrar; los vídeos se reproducen desde memoria. Así un lote puede moverlos.

@@ -115,9 +115,10 @@ class LargeView(QWidget):
             (t("viewer.large.actual"), self.image.actual_size),
             (t("viewer.large.fullscreen"), self.fullscreen_requested.emit),
             (t("viewer.large.strip"), lambda: self.strip.setVisible(not self.strip.isVisible())),
-            (t("viewer.large.delete"), self.delete_current),
         ):
             top.addWidget(self._button(text, slot))
+        self.delete_button = self._button(t("viewer.large.delete"), self.delete_current)
+        top.addWidget(self.delete_button)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)

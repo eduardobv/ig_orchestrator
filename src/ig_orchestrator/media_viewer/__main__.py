@@ -12,11 +12,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--state", type=Path, default=Path("data/media_viewer_ui.ini"))
     parser.add_argument("--language", default="es")
     parser.add_argument("--database", type=Path, default=None, help="GUI database, to remember discards.")
+    parser.add_argument("--library", type=Path, default=None,
+                        help="Library folder instead of the configured one (to try on a copy).")
     args = parser.parse_args(argv)
 
     from ig_orchestrator.media_viewer.ui.app import run
 
-    return run(args.folder, args.state, args.language, args.database)
+    return run(args.folder, args.state, args.language, args.database, args.library)
 
 
 if __name__ == "__main__":

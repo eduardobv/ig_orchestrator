@@ -403,13 +403,13 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0)
 
-**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
+**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y, para mirar, sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
 | Zona | Qué hace |
 |---|---|
-| Árbol (izquierda) | *Descargas* y sus subcarpetas con el número de elementos; buscador. |
+| Árbol (izquierda) | *Descargas* y sus subcarpetas con el número de elementos, y *Biblioteca (G:)*; buscador de carpeta o cuenta. |
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
@@ -418,6 +418,12 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
 | 🗑 Papelera | Lista lo borrado (nombre, dónde estaba, tamaño, fecha). **Restaurar** uno o varios; **Vaciar…** borra para siempre, con confirmación. Nunca se vacía sola. |
+
+**Biblioteca (G:)** (v5.28.0)
+
+* El árbol sale del catálogo: categorías, carpetas de persona, cuentas (también las eliminadas) y sus `reels`, `story` y `highlights`. En las carpetas el número es de **cuentas**; en una cuenta, de **ficheros** según el último escaneo. Verde: favorita; amarillo: inactiva; rojo: eliminada.
+* El contenido de cada carpeta se lee del disco. No se actualiza solo: **F5**. Una carpeta que no esté en el catálogo no sale en el árbol, pero sí al abrir la que la contiene.
+* Es de **solo lectura**: sin *Eliminar* ni *Mostrar solo* (por ahora). Sin `G:` aparece deshabilitada; conéctalo y pulsa **F5**.
 
 **Qué pasa al borrar**
 

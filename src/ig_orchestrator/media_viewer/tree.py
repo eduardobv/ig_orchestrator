@@ -16,6 +16,8 @@ class FolderNode:
     path: Path
     count: int = 0
     children: list["FolderNode"] = field(default_factory=list)
+    tone: str = ""  # favorite / inactive / deleted (library)
+    enabled: bool = True  # False: the folder is not there (G: disconnected)
 
 
 def build_tree(root: Path, label: str, depth: int = MAX_DEPTH) -> FolderNode:

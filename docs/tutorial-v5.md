@@ -9,6 +9,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-70 · Visor multimedia de las descargas (solo lectura) | v5.24.0 | [Feat gui-70](#feat-gui-70--visor-multimedia-de-las-descargas-v5240) |
 | uc2-35 · Borrar, papelera y deshacer en el visor | v5.25.0 | [Feat uc2-35](#feat-uc2-35--borrar-y-papelera-en-el-visor-v5250) |
 | gui-71 · Mostrar solo storys, reels, posts o highlights | v5.27.0 | [Feat gui-71](#feat-gui-71--mostrar-solo-v5270) |
+| gui-72 · La biblioteca en el visor, solo lectura | v5.28.0 | [Feat gui-72](#feat-gui-72--la-biblioteca-en-el-visor-v5280) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
@@ -555,3 +556,15 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 2. *Ordenar → Cuenta* y escribe parte de un usuario en el buscador.
 3. Elige **Solo reels**: cambia el tipo sobre las mismas carpetas.
 4. **Retroceso** vuelve a la carpeta. Marca dos cuentas y repite: solo salen esas dos.
+
+---
+
+## Feat gui-72 · La biblioteca en el visor (v5.28.0)
+
+**Dónde:** *Ver → Visor multimedia…*, apartado **Biblioteca (G:)** del árbol.
+
+**Cómo probarlo**
+1. Despliega *Biblioteca (G:)* y abre una categoría y luego una cuenta: miniaturas, vista grande y *Ver todo junto* funcionan como en Descargas.
+2. Escribe parte de un usuario en el buscador del árbol.
+3. Selecciona ficheros: **Eliminar** y **Mostrar solo** están apagados y **Supr** solo avisa.
+4. Vuelve a *Descargas*: se puede borrar como siempre.

@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.28.0 - feat: la biblioteca en el visor multimedia, solo lectura (feat-gui-72)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F2 del visor
+
+### Añadido
+* El árbol del visor muestra **Biblioteca (G:)** con las categorías, carpetas de persona y cuentas del catálogo (también las eliminadas), con número de elementos y color de favorita, inactiva o eliminada.
+* Navegar la biblioteca, ver en grande, *Ver todo junto* y buscar carpetas o cuentas en el árbol.
+* Sin `G:` la biblioteca se ve deshabilitada.
+* `--library <carpeta>` para probar sobre una copia.
+
+### Comportamiento
+* La biblioteca es de **solo lectura**: no hay *Eliminar* ni *Mostrar solo*. No se listan las carpetas ocultas (`.trash`, `.thumb.stogram`); `07.QUARANTINE` no sale en el árbol.
+* La biblioteca no se vigila: **F5** la vuelve a leer.
+
+### Archivos
+Nuevos: `media_viewer/library.py`, `tests/media_viewer/test_viewer_library.py`, `tasks/done/v5/feat-gui-72.md`. Modificados: `media_viewer/tree.py`, `media_viewer/__main__.py`, `media_viewer/ui/{app,window,panels,large}.py`, textos, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1250 OK, 1 omitida. Comprobado con una copia de la base y `G:` real en lectura: árbol de 1.305 cuentas en 0,34 s y captura de pantalla. No probado: uso a mano, `G:` desconectado de verdad ni la carpeta de una cuenta muy grande.
+
 ## v5.27.0 - feat: «Mostrar solo» en el visor multimedia (feat-gui-71)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto y último feat de la fase F1 del visor
