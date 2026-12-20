@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| uc2-42 · Nueva carpeta en la biblioteca desde el visor | v5.36.0 | [Feat uc2-42](#feat-uc2-42--nueva-carpeta-v5360) |
 | uc2-37 · Borrar ficheros en la biblioteca desde el visor | v5.31.0 | [Feat uc2-37](#feat-uc2-37--borrar-en-la-biblioteca-v5310) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
@@ -656,3 +657,14 @@ No borra nada.
 3. Prueba **Cancelar búsqueda** a medias y vuelve a lanzarla: continúa donde iba.
 4. **☑ Marcar sobrantes**, revisa y `Supr`; `Ctrl+Z` lo devuelve.
 5. Con una agrupación grande o la biblioteca, comprueba la pregunta previa (ficheros y GB) y responde que no.
+
+## Feat uc2-42 · Nueva carpeta (v5.36.0)
+
+**Dónde:** visor → clic derecho en una carpeta de la biblioteca → **Nueva carpeta…**. Es la base de F3 (mover carpetas y cuentas): trae el diálogo de vista previa, las comprobaciones y el deshacer que usarán los feats siguientes.
+
+**Cómo probarlo** (sobre una copia de la biblioteca: `python -m ig_orchestrator.media_viewer --library <copia>`):
+1. Clic derecho en una carpeta de grupo → **Nueva carpeta…**, escribe un nombre y **Cancelar** en la vista previa: no se crea nada.
+2. Repite y pulsa **Ejecutar**: aparece en el árbol y en la lista. En el catálogo de la app, la carpeta existe.
+3. Intenta crear una con un nombre que ya existe o con `:`: el plan sale con ✖ y *Ejecutar* queda desactivado.
+4. `Ctrl+Z`: la carpeta desaparece. Con un lote o la app moviendo carpetas, el visor dice que espere.
+5. Clic derecho en una cuenta: no ofrece *Nueva carpeta…*.

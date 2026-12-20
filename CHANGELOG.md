@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.36.0 - feat: nueva carpeta en la biblioteca desde el visor (feat-uc2-42)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F3 del visor
+
+### Añadido
+* Clic derecho en una carpeta de la biblioteca (grupo o carpeta de persona, no una cuenta) → **Nueva carpeta…**: pide el nombre, enseña la vista previa (pasos, conflictos, cambios de estado) y solo crea al ejecutar.
+* **Ctrl+Z** deshace la creación (la carpeta vuelve a quitarse si sigue vacía).
+
+### Comportamiento
+* Todo pasa por `FsOperationService` (`plan_mkdir` → `execute` → `undo`): diario, filas del catálogo y espejo `accounts_lite`, igual que en el catálogo de la app. Nunca sobrescribe: un nombre repetido o inválido es un conflicto y *Ejecutar* queda desactivado.
+* No se opera con la marca `.ig_biblioteca` (la app o un lote mueve carpetas) ni con `G:` desconectado. Antes de ejecutar se suelta la vista grande.
+* Revisado para los feats siguientes: `media_index` va por cuenta (no guarda ruta) y `FsOperationService` ya actualiza `catalog_folders` y `catalog_accounts`; no falta nada al mover.
+
+### Archivos
+* Nuevos: `media_viewer/library_move.py`, `media_viewer/ui/plan_dialog.py`, `tests/media_viewer/test_viewer_library_move.py`, `tasks/done/v5/feat-uc2-42.md`.
+* Modificados: `media_viewer/ui/window.py`, `media_viewer/MODULE.md`, `gui/shared/locales/`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`); nuevos: `tests/media_viewer/test_viewer_library_move.py` (lógica, guardas y ventana con diálogos sustituidos).
+* Sin probar: creación real en `G:` y la ventana con el ratón.
+
 ## v5.35.0 - feat: duplicados por contenido idéntico con hashes guardados (feat-uc2-41)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer y último feat de la fase F2b del visor

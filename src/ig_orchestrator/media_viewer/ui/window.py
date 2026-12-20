@@ -11,7 +11,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QEventLoop, QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFrame, QHBoxLayout, QInputDialog, QLabel,
+                               QLineEdit,
                                QMainWindow, QMenu, QMessageBox, QPushButton, QSlider, QSplitter, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
@@ -26,6 +27,7 @@ from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidd
                                                   library_tree, library_units, load_library, section_entries,
                                                   section_of, section_path, section_tree, visible)
 from ig_orchestrator.library.prune import DELETE_CARD, SUBFOLDERS, is_residual
+from ig_orchestrator.media_viewer.library_move import LibraryMover, MoveError
 from ig_orchestrator.media_viewer.library_trash import LibraryTrash
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
@@ -34,6 +36,7 @@ from ig_orchestrator.media_viewer.ui.collector import Collector, DuplicateSearch
 from ig_orchestrator.media_viewer.ui.center import (COLUMNS, DUPLICATE_COLUMNS, Details, EntryModel, Grid,
                                                     TileDelegate, cancel_reads_on_scroll)
 from ig_orchestrator.media_viewer.ui.large import LargeView
+from ig_orchestrator.media_viewer.ui.plan_dialog import confirm as confirm_plan
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
 from ig_orchestrator.media_viewer.ui.reindex import Reindexer
@@ -46,6 +49,7 @@ SORTS = ("age", "name", "size")
 CONFIRM_BYTES = 256 * 1024 * 1024  # reading more than this to compare the content is asked first
 LIBRARY_REF = "lib:"  # marks the trash refs of the library
 FOLDER_REF = "dir:"  # an undo step: empty library folders removed
+MOVE_REF = "mv:"  # an undo step: a disk operation of the library (new folder, move)
 
 
 class ViewerWindow(QMainWindow):
@@ -66,11 +70,13 @@ class ViewerWindow(QMainWindow):
             self.library = library_root(self._database)
         marks = lock_folder_for(self.root)
         self.trash = TrashService(self.root, discards=discards, running=lambda: execution_running(marks))
-        self.library_trash, self.reindexer = None, None
+        self.library_trash, self.reindexer, self.mover = None, None, None
         if self.library and self._database is not None:  # without the catalog, read-only
             library_marks = library_lock_folder(self.root)
             self.library_trash = LibraryTrash(self.library, self._database, discards,
                                               running=lambda: execution_running(library_marks))
+            self.mover = LibraryMover(self._database, self.library,
+                                      running=lambda: execution_running(library_marks))
             self.reindexer = Reindexer(database, self.library)
             self.reindexer.done.connect(self._on_reindexed)
         self._undo: list[list[str]] = []  # trash refs of each deletion of this session
@@ -1361,7 +1367,10 @@ class ViewerWindow(QMainWindow):
     def restore(self, refs: list[str]) -> None:
         downloads = [r for r in refs if not r.startswith(LIBRARY_REF)]
         library = [r.removeprefix(LIBRARY_REF) for r in refs if r.startswith(LIBRARY_REF)]
-        downloads = [r for r in downloads if not r.startswith(FOLDER_REF)]
+        downloads = [r for r in downloads if not r.startswith((FOLDER_REF, MOVE_REF))]
+        if moves := [r.removeprefix(MOVE_REF) for r in refs if r.startswith(MOVE_REF)]:
+            self._undo_moves(moves)
+            return
         if groups := [r.removeprefix(FOLDER_REF) for r in refs if r.startswith(FOLDER_REF)]:
             self._restore_folders(groups)
             return
@@ -1411,6 +1420,89 @@ class ViewerWindow(QMainWindow):
                 self.show_only(self.category, self.scope)
             else:
                 self.open_folder(self.folder)
+
+    # -- create and move folders (feat-uc2-42) --------------------------------
+    def _mover_error(self, error: MoveError) -> None:
+        text = t(f"viewer.move.reason.{error.code}", detail=error.detail)
+        self.toast(text if text != f"viewer.move.reason.{error.code}" else
+                   t("viewer.move.failed", error=error.detail or error.code))
+
+    def _free_files(self) -> None:
+        """Nothing of the library stays open while a folder moves."""
+
+        if self.pages.currentWidget() is self.large:
+            self.large.close_view()
+        else:
+            self.large.release()
+
+    def library_folder(self, path: Path) -> bool:
+        """A folder of the catalog (a group or person folder, not an account) that can be changed."""
+
+        if self.mover is None or self.in_downloads(path) or section_of(path):
+            return False
+        try:
+            return self.mover.folder_id(Path(path)) is not None
+        except (MoveError, sqlite3.Error):
+            return False
+
+    def _run_operation(self, preview) -> bool:
+        """Preview, confirmation, execution and undo step; ``True`` when it ran."""
+
+        if not confirm_plan(preview, self):
+            return False
+        self._free_files()
+        try:
+            with self._busy(t("viewer.move.working")):
+                done = self.mover.execute(preview)
+        except (MoveError, sqlite3.Error) as exc:
+            self._mover_error(exc if isinstance(exc, MoveError) else MoveError("execute", str(exc)))
+            return False
+        self._undo.append([MOVE_REF + done.group])
+        for message in done.messages:
+            self.toast(message)
+        return True
+
+    def new_folder(self, parent: Path) -> None:
+        if self.mover is None:
+            self.toast(t("viewer.move.reason.not_catalog"))
+            return
+        name, ok = QInputDialog.getText(self, t("viewer.menu.new_folder").rstrip("…"),
+                                        t("viewer.move.new_name", parent=Path(parent).name))
+        if not ok or not name.strip():
+            return
+        try:
+            preview = self.mover.plan_new_folder(Path(parent), name)
+        except MoveError as exc:
+            self._mover_error(exc)
+            return
+        if self._run_operation(preview):
+            self.toast(" · ".join((t("viewer.move.created", name=name.strip()), t("viewer.delete.undo_hint"))))
+            self._after_operation()
+
+    def _after_operation(self) -> None:
+        """The tree from the catalog and the folder on screen listed again."""
+
+        self._after_folders()
+        if self.writable() or self.criterion or self.category:
+            return
+        if section_of(self.folder) or self.folder.is_dir():
+            self.open_folder(self.folder)
+
+    def _undo_moves(self, groups: list[str]) -> None:
+        done = 0
+        for group in reversed(groups):
+            try:
+                if reason := self.mover.undo_reason(group):
+                    self.toast(t(f"viewer.move.reason.{reason}", detail=reason))
+                    continue
+                self._free_files()
+                self.mover.undo(group)
+                done += 1
+            except (MoveError, sqlite3.Error) as exc:
+                self._mover_error(exc if isinstance(exc, MoveError) else MoveError("undo", str(exc)))
+        if done:
+            self.toast(t("viewer.move.undone", count=done))
+        self._after_operation()
 
     def trash_items(self) -> list:
         """Both trashes, newest first; the library ones keep their mark in the ref."""
@@ -1527,6 +1619,9 @@ class ViewerWindow(QMainWindow):
         self._duplicates_menu(menu.addMenu(t("viewer.menu.duplicates")), [Path(path)])
         if section_of(path):
             return menu
+        if self.library_folder(Path(path)):
+            menu.addSeparator()
+            menu.addAction(t("viewer.menu.new_folder"), lambda: self.new_folder(Path(path)))
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))

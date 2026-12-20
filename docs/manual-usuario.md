@@ -407,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0; borrar duplicados v5.34.0; contenido idéntico v5.35.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0; borrar duplicados v5.34.0; contenido idéntico v5.35.0; nueva carpeta v5.36.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
@@ -417,7 +417,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
-| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Eliminar*. Carpeta: *Abrir*, *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
+| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Eliminar*. Carpeta: *Abrir*, *Mostrar solo ▸*, *Duplicados ▸*, *Nueva carpeta…* (solo carpetas de la biblioteca que no son una cuenta), *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
 | Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
@@ -430,6 +430,12 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * El índice, los contadores y el *último contenido* de la cuenta se actualizan solos. Lo borrado no se vuelve a descargar (si no queda otra copia).
 * **Deshacer** (`Ctrl+Z`) y **Papelera ▸ Restaurar** lo devuelven a la carpeta actual de la cuenta. **Vaciar** borra para siempre las dos papeleras.
 * No deja borrar mientras la app está moviendo carpetas de la biblioteca o renombrando.
+
+**Nueva carpeta** (v5.36.0)
+
+* Clic derecho en una carpeta de la biblioteca (un grupo o una carpeta de persona; no en una cuenta ni en una agrupación) → **Nueva carpeta…**. Pide el nombre y enseña una **vista previa**; solo se crea al pulsar **Ejecutar**.
+* Usa las mismas operaciones de disco que el catálogo de la app: queda en el diario y la carpeta aparece también en el catálogo. Nunca sobrescribe: si ya existe, o el nombre no es válido, el plan sale marcado con ✖ y no se puede ejecutar.
+* **Ctrl+Z** la quita (solo si sigue vacía). No funciona mientras la app mueve carpetas de la biblioteca ni con `G:` desconectado.
 
 **Duplicados** (v5.33.0)
 

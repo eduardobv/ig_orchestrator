@@ -1914,5 +1914,19 @@
   "viewer.duplicates.plan": "Para comparar el contenido hay que leer ficheros.\\n\\n{files} fotos y vídeos comparten tamaño con otro; de {cached} ya se conocen los hashes.\\nSe leerán {to_read} ficheros: entre {least} y {most}.\\n\\nPuede tardar mucho en un disco lento. Lo calculado se guarda: si cancelas, no se pierde.\\n\\n¿Continuar?",
   "viewer.duplicates.comparing": "Comparando contenido…",
   "viewer.duplicates.hashing": "Comparando contenido · etapa {stage} de 2 · {done} de {total} ficheros · {size} leídos",
-  "viewer.duplicates.unread": "{count} no se han podido leer o se están escribiendo"
+  "viewer.duplicates.unread": "{count} no se han podido leer o se están escribiendo",
+  "viewer.menu.new_folder": "Nueva carpeta…",
+  "viewer.move.title": "Operación en la biblioteca",
+  "viewer.move.more": "… y {count} pasos más",
+  "viewer.move.status": "Cambian de estado {count} cuentas:",
+  "viewer.move.working": "Moviendo en la biblioteca…",
+  "viewer.move.new_name": "Nombre de la carpeta nueva dentro de «{parent}»:",
+  "viewer.move.created": "Carpeta creada: {name}",
+  "viewer.move.undone": "Operaciones deshechas ({count})",
+  "viewer.move.failed": "No se pudo: {error}",
+  "viewer.move.reason.busy": "La app está moviendo ficheros de la biblioteca; espera a que termine",
+  "viewer.move.reason.offline": "La biblioteca (G:) no está disponible",
+  "viewer.move.reason.outside": "Esa ruta no está en la biblioteca",
+  "viewer.move.reason.not_catalog": "Esa carpeta no está en el catálogo",
+  "viewer.move.reason.plan": "No se puede deshacer"
 }

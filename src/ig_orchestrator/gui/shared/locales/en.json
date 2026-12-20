@@ -1914,5 +1914,19 @@
   "viewer.duplicates.plan": "Comparing the content means reading files.\\n\\n{files} photos and videos share their size with another; the hashes of {cached} are already known.\\n{to_read} files will be read: between {least} and {most}.\\n\\nIt can take long on a slow disk. What is computed is saved: cancelling loses nothing.\\n\\nContinue?",
   "viewer.duplicates.comparing": "Comparing content…",
   "viewer.duplicates.hashing": "Comparing content · stage {stage} of 2 · {done} of {total} files · {size} read",
-  "viewer.duplicates.unread": "{count} could not be read or are being written"
+  "viewer.duplicates.unread": "{count} could not be read or are being written",
+  "viewer.menu.new_folder": "New folder…",
+  "viewer.move.title": "Library operation",
+  "viewer.move.more": "… and {count} more steps",
+  "viewer.move.status": "{count} accounts change status:",
+  "viewer.move.working": "Moving in the library…",
+  "viewer.move.new_name": "Name of the new folder inside “{parent}”:",
+  "viewer.move.created": "Folder created: {name}",
+  "viewer.move.undone": "Operations undone ({count})",
+  "viewer.move.failed": "Could not: {error}",
+  "viewer.move.reason.busy": "The app is moving library files; wait until it ends",
+  "viewer.move.reason.offline": "The library (G:) is not available",
+  "viewer.move.reason.outside": "That path is not in the library",
+  "viewer.move.reason.not_catalog": "That folder is not in the catalog",
+  "viewer.move.reason.plan": "It cannot be undone"
 }
