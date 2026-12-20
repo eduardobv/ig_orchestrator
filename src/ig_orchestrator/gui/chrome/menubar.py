@@ -170,6 +170,7 @@ class MenubarMixin:
         batch_menu = tk.Menu(menubar, tearoff=False)
         # Run / follow up / sub-menus (rename, exchange): see docs/manual-usuario.md.
         batch_menu.add_command(label=t("menu.batch.execute"), command=self._execute)
+        batch_menu.add_command(label=t("menu.batch.http"), command=self._run_batch_by_http)
         batch_menu.add_command(label=t("menu.batch.stop"), command=self._cancel_process)
         batch_menu.add_command(label=t("menu.batch.pause"), command=self._toggle_pause_resume)
         batch_menu.add_command(label=t("menu.batch.restart"), command=self._restart_batch)

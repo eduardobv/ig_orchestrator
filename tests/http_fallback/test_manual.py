@@ -104,3 +104,28 @@ def test_estimate_http_duration_and_format() -> None:
     assert format_http_duration(235 * 30) == "1 h 57 min 30 s"
     assert format_http_duration(45) == "45 s"
     assert format_http_duration(0) == "0 s"
+
+
+def test_batch_candidates_and_closing_accounts(tmp_path, monkeypatch) -> None:
+    settings, ids, seen = _setup(tmp_path, monkeypatch)
+    with connect(settings.sqlite_gui_db_path) as connection:
+        batch_id = connection.execute("SELECT id FROM input_batches").fetchone()["id"]
+        pairs = manual.list_http_batch_candidate_ids(connection, batch_id)
+        account_id = pairs[0][0]
+        assert [job for _a, job in pairs] == ids[:2]  # the story is not an HTTP candidate
+
+    result = manual.run_manual_http_download(
+        settings=settings, job_ids=[job for _a, job in pairs], allow_completed=False,
+        allow_busy=True, close_accounts=True,
+        cancel=threading.Event(), report=lambda _p: None,
+    )
+    assert result.ok == 2
+    # The fake coordinator completes nothing and a story is pending: the account stays open.
+    assert result.closed_account_ids == []
+
+    with connect(settings.sqlite_gui_db_path) as connection:
+        jobs = UrlJobRepository(connection)
+        for job_id in ids:
+            jobs.update_status(job_id, UrlJobStatus.COMPLETED)
+        assert manual.close_finished_accounts(connection, [account_id]) == [account_id]
+        assert manual.list_http_batch_candidate_ids(connection, batch_id) == []

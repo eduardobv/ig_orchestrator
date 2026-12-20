@@ -218,7 +218,7 @@ class BatchAccountsPanelMixin:
         complete_menu = tk.Menu(bm, tearoff=False)
         _add(complete_menu, "complete", "Completar", self._complete_selected_account)
         _add(complete_menu, "bot_complete", t("botc.menu"), self._complete_selected_by_bot)
-        _add(complete_menu, "http_complete", "Completar por http…", self._complete_selected_by_http)
+        _add(complete_menu, "http_complete", t("complete_http.menu"), self._complete_selected_by_http)
         bm.add_cascade(label=t("ctx.batch.complete"), menu=complete_menu)
         move_menu = tk.Menu(bm, tearoff=False)
         _add(

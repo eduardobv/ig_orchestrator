@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| run-45 · Ejecutar por HTTP (cuenta o lote) sin bot | v5.40.0 | [Feat run-45](#feat-run-45--ejecutar-por-http-v5400) |
 | gui-75 · Arrastrar y soltar sobre el árbol del visor | v5.39.0 | [Feat gui-75](#feat-gui-75--arrastrar-y-soltar-v5390) |
 | uc2-44 · Mover varias cuentas o carpetas desde el visor | v5.38.0 | [Feat uc2-44](#feat-uc2-44--mover-varias-v5380) |
 | uc2-43 · Mover a… una cuenta o carpeta desde el visor | v5.37.0 | [Feat uc2-43](#feat-uc2-43--mover-a-v5370) |
@@ -707,3 +708,14 @@ No borra nada.
 4. Intenta soltar sobre una cuenta, sobre *Favs*, sobre Descargas, sobre la propia carpeta o sobre una de sus subcarpetas: no deja.
 5. Arrastra una carpeta del propio árbol sobre otra.
 6. Arrastra ficheros (no carpetas): no se arrastran.
+
+
+## Feat run-45 · Ejecutar por HTTP (v5.40.0)
+
+Para cuando el bot está caído y quieres bajar posts y reels directamente de Instagram.
+
+* **Una cuenta:** clic derecho en la cuenta ▸ *Completar cuenta ▸ Descargar por http…*. Vale aunque sus URLs estén *Pendientes* (no hace falta ejecutarla antes).
+* **Todo el lote:** menú *Lote ▸ Ejecutar por HTTP…* con el lote abierto y sin ejecución en marcha. Elige todas o las primeras N y la espera entre URLs; verás la estimación.
+* Requiere la sesión de *Configuración > Ejecución > Sesión HTTP*. Stories y highlights no se bajan por HTTP.
+* Al terminar, las cuentas con todas sus URLs bajadas quedan Completadas; si todas lo están, el lote pasa a *Por renombrar*.
+* **Probar:** abre un lote con URLs pendientes, usa *Ejecutar por HTTP…* con N=2 y espera 5 s; mira la barra de estado y la consola `[HTTP]`.

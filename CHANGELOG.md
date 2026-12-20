@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.40.0 - feat: descargar por HTTP una cuenta o todo el lote sin pasar por el bot (feat-run-45)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript
+
+### Añadido
+* **Lote ▸ Ejecutar por HTTP…** (con el bot caído): descarga por HTTP todos los posts y reels no completados del lote abierto, cuenta por cuenta, sin tocar el bot. Misma ventana que «Completar por http» (todas o primeras N, espera entre URLs solo para esa ejecución, estimación de tiempo).
+* Las cuentas que quedan con **todas** sus URLs completadas se cierran solas (`COMPLETED`); si todo el lote queda completo pasa a *Por renombrar*. Las cuentas con stories/highlights pendientes quedan abiertas para el bot.
+* Clic derecho de una cuenta: *Completar por http…* pasa a **Descargar por http…** (`Completar cuenta ▸`). Descarga sus URLs en cualquier estado, también *Pendientes* sin haberse ejecutado.
+
+### Archivos
+* Modificados: `http_fallback/manual.py` (`list_http_batch_candidate_ids`, `close_finished_accounts`, `close_accounts=`), `gui/batch_accounts/problem_urls.py`, `gui/batch_accounts/panel.py`, `gui/chrome/menubar.py`, locales es/en, tests, documentación y versión. Nuevo: `tasks/done/v5/feat-run-45.md`.
+
+### Pruebas
+* `python -m pytest -q tests/http_fallback tests/gui` (nuevo test de candidatos del lote y cierre de cuentas, con coordinador simulado). Sin probar: descarga real contra Instagram.
+
 ## v5.39.0 - feat: arrastrar y soltar cuentas y carpetas sobre el árbol del visor (feat-gui-75)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto y último feat de la fase F3 del visor

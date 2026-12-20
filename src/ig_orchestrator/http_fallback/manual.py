@@ -25,7 +25,7 @@ from ig_orchestrator.http_fallback.coordinator import HttpFallbackCoordinator
 from ig_orchestrator.http_fallback.store import ensure_http_fallback_schema
 from ig_orchestrator.media_viewer.arrivals import arrival_filter_for
 from ig_orchestrator.logging_config import get_logger
-from ig_orchestrator.models import PublicationType, UrlJobStatus
+from ig_orchestrator.models import AccountStatus, PublicationType, UrlJobStatus
 from ig_orchestrator.orchestration.run_settings import load_run_settings
 from ig_orchestrator.orchestration.url_job_processor import (
     UrlJobProcessor,
@@ -50,6 +50,7 @@ class ManualProgress:
     text: str = ""
     finished: bool = False
     error: str | None = None
+    closed_account_ids: list[int] = dataclasses.field(default_factory=list)
 
 
 def estimate_http_duration(count: int, interval_seconds: float) -> float:
@@ -87,6 +88,56 @@ def list_http_candidate_ids(connection, account_id: int) -> list[int]:
     return [int(r["id"]) for r in rows if str(r["publication_type"]) in usable]
 
 
+def list_http_batch_candidate_ids(connection, batch_id: int) -> list[tuple[int, int]]:
+    """``(account_id, job_id)`` of every post/reel not COMPLETED in the batch.
+
+    Order: account order of the batch, then import order. Quarantined and
+    already completed accounts are left out (feat-run-41).
+    """
+
+    rows = connection.execute(
+        "SELECT a.id AS account_id, j.id AS job_id, j.publication_type "
+        "FROM accounts a JOIN url_jobs j ON j.account_id = a.id "
+        "WHERE a.batch_id = ? AND a.status NOT IN ('QUARANTINED', 'COMPLETED') "
+        "AND j.status != 'COMPLETED' ORDER BY a.id, j.id",
+        (batch_id,),
+    ).fetchall()
+    usable = {PublicationType.POST.value, PublicationType.REEL.value}
+    return [
+        (int(r["account_id"]), int(r["job_id"]))
+        for r in rows
+        if str(r["publication_type"]) in usable
+    ]
+
+
+def close_finished_accounts(connection, account_ids) -> list[int]:
+    """Mark COMPLETED the accounts whose URLs are all COMPLETED; returns their ids.
+
+    A batch run closes its accounts by itself; a manual HTTP download does not,
+    so without this the batch would never reach «Por renombrar».
+    """
+
+    closed: list[int] = []
+    accounts = AccountRepository(connection)
+    for account_id in sorted(set(account_ids)):
+        account = accounts.get_by_id(account_id)
+        if account is None or account.status in (
+            AccountStatus.COMPLETED,
+            AccountStatus.QUARANTINED,
+        ):
+            continue
+        row = connection.execute(
+            "SELECT COUNT(*) AS total, "
+            "SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS done "
+            "FROM url_jobs WHERE account_id = ?",
+            (account_id,),
+        ).fetchone()
+        if row["total"] and int(row["done"] or 0) == int(row["total"]):
+            accounts.update_status(account_id, AccountStatus.COMPLETED)
+            closed.append(account_id)
+    return closed
+
+
 def check_session(config: HttpFallbackConfig) -> int:
     """Ask Instagram for a known post with the session; returns the file count.
 
@@ -112,13 +163,15 @@ def run_manual_http_download(
     now: Callable[[], datetime] = datetime.now,
     interval_seconds: float | None = None,
     allow_busy: bool = False,
+    close_accounts: bool = False,
 ) -> ManualProgress:
     """Download ``job_ids`` over HTTP one by one, with the configured pauses.
 
     ``interval_seconds`` overrides the pause for this call only (nothing is
     saved): no jitter and no night window, the user asked for that exact gap.
     ``allow_busy`` also takes jobs left in SENT_TO_BOT/WAITING_DOWNLOAD; only
-    valid when no batch run is active.
+    valid when no batch run is active. ``close_accounts`` marks COMPLETED the
+    accounts left with every URL downloaded (whole-batch HTTP run).
     """
 
     progress = ManualProgress(total=len(job_ids))
@@ -204,6 +257,13 @@ def run_manual_http_download(
                 report(progress)
 
         asyncio.run(main())
+        if close_accounts:
+            touched = {
+                job.account_id
+                for job in (jobs.get_by_id(i) for i in job_ids)
+                if job is not None
+            }
+            progress.closed_account_ids = close_finished_accounts(connection, touched)
     except Exception as exc:  # report instead of dying silently in the thread
         logger.exception("Manual HTTP download failed")
         progress.error = progress.error or str(exc)
@@ -221,6 +281,8 @@ __all__ = [
     "HttpFallbackError",
     "ManualProgress",
     "list_http_candidate_ids",
+    "list_http_batch_candidate_ids",
+    "close_finished_accounts",
     "run_manual_http_download",
     "check_session",
 ]

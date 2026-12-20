@@ -69,6 +69,7 @@ from ig_orchestrator.gui.batch_transfer_service import (
 from ig_orchestrator.http_fallback.manual import (
     estimate_http_duration,
     format_http_duration,
+    list_http_batch_candidate_ids,
     list_http_candidate_ids,
     run_manual_http_download,
 )
@@ -186,19 +187,66 @@ class ProblemUrlsMixin:
                 t("complete_http.title"), t("complete_http.none", user=username)
             )
             return
+        self._open_http_download_dialog(
+            username, job_ids, [runtime.account_id], batch_wide=False
+        )
+
+    def _run_batch_by_http(self) -> None:
+        """«Ejecutar por HTTP…» (Lote): every pending post/reel of the open batch, no bot."""
+
+        if self.history_readonly or self.active_batch_id is None:
+            messagebox.showinfo(t("complete_http.title"), t("complete_http.batch_none_open"))
+            return
+        if self.process_runner.is_running():
+            messagebox.showwarning(
+                t("complete_http.title"), t("complete_http.stop_first")
+            )
+            return
+        if self._complete_http_running():
+            messagebox.showinfo(t("complete_http.title"), t("complete_http.running"))
+            return
+        pairs = list_http_batch_candidate_ids(self.connection, self.active_batch_id)
+        if not pairs:
+            messagebox.showinfo(t("complete_http.title"), t("complete_http.batch_none"))
+            return
+        account_ids = list(dict.fromkeys(account_id for account_id, _job in pairs))
+        self._open_http_download_dialog(
+            t("complete_http.batch_label", n=len(account_ids)),
+            [job_id for _account, job_id in pairs],
+            account_ids,
+            batch_wide=True,
+        )
+
+    def _open_http_download_dialog(
+        self,
+        username: str,
+        job_ids: list[int],
+        account_ids: list[int],
+        *,
+        batch_wide: bool,
+    ) -> None:
+        """Ask how many URLs and the pause (this run only), then start the download."""
+
         default_interval = int(
             load_run_settings(self.connection, self.settings).http_interval_seconds
         )
 
         dialog = tk.Toplevel(self.root)
-        dialog.title(f"{t('complete_http.title')} · @{username}")
+        shown = username if batch_wide else f"@{username}"
+        dialog.title(f"{t('complete_http.title')} · {shown}")
         dialog.transient(self.root)
         dialog.resizable(False, False)
         dialog.grab_set()
         body = ttk.Frame(dialog, padding=14)
         body.grid(row=0, column=0)
         ttk.Label(
-            body, text=t("complete_http.available", n=len(job_ids), user=username)
+            body,
+            text=t(
+                "complete_http.batch_available" if batch_wide else "complete_http.available",
+                n=len(job_ids),
+                user=username,
+                accounts=len(account_ids),
+            ),
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
         all_var = tk.BooleanVar(value=True)
         count_var = tk.StringVar(value=str(len(job_ids)))
@@ -300,7 +348,11 @@ class ProblemUrlsMixin:
                 return
             dialog.destroy()
             self._start_complete_http(
-                username, job_ids[:count], interval, account_id=runtime.account_id
+                username,
+                job_ids[:count],
+                interval,
+                account_ids=account_ids,
+                batch_wide=batch_wide,
             )
 
         buttons = ttk.Frame(body)
@@ -319,8 +371,10 @@ class ProblemUrlsMixin:
         username: str,
         job_ids: list[int],
         interval: float,
-        account_id: int | None = None,
+        account_ids: list[int] | None = None,
+        batch_wide: bool = False,
     ) -> None:
+        shown = username if batch_wide else f"@{username}"
         progress_box: dict[str, object] = {"progress": None}
 
         def report(progress) -> None:
@@ -335,6 +389,7 @@ class ProblemUrlsMixin:
                 "job_ids": job_ids,
                 "allow_completed": False,
                 "allow_busy": True,
+                "close_accounts": batch_wide,
                 "interval_seconds": interval,
                 "cancel": cancel_event,
                 "report": report,
@@ -343,10 +398,10 @@ class ProblemUrlsMixin:
         )
         self._complete_http_thread = thread
         self._write_console(
-            f"[HTTP] @{username}: {len(job_ids)} URL(s), una cada {interval:g} s.\n"
+            f"[HTTP] {shown}: {len(job_ids)} URL(s), una cada {interval:g} s.\n"
         )
         self._set_status(
-            t("complete_http.status", user=username, done=0, total=len(job_ids), text="")
+            t("complete_http.status", user=shown.lstrip("@"), done=0, total=len(job_ids), text="")
         )
         thread.start()
 
@@ -356,7 +411,7 @@ class ProblemUrlsMixin:
                 self._set_status(
                     t(
                         "complete_http.status",
-                        user=username,
+                        user=shown.lstrip("@"),
                         done=progress.done,
                         total=progress.total,
                         text=progress.text,
@@ -369,26 +424,27 @@ class ProblemUrlsMixin:
             if progress is not None and progress.finished:
                 summary = t(
                     "complete_http.done",
-                    user=username,
+                    user=shown.lstrip("@"),
                     ok=progress.ok,
                     failed=progress.failed,
                     skipped=progress.skipped,
                 )
                 self._set_status(summary)
                 self._write_console(f"[HTTP] {summary}\n")
-                if progress.ok and account_id is not None:
+                if progress.ok and account_ids:
                     from ig_orchestrator.gui.batch_accounts.bot_complete_actions import (
                         _promote_batch_after_completion,
                     )
 
                     _promote_batch_after_completion(self, self.active_batch_id)
                     # feat-gui-37: new files for an already renamed account -> rename again.
-                    try:
-                        if mark_account_needs_rename(self.connection, account_id):
-                            self._write_console(t("botc.needs_rename", user=username) + "\n")
-                            self._refresh_runtime_progress()
-                    except Exception:  # noqa: BLE001 - informative only
-                        pass
+                    for account_id in account_ids:
+                        try:
+                            if mark_account_needs_rename(self.connection, account_id):
+                                self._write_console(t("botc.needs_rename", user=username) + "\n")
+                        except Exception:  # noqa: BLE001 - informative only
+                            pass
+                    self._refresh_runtime_progress()
                     # feat-gui-38: WORKER only; add the new files to the package already published.
                     published_batch = self.active_batch_id
                     self.root.after(300, lambda: self._offer_publish_update(published_batch, username))
