@@ -27,7 +27,7 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | **sc1** | `GenerateDirMap` (script antiguo que generaba `accounts_lite`/`accounts_complete`). Sustituido por la sincronización incremental (feat 8). |
 | **sc2** | `ManualRenameFiles` (renombrado externo). Sustituido por `renaming/` (feat 9); sigue disponible como motor `legacy_sc2`. |
 | **bdsc1** | `accounts_lite.sqlite` / `accounts_complete.sqlite` en `G:`. Solo se importan una vez (feat 3) y, si `compat.lite.enabled`, se mantiene un espejo de `accounts_lite`. |
-| **inst1** | Laptop 24/7 que descarga lotes; **pc1** = PC principal. Se registran en `instances`. |
+| **inst1** | Laptop 24/7 (servidor tipo «nube») que ejecuta lotes/procesos con el PC apagado o sin supervisión; **sin `G:`**. **pc1** = PC principal, único con `G:`. Se registran en `instances`. Meta a largo plazo: escanear y descargar en `inst1`, y traer archivos y lotes a `pc1` para revisarlos y borrar lo que sobre antes de renombrar. |
 | **Estado de cuentas** | `account_status/`: `profile_id` en el HTML anónimo de `instagram.com/<cuenta>/` (UA `curl`) = existe; 200 sin él o 404 = no existe; red/otro HTTP = `UNKNOWN`. Una página de login o un cambio de HTML de Instagram daría falsos «no existe»: revisar antes de mover cuentas en masa. Un 429 detiene el análisis (un 429 real no se ha probado). |
 | **Almacén (staging)** | Carpeta local opcional con cuentas renombradas pendientes de volcar a `G:`. |
 | **Papelera** | `LIBRARY\.trash`. |
