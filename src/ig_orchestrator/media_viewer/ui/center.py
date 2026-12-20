@@ -42,6 +42,7 @@ class EntryModel(QAbstractTableModel):
         self.rows: list[Entry] = []  # filtered and sorted
         self.sort_field, self.descending = "age", True
         self.kinds, self.text = "all", ""
+        self.by_account = False  # «Mostrar solo»: the origin of an entry is its account
         self._row_by_key: dict[str, int] = {}
         thumbs.changed.connect(self._on_thumbnail)
 
@@ -69,6 +70,8 @@ class EntryModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
             key = COLUMNS[section][0]
+            if self.by_account and key == "viewer.col.origin":
+                key = "viewer.col.account"
             return t(key) if key else ""
         return None
 

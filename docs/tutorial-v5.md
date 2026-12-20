@@ -8,6 +8,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | Base de v5 · Crear lotes automáticamente desde Chrome | v5.0.0 | [Crear lotes desde Chrome](#1-crear-lotes-automáticamente-desde-chrome-v500) |
 | gui-70 · Visor multimedia de las descargas (solo lectura) | v5.24.0 | [Feat gui-70](#feat-gui-70--visor-multimedia-de-las-descargas-v5240) |
 | uc2-35 · Borrar, papelera y deshacer en el visor | v5.25.0 | [Feat uc2-35](#feat-uc2-35--borrar-y-papelera-en-el-visor-v5250) |
+| gui-71 · Mostrar solo storys, reels, posts o highlights | v5.27.0 | [Feat gui-71](#feat-gui-71--mostrar-solo-v5270) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
@@ -542,3 +543,15 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 2. Importa otra vez el mismo resultado de Chrome (*Importar resultado de Chrome…*): ese post ya no está entre las URLs.
 3. Crea un lote con su URL a mano y ejecútalo: se completa y el fichero aparece en **🗑 Papelera**, no en la carpeta.
 4. **Restaurar** el fichero en la papelera: vuelve a su carpeta y se olvida el descarte.
+
+---
+
+## Feat gui-71 · Mostrar solo (v5.27.0)
+
+**Dónde:** *Ver → Visor multimedia…*, botón **🎞 Mostrar solo** o clic derecho en una carpeta.
+
+**Cómo probarlo**
+1. Con la carpeta *Descargas* abierta, elige **Mostrar solo → Solo storys**: aparecen las de todas las cuentas, cada una con su etiqueta.
+2. *Ordenar → Cuenta* y escribe parte de un usuario en el buscador.
+3. Elige **Solo reels**: cambia el tipo sobre las mismas carpetas.
+4. **Retroceso** vuelve a la carpeta. Marca dos cuentas y repite: solo salen esas dos.

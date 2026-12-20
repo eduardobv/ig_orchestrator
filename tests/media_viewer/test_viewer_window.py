@@ -147,3 +147,34 @@ def test_delete_undo_and_trash(application, downloads, tmp_path, monkeypatch) ->
         assert window.delegate.checks
     finally:
         window.close()
+
+
+def test_show_only_mixes_accounts_deletes_and_goes_back(application, downloads, tmp_path) -> None:
+    (downloads / "otra" / "story").mkdir(parents=True)
+    Image.new("RGB", (40, 80), "green").save(downloads / "otra" / "story" / "3701122334455668111.jpg")
+    for path in downloads.rglob("*.jpg"):  # not «still downloading»
+        os.utime(path, (time.time() - 60,) * 2)
+    window = ViewerWindow(downloads, tmp_path / "ui.ini")
+    try:
+        window.show()
+        _wait(application, lambda: len(window.model.rows) == 4)
+
+        window.show_only("story")
+        _wait(application, lambda: not window._listing and len(window.model.rows) == 2)
+        assert sorted(e.origin for e in window.model.rows) == ["cuenta", "otra"]
+        assert window.account_sort.isVisible()
+        window.set_sort("origin")
+        window.search.setText("otra")
+        assert [e.origin for e in window.model.rows] == ["otra"]
+
+        window.delete(window.model.rows)
+        window.search.clear()
+        _wait(application, lambda: not window._listing and [e.origin for e in window.model.rows] == ["cuenta"])
+        window.undo()
+        _wait(application, lambda: not window._listing and len(window.model.rows) == 2)
+
+        window.go_up()
+        assert not window.category and window.model.sort_field == "age"
+        _wait(application, lambda: len(window.model.rows) == 4)
+    finally:
+        window.close()

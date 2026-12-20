@@ -15,10 +15,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFram
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
 from ig_orchestrator.filesystem.run_lock import execution_running, lock_folder_for
+from ig_orchestrator.media_viewer.collect import CATEGORIES
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
+from ig_orchestrator.media_viewer.ui.collector import Collector
 from ig_orchestrator.media_viewer.ui.center import (COLUMNS, Details, EntryModel, Grid, TileDelegate,
                                                     cancel_reads_on_scroll)
 from ig_orchestrator.media_viewer.ui.large import LargeView
@@ -55,6 +57,14 @@ class ViewerWindow(QMainWindow):
         self.resize(1400, 850)
 
         self.folder = self.root
+        self.category = ""  # «Mostrar solo» in use
+        self.scope: list[Path] = []  # folders it looks into
+        self._progress = ""
+        self._gathered: list[Entry] = []
+        self._keeping = False
+        self.collector = Collector()
+        self.collector.batch.connect(self._on_batch)
+        self.collector.finished.connect(self._on_collected)
         self._was_maximized = False
         self._listing_token = 0
         self._listing = False
@@ -162,6 +172,13 @@ class ViewerWindow(QMainWindow):
         self.model.descending = self._saved("descending", "1") == "1"
         self.sort_button = choice([(c, t(f"viewer.sort.{c}")) for c in SORTS],
                                   self.model.sort_field, self.set_sort)
+        menu = self.sort_button.menu()
+        group = menu.actions()[0].actionGroup()
+        self.account_sort = QAction(t("viewer.sort.origin"), menu, checkable=True)
+        self.account_sort.setData("origin")
+        self.account_sort.setVisible(False)  # only while «Mostrar solo» mixes accounts
+        group.addAction(self.account_sort)
+        menu.addAction(self.account_sort)
         self.direction_button = button("", self.toggle_direction)
         self.filter_button = choice([(c, t(f"viewer.filter.{c}")) for c in KIND_FILTERS],
                                     "all", self.set_filter)
@@ -191,12 +208,19 @@ class ViewerWindow(QMainWindow):
         self.delete_button.clicked.connect(lambda _=False: self.delete_selected())
         self.delete_button.setEnabled(False)
         row.addWidget(self.delete_button)
+        self.show_button = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.show_button.setText(t("viewer.bar.show_only"))
+        self.show_button.setToolTip(t("viewer.bar.show_only_tip"))
+        self.show_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.show_button.setMenu(self._show_menu(QMenu(self.show_button), None))
+        row.addWidget(self.show_button)
         row.addStretch(1)
         return row
 
     def _update_bar_texts(self) -> None:
         field = self.model.sort_field
-        name = t(f"viewer.sort.{field}") if field in SORTS else t("viewer.sort.column")
+        known = field in SORTS or (field == "origin" and self.model.by_account)
+        name = t(f"viewer.sort.{field}") if known else t("viewer.sort.column")
         self.sort_button.setText(t("viewer.bar.sort", value=name))
         self.direction_button.setText("↓" if self.model.descending else "↑")
         self.direction_button.setToolTip(
@@ -266,6 +290,7 @@ class ViewerWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         self.watcher.stop()
+        self.collector.cancel()
         self.large.stop()
         self.preview.stop()
         self.lister.stop()
@@ -294,6 +319,7 @@ class ViewerWindow(QMainWindow):
 
     def open_folder(self, path: Path) -> None:
         self.thumbs.cancel()
+        self._leave_show_only()
         self.folder = Path(path)
         self.model.set_entries([])
         self.tree_panel.select_path(self.folder)
@@ -303,10 +329,18 @@ class ViewerWindow(QMainWindow):
     def refresh(self) -> None:
         """Something changed on disk: list again without losing the place."""
 
+        if self.category and any(f.is_dir() for f in self.scope):
+            self.scope = [f for f in self.scope if f.is_dir()]
+            if self._listing:
+                self._changed_again = True
+            else:
+                self._collect(keep=True)
+            self.reload_tree()
+            return
         folder = self.folder
         while folder != self.root and not folder.is_dir() and folder.parent != folder:
             folder = folder.parent
-        if folder != self.folder:
+        if folder != self.folder or self.category:
             if self.pages.currentWidget() is self.large:
                 self.large.close_view()
             self.open_folder(folder)
@@ -318,7 +352,10 @@ class ViewerWindow(QMainWindow):
 
     def reload(self) -> None:
         self.thumbs.clear()
-        self.open_folder(self.folder)
+        if self.category:
+            self.show_only(self.category, self.scope)
+        else:
+            self.open_folder(self.folder)
         self.reload_tree()
 
     def reload_tree(self) -> None:
@@ -329,7 +366,7 @@ class ViewerWindow(QMainWindow):
     def _on_tree(self, _tag, node, error) -> None:
         if node is not None and not error:
             self.tree_panel.fill(node)
-            self.tree_panel.select_path(self.folder)
+            self._mark_tree()
 
     def _list(self, keep: bool) -> None:
         self._listing_token += 1
@@ -347,7 +384,9 @@ class ViewerWindow(QMainWindow):
         self._listing = False
         if self._changed_again:
             QTimer.singleShot(0, lambda: self._list(keep=True))
-        entries = entries or []
+        self._apply(entries or [], keep)
+
+    def _apply(self, entries: list[Entry], keep: bool) -> None:
         before = {e.key: e.signature for e in self.model.entries}
         after = {e.key: e.signature for e in entries}
         if keep and before == after:
@@ -365,6 +404,75 @@ class ViewerWindow(QMainWindow):
         self._on_selection()
         if self.pages.currentWidget() is self.large:
             self.large.sync()
+
+    # -- show only -----------------------------------------------------------
+    def show_only(self, category: str, folders: list[Path] | None = None) -> None:
+        """All the files of ``category`` below ``folders``: by default the selected ones, else
+        the ones already being shown, else the open folder."""
+
+        folders = folders or [e.path for e in self.selected() if e.is_dir]
+        folders = list(folders or (self.scope if self.category else [self.folder]))
+        self.thumbs.cancel()
+        self.lister.cancel()
+        self.search.clear()
+        self.category, self.scope = category, folders
+        self.model.by_account = True
+        self.model.set_entries([])
+        self.tree_panel.tree.blockSignals(True)
+        self.tree_panel.tree.setCurrentItem(None)
+        self.tree_panel.tree.blockSignals(False)
+        self.account_sort.setVisible(True)
+        self._update_crumbs()
+        self._update_bar_texts()
+        self._collect(keep=False)
+
+    def _leave_show_only(self) -> None:
+        if not self.category:
+            return
+        self.collector.cancel()
+        self.category, self.scope, self._progress = "", [], ""
+        self.model.by_account = False
+        self.account_sort.setVisible(False)
+        if self.model.sort_field == "origin":
+            self.model.sort_field = "age"
+            self._update_bar_texts()
+
+    def _collect(self, keep: bool) -> None:
+        self._listing_token += 1
+        self._listing, self._changed_again = True, False
+        self._gathered, self._keeping = [], keep
+        if not keep:
+            self.status.setText(t("viewer.loading"))
+        self.collector.start(self._listing_token, self.scope, self.category, self.root)
+
+    def _on_batch(self, token: int, entries: list, number: int, total: int) -> None:
+        if token != self._listing_token or not self.category:
+            return
+        self._gathered += entries
+        if self._keeping:  # a refresh replaces the list once, when it has everything
+            return
+        self._progress = t("viewer.show.progress", number=number, total=total)
+        self._apply(list(self._gathered), keep=bool(self.model.entries))
+        self._on_selection()
+
+    def _on_collected(self, token: int) -> None:
+        if token != self._listing_token or not self.category:
+            return
+        self._listing, self._progress = False, ""
+        self._apply(self._gathered, keep=self._keeping or bool(self.model.entries))
+        self._on_selection()
+        if self._changed_again:
+            QTimer.singleShot(0, self.refresh)
+
+    def _mark_tree(self) -> None:
+        if not self.category:
+            self.tree_panel.select_path(self.folder)
+
+    def _show_menu(self, menu: QMenu, folders: list[Path] | None) -> QMenu:
+        for category in CATEGORIES:
+            menu.addAction(t(f"viewer.show.{category}"),
+                           lambda _=False, c=category: self.show_only(c, folders))
+        return menu
 
     def _replace_keeping_place(self, entries: list[Entry]) -> None:
         view = self.current_view()
@@ -392,18 +500,30 @@ class ViewerWindow(QMainWindow):
             for name in self.folder.relative_to(self.root).parts:
                 path = path / name
                 parts.append((name, path))
+        if self.category:
+            label = t(f"viewer.show.{self.category}")
+            if len(self.scope) > 1:
+                label += " " + t("viewer.show.folders", count=len(self.scope))
+            elif path_key(self.scope[0]) != path_key(self.folder):
+                label += f" · {self.scope[0].name}"
+            parts.append((label, None))
         for number, (label, path) in enumerate(parts):
             if number:
                 self.crumbs.addWidget(QLabel("›"))
             button = QPushButton(label, flat=True)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            button.clicked.connect(lambda _=False, p=path: self.open_folder(p))
+            if path is None:
+                button.setEnabled(False)
+            else:
+                button.clicked.connect(lambda _=False, p=path: self.open_folder(p))
             self.crumbs.addWidget(button)
         self.crumbs.addStretch(1)
 
     # -- navigation --------------------------------------------------------
     def go_up(self) -> None:
-        if path_key(self.folder) != path_key(self.root):
+        if self.category:
+            self.open_folder(self.folder)
+        elif path_key(self.folder) != path_key(self.root):
             self.open_folder(self.folder.parent)
 
     def activate(self, row: int) -> None:
@@ -475,6 +595,8 @@ class ViewerWindow(QMainWindow):
         if chosen:
             text += " · " + t("viewer.status.selected", count=len(chosen))
         text += " · " + human_size(sum(e.size for e in (chosen or self.model.rows)))
+        if self._progress:
+            text += " · " + self._progress
         self.status.setText(text)
         self.delete_button.setEnabled(bool(chosen))
         index = self.current_view().currentIndex()
@@ -683,6 +805,7 @@ class ViewerWindow(QMainWindow):
     def folder_menu(self, path: Path) -> QMenu:
         menu = QMenu(self)
         menu.addAction(t("viewer.menu.open"), lambda: self.open_folder(path))
+        self._show_menu(menu.addMenu(t("viewer.menu.show_only")), [Path(path)])
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))
@@ -701,6 +824,9 @@ class ViewerWindow(QMainWindow):
                            lambda: self.activate(self.model.row_of(first.key)))
             menu.addAction(t("viewer.menu.copy_paths"),
                            lambda: self.copy("\n".join(str(e.path) for e in entries)))
+            folders = [e.path for e in entries if e.is_dir]
+            if folders:
+                self._show_menu(menu.addMenu(t("viewer.menu.show_only")), folders)
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
             return menu

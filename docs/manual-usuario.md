@@ -403,7 +403,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
@@ -416,6 +416,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Eliminar*. Carpeta: *Abrir*, *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
 | Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
+| 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
 | 🗑 Papelera | Lista lo borrado (nombre, dónde estaba, tamaño, fecha). **Restaurar** uno o varios; **Vaciar…** borra para siempre, con confirmación. Nunca se vacía sola. |
 
 **Qué pasa al borrar**

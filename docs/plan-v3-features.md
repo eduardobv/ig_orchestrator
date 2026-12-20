@@ -53,6 +53,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 70 ✅ | [`feat-gui-70`](../tasks/done/v5/feat-gui-70.md) · Visor multimedia de la carpeta de descargas, solo lectura (v5.24.0) | GUI | F1 del visor: esqueleto | ⬤⬤⬤○ | 34 | 1 d |
 | 71 ✅ | [`feat-uc2-35`](../tasks/done/v5/feat-uc2-35.md) · Borrar, papelera y deshacer en el visor (v5.25.0) | Catálogo/carpetas | F1 del visor | ⬤⬤⬤ |
 | 72 ✅ | [`feat-uc2-36`](../tasks/done/v5/feat-uc2-36.md) · Los descartados del visor cuentan como presentes (v5.26.0) | Catálogo/carpetas | F1 del visor | ⬤⬤⬤ |
+| 73 ✅ | [`feat-gui-71`](../tasks/done/v5/feat-gui-71.md) · «Mostrar solo» en el visor (v5.27.0) | GUI | F1 del visor | ⬤⬤○○ |
 | 34 ✅ | [`feat-uc2-34`](../tasks/done/v5/feat-uc2-34.md) · El estado de la cuenta sigue a la carpeta donde está (v5.23.0) | UC2 | F0 del visor: Eliminadas e Inactivas coherentes con el disco | ⬤⬤○○ | — | 0.5 d |
 | 69 ✅ | [`feat-gui-69`](../tasks/done/v5/feat-gui-69.md) · Escaneo de cuentas nuevas, fase 4: crear el lote de cuentas nuevas y marcar las candidatas (v5.22.0) | GUI | Catálogo > Posibles cuentas a seguir… > Escanear cuentas nuevas… | ⬤⬤⬤○ | — |
 | 68 ✅ | [`feat-gui-68`](../tasks/done/v5/feat-gui-68.md) · Escaneo de cuentas nuevas, fase 3: ventana de escaneo y verificación (v5.21.0) | GUI | Catálogo > Posibles cuentas a seguir… > Escanear cuentas nuevas… | ⬤⬤⬤○ | — |

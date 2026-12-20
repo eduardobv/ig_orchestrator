@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.27.0 - feat: «Mostrar solo» en el visor multimedia (feat-gui-71)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto y último feat de la fase F1 del visor
+
+### Añadido
+* **Mostrar solo** storys / reels / posts / highlights (botón de la barra y clic derecho de carpeta, también con varias seleccionadas): junta en una rejilla los ficheros de todas las cuentas de debajo, con la etiqueta de la cuenta.
+* Orden por **Cuenta**, búsqueda por cuenta, carga por tandas con «carpeta N de M»; navegar la cancela.
+
+### Archivos
+Nuevos: `media_viewer/collect.py`, `media_viewer/ui/collector.py`, `tests/media_viewer/test_viewer_show_only.py`, `tasks/done/v5/feat-gui-71.md`. Modificados: `media_viewer/ui/window.py`, `media_viewer/ui/center.py`, textos, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1249 OK. Pantalla revisada en una captura sobre una copia. No probado: uso a mano, `Telegram_Desktop` real ni con un lote en marcha.
+
 ## v5.26.0 - feat: los descartados en el visor cuentan como presentes (feat-uc2-36)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F1 del visor
