@@ -407,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
@@ -430,6 +430,16 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * El índice, los contadores y el *último contenido* de la cuenta se actualizan solos. Lo borrado no se vuelve a descargar (si no queda otra copia).
 * **Deshacer** (`Ctrl+Z`) y **Papelera ▸ Restaurar** lo devuelven a la carpeta actual de la cuenta. **Vaciar** borra para siempre las dos papeleras.
 * No deja borrar mientras la app está moviendo carpetas de la biblioteca o renombrando.
+
+**Duplicados** (v5.33.0)
+
+* Botón **Duplicados ▾** (o clic derecho en una carpeta → **Duplicados ▸**) → *Mismo media id* o *Mismo tamaño y extensión*.
+* Busca en las carpetas seleccionadas o, si no hay, en la que estás viendo, incluidas `reels`, `story` y `highlights`. Sirve una cuenta, *Favs*, *Inactivas*, *Deleted*, la biblioteca entera o Descargas (Descargas y biblioteca, por separado). Desde «Mostrar solo» busca solo ese tipo.
+* Cada elemento muestra su cuenta, su ruta y su grupo; los grupos alternan el fondo. **se queda** marca el mayor (a igualdad, el más antiguo). **varias cuentas**: no se propone ninguno.
+* La barra de estado resume grupos, cuántos sobrarían y su tamaño. **✖ Cancelar búsqueda** vuelve a la carpeta. **F5** repite la búsqueda.
+* En esta vista **no se puede eliminar** todavía.
+* *Mismo tamaño y extensión* da falsos positivos, sobre todo entre cuentas distintas: revisa antes de fiarte.
+* Con la biblioteca entera tarda entre 1 y 2 minutos.
 
 **Carpetas vacías y ficha** (v5.32.0)
 

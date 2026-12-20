@@ -1,7 +1,8 @@
 """«Mostrar solo» (feat-gui-71): the files of one kind below some folders. No Qt, writes nothing.
 
 The origin of each entry is the account it belongs to (the nearest folder that is not
-``reels``, ``story`` or ``highlights``); empty for the loose files of the root.
+``reels``, ``story`` or ``highlights``); empty for the loose files of the root. A category of
+``None`` takes every file (duplicates).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ def _units(folders: list[Path]) -> list[tuple[Path, bool]]:
     return units
 
 
-def _walk(folder: Path, root: Path, category: str, deep: bool, cancelled: Callable[[], bool]) -> Iterator[Entry]:
+def _walk(folder: Path, root: Path, category: str | None, deep: bool, cancelled: Callable[[], bool]) -> Iterator[Entry]:
     pending = [folder]
     while pending and not cancelled():
         current = pending.pop()
@@ -57,7 +58,7 @@ def _walk(folder: Path, root: Path, category: str, deep: bool, cancelled: Callab
             if entry.is_dir:
                 if deep or entry.name.lower() in MEDIA_SUBFOLDERS:
                     pending.append(entry.path)
-            elif found == category:
+            elif category is None or found == category:
                 yield entry
 
 
@@ -70,7 +71,7 @@ class Unit:
     category: str = ""  # already inside reels / story / highlights
 
 
-def _walk_account(unit: Unit, category: str, cancelled: Callable[[], bool]) -> Iterator[Entry]:
+def _walk_account(unit: Unit, category: str | None, cancelled: Callable[[], bool]) -> Iterator[Entry]:
     pending = [(unit.folder, unit.category)]
     while pending and not cancelled():
         current, found = pending.pop()
@@ -79,12 +80,12 @@ def _walk_account(unit: Unit, category: str, cancelled: Callable[[], bool]) -> I
                 name = entry.name.lower()
                 if not name.startswith("."):
                     pending.append((entry.path, found or (name if name in MEDIA_SUBFOLDERS else "")))
-            elif (found or "posts") == category:
+            elif category is None or (found or "posts") == category:
                 yield entry
 
 
 def collect_units(
-    units: list[Unit], category: str, cancelled: Callable[[], bool] = lambda: False
+    units: list[Unit], category: str | None, cancelled: Callable[[], bool] = lambda: False
 ) -> Iterator[tuple[int, int, list[Entry]]]:
     """Same as ``collect``, one step per unit and in their order."""
 
@@ -95,7 +96,7 @@ def collect_units(
 
 
 def collect(
-    folders: list[Path], category: str, root: Path, cancelled: Callable[[], bool] = lambda: False
+    folders: list[Path], category: str | None, root: Path, cancelled: Callable[[], bool] = lambda: False
 ) -> Iterator[tuple[int, int, list[Entry]]]:
     """``(folder N, of M, its files)``, one step per account folder."""
 

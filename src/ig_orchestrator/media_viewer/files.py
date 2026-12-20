@@ -83,6 +83,11 @@ class Entry:
     size: int = 0
     mtime: float = 0.0
     origin: str = ""  # raíz / reels / story / highlights when listed together
+    # Duplicates view (feat-uc2-39): group number (0 elsewhere), proposed to stay, several accounts
+    group: int = 0
+    keeper: bool = False
+    cross: bool = False
+    place: str = ""  # folder, relative to the section root
 
     @property
     def name(self) -> str:

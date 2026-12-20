@@ -26,7 +26,18 @@ COLUMNS = (
     ("viewer.col.size", "size", 75),
     ("viewer.col.dims", "dims", 95),
     ("viewer.col.origin", "origin", 80),
+    ("viewer.col.group", None, 130),  # only in the duplicates view
+    ("viewer.col.place", None, 300),
 )
+DUPLICATE_COLUMNS = (8, 9)
+_BAND = QColor(245, 158, 11, 45)  # odd groups of duplicates
+
+
+def group_text(entry: Entry) -> str:
+    text = t("viewer.duplicates.group", number=entry.group)
+    if entry.keeper or entry.cross:
+        text += " · " + t("viewer.duplicates.cross" if entry.cross else "viewer.duplicates.keeper")
+    return text
 
 
 def name_date_text(entry: Entry) -> str:
@@ -135,7 +146,12 @@ class EntryModel(QAbstractTableModel):
             return None
         entry = self.rows[index.row()]
         if role == Qt.ItemDataRole.ToolTipRole:
-            return entry.name if entry.is_dir else f"{entry.name}\n{human_size(entry.size)}"
+            if entry.is_dir:
+                return entry.name
+            text = f"{entry.name}\n{human_size(entry.size)}"
+            return f"{text}\n{group_text(entry)}\n{entry.origin} · {entry.place}" if entry.group else text
+        if role == Qt.ItemDataRole.BackgroundRole:
+            return _BAND if entry.group % 2 else None
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         column = index.column()
@@ -155,6 +171,10 @@ class EntryModel(QAbstractTableModel):
             return f"{dims[0]}×{dims[1]}" if dims else ""
         if column == 7:
             return entry.origin
+        if column == 8:
+            return group_text(entry) if entry.group else ""
+        if column == 9:
+            return entry.place
         return None
 
     def _on_thumbnail(self, key: str) -> None:
@@ -170,9 +190,11 @@ class TileDelegate(QStyledItemDelegate):
         self.side = 220
         self.show_names = True
         self.checks = False
+        self.groups = False  # duplicates view: two more lines under each tile
 
     def sizeHint(self, option, index) -> QSize:
-        return QSize(self.side + 8, self.side + 8 + (20 if self.show_names else 0))
+        lines = (20 if self.show_names else 0) + (36 if self.groups else 0)
+        return QSize(self.side + 8, self.side + 8 + lines)
 
     def paint(self, painter: QPainter, option, index) -> None:
         entry = index.model().rows[index.row()]
@@ -186,6 +208,9 @@ class TileDelegate(QStyledItemDelegate):
         painter.setBrush(QColor(37, 99, 235, 60) if selected
                          else option.palette.color(QPalette.ColorRole.AlternateBase))
         painter.drawRoundedRect(cell, 6, 6)
+        if entry.group % 2 and not selected:
+            painter.setBrush(_BAND)
+            painter.drawRoundedRect(cell, 6, 6)
         self._paint_content(painter, option, area, entry)
         if entry.origin and entry.origin != ROOT_ORIGIN:
             draw_badge(painter, area, entry.origin, right=False)
@@ -210,6 +235,13 @@ class TileDelegate(QStyledItemDelegate):
             name = option.fontMetrics.elidedText(entry.name, Qt.TextElideMode.ElideMiddle,
                                                  int(name_area.width()))
             painter.drawText(name_area, Qt.AlignmentFlag.AlignCenter, name)
+        if self.groups and entry.group:
+            top = area.bottom() + 1 + (18 if self.show_names else 0)
+            painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+            for number, text in enumerate((group_text(entry), entry.place)):
+                line = QRectF(cell.left() + 4, top + 18 * number, cell.width() - 8, 18)
+                text = option.fontMetrics.elidedText(text, Qt.TextElideMode.ElideMiddle, int(line.width()))
+                painter.drawText(line, Qt.AlignmentFlag.AlignCenter, text)
         painter.restore()
 
     def _paint_content(self, painter, option, area: QRectF, entry: Entry) -> None:

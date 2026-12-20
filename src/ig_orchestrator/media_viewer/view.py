@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 
 from ig_orchestrator.media_viewer.files import Entry
 
-SORT_FIELDS = ("age", "name", "size", "mtime", "kind", "origin", "dims")
+SORT_FIELDS = ("age", "name", "size", "mtime", "kind", "origin", "dims", "group")
 KIND_FILTERS = ("all", "image", "video", "other")
 
 
@@ -37,6 +37,7 @@ def sort_key(
         "kind": lambda e: (e.kind, e.extension, e.name.casefold()),
         "origin": lambda e: (e.origin.casefold(), -e.age),  # A to Z, newest first
         "dims": lambda e: (pixels(e), e.name.casefold()),
+        "group": lambda e: (e.group, not e.keeper, -e.size, e.age, e.key),
     }[field]
 
 

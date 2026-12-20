@@ -13,6 +13,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-73 · Favs, Inactivas, Deleted y Mostrar solo en la biblioteca | v5.29.0 | [Feat gui-73](#feat-gui-73--agrupaciones-y-mostrar-solo-en-la-biblioteca-v5290) |
 | gui-74 · Abrir el visor en una carpeta desde la app | v5.30.0 | [Feat gui-74](#feat-gui-74--abrir-el-visor-en-una-carpeta-v5300) |
 | uc2-38 · Carpetas vacías y ficha en la biblioteca | v5.32.0 | [Feat uc2-38](#feat-uc2-38--carpetas-vacías-y-ficha-v5320) |
+| uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-37 · Borrar ficheros en la biblioteca desde el visor | v5.31.0 | [Feat uc2-37](#feat-uc2-37--borrar-en-la-biblioteca-v5310) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
@@ -620,3 +621,16 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 2. Haz lo mismo con el resto de la cuenta: la confirmación dice si la ficha se elimina o se conserva.
 3. Pulsa `Ctrl+Z`: vuelven los ficheros, las carpetas y la ficha.
 4. Recarga el catálogo en la app para comprobarlo.
+
+## Feat uc2-39 · Duplicados por media id y tamaño (v5.33.0)
+
+**Dónde:** visor multimedia → botón **Duplicados ▾**, o clic derecho en una carpeta → **Duplicados ▸**.
+
+**Campos:** *Mismo media id* (lo saca del nombre) y *Mismo tamaño y extensión*.
+
+**Cómo probarlo:**
+1. **Ver → Visor multimedia…**, abre una cuenta de la biblioteca.
+2. **Duplicados ▾ → Mismo media id**. Cada grupo muestra cuál se queda y la ruta de cada copia.
+3. Repite sobre *Favs* o sobre **Biblioteca** y prueba **✖ Cancelar búsqueda**.
+
+No borra nada.

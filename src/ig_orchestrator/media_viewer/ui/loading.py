@@ -19,6 +19,7 @@ from ig_orchestrator.media_viewer.files import Entry
 
 SIZES = (128, 256, 384, 512)
 CACHE_BYTES = 300 * 1024 * 1024
+JOIN_SECONDS = 2  # a worker must end while its QObject is still referenced elsewhere
 Image.MAX_IMAGE_PIXELS = 200_000_000
 
 
@@ -51,8 +52,9 @@ class Loader(QObject):
         self._jobs: deque = deque()
         self._ready = threading.Condition()
         self._stopped = False
-        for _ in range(workers):
-            threading.Thread(target=self._work, daemon=True).start()
+        self._threads = [threading.Thread(target=self._work, daemon=True) for _ in range(workers)]
+        for thread in self._threads:
+            thread.start()
 
     def submit(self, tag, function) -> None:
         with self._ready:
@@ -72,6 +74,9 @@ class Loader(QObject):
             self._stopped = True
             self._jobs.clear()
             self._ready.notify_all()
+        # Otherwise the thread could drop the last reference and destroy the QObject there: crash.
+        for thread in self._threads:
+            thread.join(JOIN_SECONDS)
 
     def _work(self) -> None:
         while True:

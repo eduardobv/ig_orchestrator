@@ -1,5 +1,32 @@
 # Changelog
 
+## v5.33.0 - feat: duplicados por media id y por tamaño en el visor (feat-uc2-39)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F2b del visor
+
+### Añadido
+* Botón **Duplicados ▾** y submenú **Duplicados ▸** del clic derecho: *Mismo media id* y *Mismo tamaño y extensión*.
+* Busca en las carpetas seleccionadas o en lo que se está viendo (cuenta, agrupación o biblioteca entera), con sus `reels`, `story` y `highlights`; desde «Mostrar solo», solo ese tipo.
+* Resultados agrupados con cuenta, ruta, número de grupo y cuál se queda (el mayor; a igualdad, el más antiguo). Los grupos de varias cuentas no proponen ninguno.
+* Búsqueda en un hilo, con avance y botón **Cancelar búsqueda**.
+
+### Comportamiento
+* Solo lectura: en la vista de duplicados no se puede eliminar (llega con el siguiente feat).
+* Una foto y un vídeo con el mismo media id (portada y vídeo) no forman grupo.
+* Los ficheros sin media id no se comparan por media id; el número sale en la barra de estado.
+
+### Corregido
+* Cierre ocasional con violación de acceso: un hilo de lectura que terminaba podía destruir su objeto Qt fuera del hilo de la interfaz. Al parar, ahora se espera a los hilos (ya fallaba antes de este feat: 8 de 25 ejecuciones de los tests de ventana).
+
+### Archivos
+* Nuevos: `media_viewer/duplicates.py`, `tests/media_viewer/test_viewer_duplicates.py`, `tasks/done/v5/feat-uc2-39.md`.
+* Modificados: `media_viewer/` (`collect.py`, `files.py`, `view.py`, `ui/window.py`, `ui/center.py`, `ui/collector.py`, `MODULE.md`), `gui/shared/locales/`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`).
+* `G:` real, solo listado: 1.134.518 ficheros en 30 s; por media id 31.560 grupos (sobrarían 7.575, 6,5 GB; 24.012 de varias cuentas).
+* La vista se ha revisado con capturas sobre datos de prueba. Sin probar a mano con el ratón sobre `G:`.
+
 ## v5.32.0 - feat: carpetas vacías y ficha en la biblioteca (feat-uc2-38)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Quinto y último feat de la fase F2 del visor

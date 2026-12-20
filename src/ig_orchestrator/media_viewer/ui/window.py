@@ -18,6 +18,7 @@ from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
 from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_folder, lock_folder_for
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
+from ig_orchestrator.media_viewer.duplicates import CRITERIA, MEDIA_ID, Finder
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
@@ -27,9 +28,9 @@ from ig_orchestrator.media_viewer.library_trash import LibraryTrash
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
-from ig_orchestrator.media_viewer.ui.collector import Collector
-from ig_orchestrator.media_viewer.ui.center import (COLUMNS, Details, EntryModel, Grid, TileDelegate,
-                                                    cancel_reads_on_scroll)
+from ig_orchestrator.media_viewer.ui.collector import Collector, DuplicateSearch
+from ig_orchestrator.media_viewer.ui.center import (COLUMNS, DUPLICATE_COLUMNS, Details, EntryModel, Grid,
+                                                    TileDelegate, cancel_reads_on_scroll)
 from ig_orchestrator.media_viewer.ui.large import LargeView
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
@@ -88,6 +89,12 @@ class ViewerWindow(QMainWindow):
         self.collector = Collector()
         self.collector.batch.connect(self._on_batch)
         self.collector.finished.connect(self._on_collected)
+        self.criterion = ""  # duplicates view in use
+        self._searched: str | None = None  # kind it was narrowed to by «Mostrar solo»
+        self._summary = ""
+        self.search_thread = DuplicateSearch()
+        self.search_thread.progress.connect(self._on_search_progress)
+        self.search_thread.finished.connect(self._on_searched)
         self._was_maximized = False
         self._listing_token = 0
         self._listing = False
@@ -239,12 +246,25 @@ class ViewerWindow(QMainWindow):
         self.show_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.show_button.setMenu(self._show_menu(QMenu(self.show_button), None))
         row.addWidget(self.show_button)
+        self.duplicates_button = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.duplicates_button.setText(t("viewer.bar.duplicates"))
+        self.duplicates_button.setToolTip(t("viewer.bar.duplicates_tip"))
+        self.duplicates_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.duplicates_button.setMenu(self._duplicates_menu(QMenu(self.duplicates_button), None))
+        row.addWidget(self.duplicates_button)
+        self.cancel_button = QPushButton(t("viewer.bar.cancel_search"))
+        self.cancel_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.cancel_button.clicked.connect(lambda _=False: self.cancel_search())
+        self.cancel_button.hide()
+        row.addWidget(self.cancel_button)
         row.addStretch(1)
         return row
 
     def _update_bar_texts(self) -> None:
+        for widget in (self.sort_button, self.direction_button):
+            widget.setEnabled(not self.criterion)  # the duplicates keep their groups together
         field = self.model.sort_field
-        known = field in SORTS or (field == "origin" and self.model.by_account)
+        known = field in SORTS or field == "group" or (field == "origin" and self.model.by_account)
         name = t(f"viewer.sort.{field}") if known else t("viewer.sort.column")
         self.sort_button.setText(t("viewer.bar.sort", value=name))
         self.direction_button.setText("↓" if self.model.descending else "↑")
@@ -307,6 +327,7 @@ class ViewerWindow(QMainWindow):
                 restore(value)
         self.delegate.side = self.slider.value()
         self.delegate.show_names = self.names_box.isChecked()
+        self._show_group_columns()
         self.grid.apply_size()
         visible = self._saved("preview", "1") == "1"
         self.preview.setVisible(visible)
@@ -318,7 +339,8 @@ class ViewerWindow(QMainWindow):
         if self.reindexer is not None:
             self.reindexer.finish()
         self.watcher.stop()
-        self.collector.cancel()
+        self.collector.stop()
+        self.search_thread.stop()
         self.large.stop()
         self.preview.stop()
         self.lister.stop()
@@ -359,7 +381,8 @@ class ViewerWindow(QMainWindow):
     def writable(self) -> bool:
         """What is on screen comes only from the downloads."""
 
-        return all(self.in_downloads(f) for f in (self.scope if self.category else [self.folder]))
+        shown = self.scope if self.category or self.criterion else [self.folder]
+        return all(self.in_downloads(f) for f in shown)
 
     def reload_library(self) -> None:
         """From the database: the connection lives in this thread and the query is short."""
@@ -388,7 +411,14 @@ class ViewerWindow(QMainWindow):
         self._fill_library()
         if self.writable():
             return
-        if self.category:
+        self._show_again()
+
+    def _show_again(self) -> None:
+        """What is on screen, read again from the start."""
+
+        if self.criterion:
+            self.find_duplicates(self.criterion, self.scope)
+        elif self.category:
             self.show_only(self.category, self.scope)
         else:
             self.open_folder(self.folder)
@@ -396,7 +426,7 @@ class ViewerWindow(QMainWindow):
     def deletable(self, entries: list[Entry]) -> bool:
         """For the buttons and menus; ``delete`` checks every file again."""
 
-        if not entries:
+        if not entries or self.criterion:  # the duplicates view does not delete yet
             return False
         if self.in_downloads(entries[0].path):
             return True
@@ -420,7 +450,8 @@ class ViewerWindow(QMainWindow):
     def _set_read_only(self) -> None:
         """Without the catalog the library cannot be changed."""
 
-        self.large.delete_button.setVisible(self.writable() or self.library_trash is not None)
+        self.large.delete_button.setVisible(
+            not self.criterion and (self.writable() or self.library_trash is not None))
         self.delete_button.setEnabled(False)
 
     # -- requests from the app ----------------------------------------------
@@ -460,6 +491,7 @@ class ViewerWindow(QMainWindow):
 
     def open_folder(self, path: Path) -> None:
         self.thumbs.cancel()
+        self._leave_duplicates()
         self._leave_show_only()
         self.folder = Path(path)
         self.model.set_entries([])
@@ -471,6 +503,9 @@ class ViewerWindow(QMainWindow):
     def refresh(self) -> None:
         """Something changed on disk: list again without losing the place."""
 
+        if self.criterion:  # a search is only run again when asked (F5)
+            self.reload_tree()
+            return
         if section_of(self.folder) and not self.category:
             self.open_folder(self.folder)
             return
@@ -508,7 +543,9 @@ class ViewerWindow(QMainWindow):
     def reload(self) -> None:
         self.thumbs.clear()
         self.reload_library()
-        if self.category:
+        if self.criterion:
+            self.find_duplicates(self.criterion, self.scope)
+        elif self.category:
             self.show_only(self.category, self.scope)
         elif not section_of(self.folder) and not self.folder.is_dir():
             self.refresh()
@@ -581,12 +618,14 @@ class ViewerWindow(QMainWindow):
         the ones already being shown, else the open folder."""
 
         folders = folders or [e.path for e in self.selected() if e.is_dir]
-        folders = list(folders or (self.scope if self.category else [self.folder]))
+        folders = list(folders or (self.scope if self.category or self.criterion else [self.folder]))
+        self._leave_duplicates()
         if len(folders) == 1:
             self.folder = folders[0]
-        if self._sort_before is None:  # by account, so that each batch goes at the end
+        if self._sort_before is None:
             self._sort_before = (self.model.sort_field, self.model.descending)
-            self.model.sort_field, self.model.descending = "origin", False
+        # by account, so that each batch goes at the end
+        self.model.sort_field, self.model.descending = "origin", False
         self.thumbs.cancel()
         self.lister.cancel()
         self.search.clear()
@@ -607,11 +646,122 @@ class ViewerWindow(QMainWindow):
             return
         self.collector.cancel()
         self.category, self.scope, self._progress = "", [], ""
+        self._give_back_order()
+
+    def _give_back_order(self) -> None:
         self.model.by_account = False
         self.account_sort.setVisible(False)
         if self._sort_before:
             (self.model.sort_field, self.model.descending), self._sort_before = self._sort_before, None
         self._update_bar_texts()
+
+    # -- duplicates ----------------------------------------------------------
+    def _duplicates_menu(self, menu: QMenu, folders: list[Path] | None) -> QMenu:
+        for criterion in CRITERIA:
+            menu.addAction(t(f"viewer.duplicates.by_{criterion}"),
+                           lambda _=False, c=criterion: self.find_duplicates(c, folders))
+        return menu
+
+    def find_duplicates(self, criterion: str, folders: list[Path] | None = None) -> None:
+        """Below ``folders``: by default the selected ones, else what is being shown."""
+
+        folders = folders or [e.path for e in self.selected() if e.is_dir]
+        searching = self.category or self.criterion
+        folders = list(folders or (self.scope if searching else [self.folder]))
+        kind = self.category or (self._searched if self.criterion else None) or None
+        if len({self.in_downloads(f) for f in folders}) > 1:
+            self.toast(t("viewer.duplicates.mixed"))
+            return
+        if len(folders) == 1:
+            self.folder = folders[0]
+        if self.pages.currentWidget() is self.large:
+            self.large.close_view()
+        self.thumbs.cancel()
+        self.lister.cancel()
+        self.collector.cancel()
+        self.search.clear()
+        self.category, self._progress, self._summary = "", "", ""
+        self.criterion, self.scope, self._searched = criterion, folders, kind
+        if self._sort_before is None:
+            self._sort_before = (self.model.sort_field, self.model.descending)
+        self.model.sort_field, self.model.descending = "group", False
+        self.model.by_account = True
+        self.account_sort.setVisible(False)
+        self.model.set_entries([])
+        self.delegate.groups = True
+        self._show_group_columns()
+        self.tree_panel.tree.blockSignals(True)
+        self.tree_panel.tree.setCurrentItem(None)
+        self.tree_panel.tree.blockSignals(False)
+        self._update_crumbs()
+        self._update_bar_texts()
+        self._set_read_only()
+        self.grid.apply_size()
+
+        self._listing_token += 1
+        self._listing, self._changed_again = True, False
+        self.status.setText(t("viewer.duplicates.searching"))
+        self.cancel_button.show()
+        if self.in_downloads(folders[0]):
+            root = base = self.root
+            source = lambda cancelled: collect(folders, kind, root, cancelled)  # noqa: E731
+        else:
+            base = self.library
+            units = library_units(self.index, folders, self.tree_panel.mode()) if self.index else []
+            source = lambda cancelled: collect_units(units, kind, cancelled)  # noqa: E731
+        self.search_thread.start(self._listing_token, source, Finder(criterion, base))
+
+    def _on_search_progress(self, token: int, number: int, total: int, files: int) -> None:
+        if token == self._listing_token and self.criterion:
+            key = "viewer.duplicates.progress" if total else "viewer.duplicates.grouping"
+            self.status.setText(t(key, number=number, total=total, files=files))
+
+    def _on_searched(self, token: int, result, error: str) -> None:
+        if token != self._listing_token or not self.criterion:
+            return
+        self._listing = False
+        self.cancel_button.hide()
+        if result is None:
+            self._summary = t("viewer.duplicates.failed", error=error)
+        else:
+            self._summary = self._summary_of(result)
+            self.model.set_entries(result.entries)
+            self.grid.apply_size()
+            if not result.groups:
+                self.toast(t("viewer.duplicates.none"))
+        self._on_selection()
+
+    def _summary_of(self, result) -> str:
+        spare = result.spare
+        parts = [t("viewer.duplicates.found", groups=len(result.groups), files=result.files),
+                 t("viewer.duplicates.spare", count=len(spare),
+                   size=human_size(sum(e.size for e in spare)))]
+        if result.cross_groups:
+            parts.append(t("viewer.duplicates.cross_groups", count=result.cross_groups))
+        if self.criterion == MEDIA_ID and result.without_id:
+            parts.append(t("viewer.duplicates.without_id", count=result.without_id))
+        return " · ".join(parts)
+
+    def cancel_search(self) -> None:
+        if self.criterion:
+            self.open_folder(self.folder)
+
+    def _leave_duplicates(self) -> None:
+        if not self.criterion:
+            return
+        self.search_thread.cancel()
+        self.cancel_button.hide()
+        self.criterion, self.scope, self._summary, self._searched = "", [], "", None
+        self.delegate.groups = False
+        self._show_group_columns()
+        self.grid.apply_size()
+        self._give_back_order()
+
+    def _show_group_columns(self) -> None:
+        for column in DUPLICATE_COLUMNS:
+            self.details.setColumnHidden(column, not self.criterion)
+            if self.criterion and self.details.columnWidth(column) < 60:
+                self.details.setColumnWidth(column, COLUMNS[column][2])
 
     def _collect(self, keep: bool) -> None:
         self._listing_token += 1
@@ -667,7 +817,7 @@ class ViewerWindow(QMainWindow):
             QTimer.singleShot(0, self.refresh)
 
     def _mark_tree(self) -> None:
-        if not self.category:
+        if not self.category and not self.criterion:
             self.tree_panel.select_path(self.folder)
 
     def _show_menu(self, menu: QMenu, folders: list[Path] | None) -> QMenu:
@@ -713,6 +863,15 @@ class ViewerWindow(QMainWindow):
             elif path_key(self.scope[0]) != path_key(self.folder):
                 label += f" · {self.scope[0].name}"  # the folder itself is already in the path
             parts.append((label, None))
+        if self.criterion:
+            label = t("viewer.duplicates.title", criterion=t(f"viewer.duplicates.by_{self.criterion}"))
+            if self._searched:
+                label += " · " + t(f"viewer.show.{self._searched}")
+            if len(self.scope) > 1:
+                label += " " + t("viewer.show.folders", count=len(self.scope))
+            elif path_key(self.scope[0]) != path_key(self.folder):
+                label += f" · {self.scope[0].name}"
+            parts.append((label, None))
         for number, (label, path) in enumerate(parts):
             if number:
                 self.crumbs.addWidget(QLabel("›"))
@@ -727,7 +886,7 @@ class ViewerWindow(QMainWindow):
 
     # -- navigation --------------------------------------------------------
     def go_up(self) -> None:
-        if self.category:
+        if self.category or self.criterion:
             self.open_folder(self.folder)
         elif path_key(self.folder) != path_key(self.section_root(self.folder)):
             self.open_folder(self.folder.parent)
@@ -803,6 +962,10 @@ class ViewerWindow(QMainWindow):
         text += " · " + human_size(sum(e.size for e in chosen) if chosen else self.model.size)
         if self._progress:
             text += " · " + self._progress
+        if self.criterion:
+            if self._listing:
+                return  # the progress of the search is there
+            text = " · ".join(p for p in (text, self._summary) if p)
         self.status.setText(text)
         self.delete_button.setEnabled(self.deletable(chosen))
         index = self.current_view().currentIndex()
@@ -849,6 +1012,9 @@ class ViewerWindow(QMainWindow):
 
     def delete(self, entries: list[Entry]) -> None:
         if not entries:
+            return
+        if self.criterion:
+            self.toast(t("viewer.duplicates.read_only"))
             return
         if all(self.in_downloads(e.path) for e in entries):
             if self._confirm_delete(entries):
@@ -1141,6 +1307,9 @@ class ViewerWindow(QMainWindow):
         self._reorder()
 
     def sort_by_column(self, column: int) -> None:
+        if self.criterion:
+            self.details.show_sort(self.model.sort_field, self.model.descending)
+            return
         field = COLUMNS[column][1]
         if field:
             header = self.details.header()
@@ -1188,6 +1357,7 @@ class ViewerWindow(QMainWindow):
         menu.addAction(t("viewer.menu.open"), lambda: self.open_folder(path))
         downloads = self.in_downloads(path)
         self._show_menu(menu.addMenu(t("viewer.menu.show_only")), [Path(path)])
+        self._duplicates_menu(menu.addMenu(t("viewer.menu.duplicates")), [Path(path)])
         if section_of(path):
             return menu
         menu.addSeparator()
@@ -1212,6 +1382,7 @@ class ViewerWindow(QMainWindow):
             folders = [e.path for e in entries if e.is_dir]
             if folders:
                 self._show_menu(menu.addMenu(t("viewer.menu.show_only")), folders)
+                self._duplicates_menu(menu.addMenu(t("viewer.menu.duplicates")), folders)
             if self.deletable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
