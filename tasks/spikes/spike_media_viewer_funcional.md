@@ -145,5 +145,5 @@ Ninguna por ahora.
 
 | Fase | Estado |
 |---|---|
-| F0 | Implementada en v5.23.0 (feat-uc2-34, 2026-12-20). Recuento: 350 Archivada + 16 Oculta → Eliminada; 19 Archivada + 4 Activa → Inactiva. Falta aplicarla sobre la base real y en `inst1` |
+| F0 | Implementada en v5.23.0 (feat-uc2-34, 2026-12-20). Recuento: 350 Archivada + 16 Oculta → Eliminada; 19 Archivada + 4 Activa → Inactiva. Aplicada en la base real de PC1 (2026-12-20, desde la app). Falta `inst1` |
 | F1 – F5 | Pendientes |
