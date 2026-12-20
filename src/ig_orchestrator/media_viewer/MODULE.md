@@ -1,17 +1,19 @@
 # Módulo: media_viewer
 
-Visor multimedia (feat-gui-70). **Solo lectura**: nada aquí escribe, mueve ni borra ficheros de descargas, ni abre la base.
+Visor multimedia (feat-gui-70; borrado feat-uc2-35). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
 
 | Fichero | Contenido |
 |---|---|
 | `files.py` | `Entry`, tipos, media id, fechas, `list_folder` (con *Ver todo junto*). Ignora residuales del sistema |
 | `view.py` | Filtro, orden y formatos |
+| `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes |
 | `tree.py` | Árbol de carpetas con contadores |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
 | `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `watch`, `style` |
 
 Reglas:
+* Nada se sobrescribe ni se borra con recursión fuera de la papelera. Lo que se elimina para siempre es solo lo que tiene `manifest.json`.
 * Los módulos fuera de `ui/` no importan Qt (se prueban sin PySide6).
 * Ficheros: leer entero y cerrar; los vídeos se reproducen desde memoria. Así un lote puede moverlos.
 * El disco no se lee en el hilo de la interfaz (`ui/loading.Loader`), salvo comprobar si una carpeta existe.

@@ -21,7 +21,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(actions.viewer_launch, "missing_dependencies", lambda: [])
     launched = []
 
-    def fake_launch(folder, state_file, language, log_file):
+    def fake_launch(folder, state_file, language, log_file, database):
         launched.append((folder, state_file, log_file))
         return SimpleNamespace(poll=lambda: None)
 

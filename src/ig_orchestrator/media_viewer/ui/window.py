@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import sqlite3
 import subprocess
 from pathlib import Path
 
 from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QMainWindow, QMenu, QPushButton, QSlider, QSplitter, QStackedWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMenu, QMessageBox, QPushButton, QSlider, QSplitter, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
+from ig_orchestrator.db.connection import connect
+from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
+from ig_orchestrator.filesystem.run_lock import execution_running, lock_folder_for
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.texts import t
+from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
 from ig_orchestrator.media_viewer.ui.center import (COLUMNS, Details, EntryModel, Grid, TileDelegate,
                                                     cancel_reads_on_scroll)
@@ -20,6 +25,7 @@ from ig_orchestrator.media_viewer.ui.large import LargeView
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
 from ig_orchestrator.media_viewer.ui.style import ACCENT, apply_theme
+from ig_orchestrator.media_viewer.ui.trash_dialog import TrashDialog
 from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
 from ig_orchestrator.media_viewer.view import KIND_FILTERS, human_size
 
@@ -27,9 +33,20 @@ SORTS = ("age", "name", "size")
 
 
 class ViewerWindow(QMainWindow):
-    def __init__(self, root: Path, state_file: Path) -> None:
+    def __init__(self, root: Path, state_file: Path, database: Path | None = None) -> None:
         super().__init__()
         self.root = Path(root)
+        self._database, discards = None, None
+        if database is not None:
+            try:
+                self._database = connect(database)
+                ensure_discarded_schema(self._database)
+                discards = DiscardedRepository(self._database)
+            except sqlite3.Error as exc:
+                print(f"Discards will not be recorded: {exc}")
+        marks = lock_folder_for(self.root)
+        self.trash = TrashService(self.root, discards=discards, running=lambda: execution_running(marks))
+        self._undo: list[list[str]] = []  # trash refs of each deletion of this session
         state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state = QSettings(str(state_file), QSettings.Format.IniFormat)
         self.dark = self._saved("dark", "0") == "1"
@@ -80,6 +97,7 @@ class ViewerWindow(QMainWindow):
         layout = QVBoxLayout(browser)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addLayout(self._build_bar())
+        layout.addLayout(self._build_actions())
         layout.addWidget(self.splitter, 1)
         layout.addWidget(QFrame(frameShape=QFrame.Shape.HLine))
         layout.addLayout(self._build_status())
@@ -155,12 +173,26 @@ class ViewerWindow(QMainWindow):
         self.together_box.setToolTip(t("viewer.bar.together_tip"))
         self.together_box.setChecked(self._saved("together", "0") == "1")
         bar.addWidget(self.together_box)
+        self.select_box = QCheckBox(t("viewer.bar.select"))
+        self.select_box.setToolTip(t("viewer.bar.select_tip"))
+        bar.addWidget(self.select_box)
         bar.addStretch(1)
+        button(t("viewer.bar.trash"), self.show_trash)
         self.preview_button = button(t("viewer.preview.title"), self.set_preview, True)
         self.dark_button = button("🌙", self.set_dark, True, t("viewer.bar.dark"))
         self.dark_button.setChecked(self.dark)
         self._update_bar_texts()
         return bar
+
+    def _build_actions(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        self.delete_button = QPushButton(t("viewer.bar.delete"))
+        self.delete_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.delete_button.clicked.connect(lambda _=False: self.delete_selected())
+        self.delete_button.setEnabled(False)
+        row.addWidget(self.delete_button)
+        row.addStretch(1)
+        return row
 
     def _update_bar_texts(self) -> None:
         field = self.model.sort_field
@@ -194,10 +226,11 @@ class ViewerWindow(QMainWindow):
             view.selectionModel().currentChanged.connect(lambda *_: self._on_selection())
             for keys, slot in ((Qt.Key.Key_Return, self.activate_current),
                                (Qt.Key.Key_Enter, self.activate_current),
-                               (Qt.Key.Key_Backspace, self.go_up)):
+                               (Qt.Key.Key_Backspace, self.go_up),
+                               (Qt.Key.Key_Delete, self.delete_selected)):
                 QShortcut(QKeySequence(keys), view, activated=slot,
                           context=Qt.ShortcutContext.WidgetShortcut)
-        for keys, slot in (("F5", self.reload), ("Ctrl+I", self.invert_selection)):
+        for keys, slot in (("F5", self.reload), ("Ctrl+I", self.invert_selection), ("Ctrl+Z", self.undo)):
             QShortcut(QKeySequence(keys), browser, activated=slot,
                       context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.grid.zoom.connect(lambda delta: self.slider.setValue(self.slider.value() + delta))
@@ -207,6 +240,9 @@ class ViewerWindow(QMainWindow):
         self.together_box.toggled.connect(lambda _: self.open_folder(self.folder))
         self.details.header().sectionClicked.connect(self.sort_by_column)
         self.preview.open_requested.connect(self.activate_current)
+        self.select_box.toggled.connect(self.set_select_mode)
+        self.large.delete_requested.connect(lambda entry: self.delete([entry]))
+        self.large.undo_requested.connect(self.undo)
         self.large.closed.connect(self._close_large)
         self.large.fullscreen_requested.connect(self.toggle_fullscreen)
 
@@ -235,6 +271,8 @@ class ViewerWindow(QMainWindow):
         self.lister.stop()
         self.tree_loader.stop()
         self.thumbs.stop()
+        if self._database is not None:
+            self._database.close()
         if self.isFullScreen():
             self.showMaximized()
         for name, value in (("geometry", self.saveGeometry()), ("splitter", self.splitter.saveState()),
@@ -438,6 +476,7 @@ class ViewerWindow(QMainWindow):
             text += " · " + t("viewer.status.selected", count=len(chosen))
         text += " · " + human_size(sum(e.size for e in (chosen or self.model.rows)))
         self.status.setText(text)
+        self.delete_button.setEnabled(bool(chosen))
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
         if self.preview.isHidden():
@@ -446,6 +485,114 @@ class ViewerWindow(QMainWindow):
         if (entry is None) != (shown is None) or (
                 entry and (entry.key, entry.signature) != (shown.key, shown.signature)):
             self.preview.show_entry(entry)
+
+    def set_select_mode(self, on: bool) -> None:
+        mode = (QAbstractItemView.SelectionMode.MultiSelection if on
+                else QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.grid.setSelectionMode(mode)
+        self.details.setSelectionMode(mode)
+        self.delegate.checks = on
+        if not on:
+            self.current_view().clearSelection()
+        self.grid.viewport().update()
+
+    # -- delete and trash ---------------------------------------------------
+    def ask(self, text: str) -> bool:
+        answer = QMessageBox.question(self, t("viewer.delete.title"), text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _confirm_delete(self, entries: list[Entry]) -> bool:
+        """Only asks for whole folders and for media that cannot be remembered."""
+
+        lines = []
+        folders = [e for e in entries if e.is_dir]
+        if folders:
+            files = [f for e in folders for f in e.path.rglob("*") if f.is_file()]
+            if files:
+                lines.append(t("viewer.delete.folders", count=len(folders), files=len(files),
+                               size=human_size(sum(f.stat().st_size for f in files))))
+        unknown = self.trash.without_media_id(entries)
+        if unknown:
+            lines.append(t("viewer.delete.no_id", count=len(unknown)))
+        return not lines or self.ask("\n\n".join([*lines, t("viewer.delete.to_trash")]))
+
+    def delete_selected(self) -> None:
+        self.delete(self.selected())
+
+    def delete(self, entries: list[Entry]) -> None:
+        if not entries or not self._confirm_delete(entries):
+            return
+        keys = {e.key for e in entries}
+        rows = [r for r in (self.model.row_of(k) for k in keys) if r >= 0]
+        large_open = self.pages.currentWidget() is self.large
+        if large_open:
+            self.large.release()
+        result = self.trash.delete(entries)
+        if result.refs:
+            self._undo.append(result.refs)
+            self._drop_from_view(result.deleted, min(rows) if rows else None)
+        elif large_open:
+            self.large.show_row(self.large.row)
+        self.toast(self._delete_message(result))
+        self.refresh()
+
+    def _drop_from_view(self, deleted: list[Path], row: int | None) -> None:
+        """Take them off the list at once and stand on the next element."""
+
+        gone = {path_key(p) for p in deleted}
+        self.thumbs.cancel()
+        for key in gone:
+            self.thumbs.forget(key)
+        scroll = self.current_view().verticalScrollBar().value()
+        self.model.set_entries([e for e in self.model.entries if e.key not in gone])
+        self.grid.apply_size()
+        if row is not None and self.model.rows:
+            index = self.model.index(min(row, len(self.model.rows) - 1), 0)
+            flags = (QItemSelectionModel.SelectionFlag.NoUpdate if self.select_box.isChecked()
+                     else QItemSelectionModel.SelectionFlag.ClearAndSelect
+                     | QItemSelectionModel.SelectionFlag.Rows)
+            self.current_view().selectionModel().setCurrentIndex(index, flags)
+        view = self.current_view()
+        QTimer.singleShot(0, lambda: view.verticalScrollBar().setValue(scroll))
+        self._on_selection()
+        if self.pages.currentWidget() is self.large:
+            self.large.sync()
+
+    def _delete_message(self, result) -> str:
+        parts = []
+        if result.refs:
+            parts.append(t("viewer.delete.done", count=len(result.refs)))
+            if result.pruned:
+                parts.append(t("viewer.delete.pruned", count=len(result.pruned)))
+            parts.append(t("viewer.delete.undo_hint"))
+        if result.skipped:
+            name, reason = result.skipped[0]
+            parts.append(t("viewer.delete.skipped", name=name, reason=t(f"viewer.reason.{reason}")))
+            if len(result.skipped) > 1:
+                parts.append(t("viewer.delete.skipped_more", count=len(result.skipped) - 1))
+        if result.warnings:
+            parts.append(t("viewer.delete.no_record"))
+        return " · ".join(parts)
+
+    def undo(self) -> None:
+        if not self._undo:
+            self.toast(t("viewer.undo.nothing"))
+            return
+        self.restore(self._undo.pop())
+
+    def restore(self, refs: list[str]) -> None:
+        result = self.trash.restore(refs)
+        for operation in self._undo:
+            operation[:] = [r for r in operation if r not in refs]
+        self._undo = [operation for operation in self._undo if operation]
+        if result.failed:
+            self.toast(t("viewer.restore.failed", names=", ".join(result.failed[:3])))
+        else:
+            self.toast(t("viewer.restore.done", count=len(refs)))
+        self.refresh()
+
+    def show_trash(self) -> None:
+        TrashDialog(self).exec()
 
     # -- options -----------------------------------------------------------
     def set_view(self, number: int) -> None:
@@ -515,10 +662,12 @@ class ViewerWindow(QMainWindow):
         self.dark = dark
         apply_theme(QApplication.instance(), dark)
 
-    # -- context menus (read only) ------------------------------------------
+    # -- context menus -------------------------------------------------------
     def toast(self, text: str) -> None:
         self.message.setText(text)
         self.message_timer.start()
+        if self.pages.currentWidget() is self.large:
+            self.large.notice(text)
 
     def copy(self, text: str) -> None:
         QApplication.clipboard().setText(text)
@@ -537,6 +686,10 @@ class ViewerWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))
+        if path_key(path) != path_key(self.root):
+            menu.addSeparator()
+            menu.addAction(t("viewer.menu.delete"),
+                           lambda: self.delete([Entry(Path(path), is_dir=True)]))
         return menu
 
     def file_menu(self, entries: list[Entry]) -> QMenu:
@@ -548,6 +701,8 @@ class ViewerWindow(QMainWindow):
                            lambda: self.activate(self.model.row_of(first.key)))
             menu.addAction(t("viewer.menu.copy_paths"),
                            lambda: self.copy("\n".join(str(e.path) for e in entries)))
+            menu.addSeparator()
+            menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
             return menu
         menu.addAction(t("viewer.menu.view"), self.activate_current)
         menu.addAction(t("viewer.menu.fullscreen"),
@@ -559,6 +714,8 @@ class ViewerWindow(QMainWindow):
         copy.addAction(t("viewer.info.media_id"), lambda: self.copy(entry.media_id)).setEnabled(
             bool(entry.media_id))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(entry.path))
+        menu.addSeparator()
+        menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
         return menu
 
     def _view_menu(self, view, position) -> None:

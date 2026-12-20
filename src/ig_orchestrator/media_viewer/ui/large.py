@@ -66,6 +66,8 @@ class ImageView(QGraphicsView):
 class LargeView(QWidget):
     closed = Signal()
     fullscreen_requested = Signal()
+    delete_requested = Signal(object)  # Entry
+    undo_requested = Signal()
 
     def __init__(self, thumbs: Thumbnails, model: EntryModel) -> None:
         super().__init__()
@@ -113,6 +115,7 @@ class LargeView(QWidget):
             (t("viewer.large.actual"), self.image.actual_size),
             (t("viewer.large.fullscreen"), self.fullscreen_requested.emit),
             (t("viewer.large.strip"), lambda: self.strip.setVisible(not self.strip.isVisible())),
+            (t("viewer.large.delete"), self.delete_current),
         ):
             top.addWidget(self._button(text, slot))
 
@@ -127,6 +130,8 @@ class LargeView(QWidget):
             (Qt.Key.Key_Left, lambda: self.step(-1)), (Qt.Key.Key_Right, lambda: self.step(1)),
             (Qt.Key.Key_Space, self.toggle_play), (Qt.Key.Key_Escape, self.close_view),
             (Qt.Key.Key_F, self.fullscreen_requested.emit),
+            (Qt.Key.Key_Delete, self.delete_current),
+            (QKeySequence.StandardKey.Undo, self.undo_requested.emit),
         ):
             shortcut = QShortcut(QKeySequence(keys), self, activated=slot)
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -161,6 +166,15 @@ class LargeView(QWidget):
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.clicked.connect(lambda _=False: slot())
         return button
+
+    def delete_current(self) -> None:
+        if self.entry is not None:
+            self.delete_requested.emit(self.entry)
+
+    def notice(self, text: str) -> None:
+        if self.entry is not None:
+            self._update_title()
+            self.title.setText(f"{self.title.text()}      {text}")
 
     def _file_rows(self) -> list[int]:
         return [row for row, entry in enumerate(self.model.rows) if not entry.is_dir]

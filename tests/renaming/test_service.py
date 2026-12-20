@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from ig_orchestrator.db import connect, init_gui_database
+from ig_orchestrator.db.discarded import Discard, DiscardedRepository
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.renaming import NewAccountSpec, RenameJob, RenameService
 from ig_orchestrator.renaming.service import resolve_account_folder
@@ -227,3 +228,14 @@ def test_only_and_skip_usernames_limit_the_accounts_to_rename(env, tmp_path: Pat
 
     skipped = service.preview(job(downloads, move_renamed=False, skip_usernames=("ALICE",)), seed=1, now=NOW)
     assert [p.username for p in skipped.accounts] == ["carol"]
+
+
+def test_new_account_emptied_in_the_viewer_is_not_a_problem(env) -> None:
+    service, conn, lib, downloads = env
+    DiscardedRepository(conn).add([Discard("Ghost", "post", "3701122334455667788", "a.jpg", "op/1")])
+    spec = NewAccountSpec("ghost", "1", "2025-01-01", str(lib))
+
+    result = service.run(service.preview(RenameJob(str(downloads), NOWSTR, (spec,)), seed=1, now=NOW))
+
+    ghost = next(a for a in result.accounts if a.username == "ghost")
+    assert ghost.status == "NO_FILES" and ghost not in result.problems

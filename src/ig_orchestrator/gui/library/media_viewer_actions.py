@@ -37,7 +37,8 @@ class MediaViewerMixin:
         log_file = data_folder / "media_viewer.log"
         try:
             self._media_viewer_process = viewer_launch.launch(
-                folder, data_folder / "media_viewer_ui.ini", current_language(), log_file
+                folder, data_folder / "media_viewer_ui.ini", current_language(), log_file,
+                self.settings.sqlite_gui_db_path.resolve(),
             )
         except OSError as exc:
             messagebox.showerror(t("error"), str(exc), parent=self.root)

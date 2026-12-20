@@ -16,16 +16,19 @@ def missing_dependencies() -> list[str]:
     return [name for name in REQUIRED_MODULES if find_spec(name) is None]
 
 
-def build_command(folder: Path, state_file: Path, language: str) -> list[str]:
+def build_command(folder: Path, state_file: Path, language: str, database: Path) -> list[str]:
     return [
         sys.executable, "-m", "ig_orchestrator.media_viewer",
         "--folder", str(folder),
         "--state", str(state_file),
         "--language", language,
+        "--database", str(database),
     ]
 
 
-def launch(folder: Path, state_file: Path, language: str, log_file: Path) -> subprocess.Popen:
+def launch(
+    folder: Path, state_file: Path, language: str, log_file: Path, database: Path
+) -> subprocess.Popen:
     """Popen the viewer; its output (and any crash) goes to ``log_file``."""
 
     source_root = str(Path(__file__).resolve().parents[2])
@@ -35,7 +38,7 @@ def launch(folder: Path, state_file: Path, language: str, log_file: Path) -> sub
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with log_file.open("w", encoding="utf-8") as log:
         return subprocess.Popen(
-            build_command(folder, state_file, language),
+            build_command(folder, state_file, language, database),
             stdout=log,
             stderr=subprocess.STDOUT,
             env=env,

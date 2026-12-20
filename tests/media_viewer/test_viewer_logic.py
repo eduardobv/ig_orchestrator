@@ -126,7 +126,8 @@ def test_launch_runs_the_viewer_module_with_its_log(tmp_path, monkeypatch) -> No
     monkeypatch.setattr(launch.subprocess, "Popen",
                         lambda command, **options: calls.update(command=command, **options))
 
-    launch.launch(tmp_path, tmp_path / "ui.ini", "es", tmp_path / "logs" / "viewer.log")
+    launch.launch(tmp_path, tmp_path / "ui.ini", "es", tmp_path / "logs" / "viewer.log",
+                  tmp_path / "gui.sqlite")
 
     assert calls["command"][1:3] == ["-m", "ig_orchestrator.media_viewer"]
     assert str(tmp_path) in calls["command"]

@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
+from ig_orchestrator.db.discarded import DiscardedRepository
 from ig_orchestrator.library.compat_lite import add_to_lite, lite_path_from_settings
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.library.paths import parent_rel, to_rel
@@ -250,7 +251,13 @@ class RenameService:
             StagingService(self.conn, root=self.fs.root).staging_root()  # raises ValueError when not configured
         plans: list[AccountPlan] = []
         for key, spec in specs.items():
-            if key not in folders:
+            if key in folders:
+                continue
+            if DiscardedRepository(self.conn).has_user(spec.username):
+                # feat-uc2-35: the viewer removed the folder when its last file was discarded
+                plans.append(AccountPlan(spec.username, spec.username, "", status="NO_FILES",
+                                         reason="Sin ficheros: se descartaron en el visor", spec=spec))
+            else:
                 plans.append(AccountPlan(spec.username, spec.username, "", status=SKIPPED,
                                          reason="La cuenta nueva no esta como carpeta en el origen", spec=spec))
         for key, (name, manual_path) in folders.items():
@@ -438,8 +445,8 @@ class RenameService:
         return result
 
     def _run_account(self, job: RenameJob, plan: AccountPlan, rng: random.Random, now: datetime) -> AccountResult:
-        if plan.status == SKIPPED:
-            return AccountResult(plan.username, "SKIPPED", detail=plan.reason)
+        if plan.status in (SKIPPED, "NO_FILES"):  # nothing on disk to work on
+            return AccountResult(plan.username, plan.status, detail=plan.reason)
         move_only = plan.username.casefold() in {u.casefold() for u in job.move_only_usernames}
         if plan.blockers or move_only:
             self._process_tree(plan, DryOps(), rng, now)  # keep the random sequence equal to the preview

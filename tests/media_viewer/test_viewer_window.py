@@ -99,3 +99,51 @@ def test_refresh_keeps_the_selection(application, downloads, tmp_path) -> None:
         assert [e.name for e in window.selected()] == ["nota.txt"]
     finally:
         window.close()
+
+
+def test_delete_undo_and_trash(application, downloads, tmp_path, monkeypatch) -> None:
+    from ig_orchestrator.media_viewer.ui.trash_dialog import TrashDialog
+
+    for file in downloads.rglob("*.*"):
+        os.utime(file, (time.time() - 60,) * 2)  # a fresh file is treated as still downloading
+    before = _snapshot(downloads)
+    window = ViewerWindow(downloads, tmp_path / "ui.ini")
+    asked: list[str] = []
+    monkeypatch.setattr(window, "ask", lambda text: asked.append(text) or True)
+    try:
+        window.show()
+        _wait(application, lambda: len(window.model.rows) == 3)
+        row = _names(window).index("3701122334455667788.jpg")
+        window.current_view().setCurrentIndex(window.model.index(row, 0))
+        assert window.delete_button.isEnabled()
+
+        window.delete_selected()
+        assert asked == []  # a photo with media id goes straight to the trash
+        assert "3701122334455667788.jpg" not in _names(window)
+        assert len(window.selected()) == 1  # stands on the next element
+        window.undo()
+        _wait(application, lambda: len(window.model.rows) == 3)
+        assert _snapshot(downloads) == before
+
+        # from the large view it moves on to the next file
+        window.activate(_names(window).index("3701122334455667788.jpg"))
+        window.large.delete_current()
+        _wait(application, lambda: not (downloads / "3701122334455667788.jpg").exists())
+        assert window.large.entry is not None and window.large.entry.name == "nota.txt"
+        window.large.close_view()
+
+        # a folder asks first; the trash dialog restores it
+        _wait(application, lambda: "cuenta" in _names(window))
+        window.delete([next(e for e in window.model.rows if e.name == "cuenta")])
+        assert len(asked) == 1 and not (downloads / "cuenta").exists()
+        dialog = TrashDialog(window)
+        assert dialog.list.topLevelItemCount() == 2
+        dialog.list.selectAll()
+        dialog.restore_selected()
+        assert dialog.list.topLevelItemCount() == 0
+        assert _snapshot(downloads) == before
+
+        window.select_box.setChecked(True)
+        assert window.delegate.checks
+    finally:
+        window.close()

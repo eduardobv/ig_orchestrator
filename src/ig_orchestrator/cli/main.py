@@ -48,6 +48,7 @@ from ig_orchestrator.orchestration.post_availability import (
     InstagramPostAvailabilityChecker,
 )
 from ig_orchestrator.reports import MarkdownReportBuilder
+from ig_orchestrator.filesystem.run_lock import execution_mark, lock_folder_for
 from ig_orchestrator.settings import Settings, SettingsError, load_settings
 from ig_orchestrator.telemetry import build_observer
 from ig_orchestrator.telegram.large_file import LargeFileConfig
@@ -169,26 +170,37 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "audit-library":
         return _audit_library(args.lite, args.complete, args.md, args.csv, args.no_disk)
     if args.command == "run_continue":
-        return _run_continue(
-            batch_id=args.batch_id,
-            batch_name=args.batch_name,
-            dry_run=args.dry_run,
-            account_ids=_parse_account_ids(args.accounts),
-            stop_after_failures=max(0, int(args.stop_after_failures or 0)),
-        )
+        with execution_mark(None if args.dry_run else _lock_folder()):
+            return _run_continue(
+                batch_id=args.batch_id,
+                batch_name=args.batch_name,
+                dry_run=args.dry_run,
+                account_ids=_parse_account_ids(args.accounts),
+                stop_after_failures=max(0, int(args.stop_after_failures or 0)),
+            )
 
     if args.input is not None:
         if args.dry_run:
             return _dry_run_batch(args.input)
-        return _run_batch(
-            args.input,
-            join_after_pending_batch_id=args.join_after_pending_batch_id,
-            join_before_pending_batch_id=args.join_before_pending_batch_id,
-        )
+        with execution_mark(_lock_folder()):
+            return _run_batch(
+                args.input,
+                join_after_pending_batch_id=args.join_after_pending_batch_id,
+                join_before_pending_batch_id=args.join_before_pending_batch_id,
+            )
 
     print(f"ig_orchestrator v{__version__}")
     print("Use --help to see the available run and continuation modes.")
     return 0
+
+
+def _lock_folder() -> Path | None:
+    """Where running executions leave their mark (the media viewer reads it)."""
+
+    try:
+        return lock_folder_for(load_settings().telegram_desktop_download_folder)
+    except SettingsError:
+        return None
 
 
 def _init_db(db_path: Path | None) -> int:

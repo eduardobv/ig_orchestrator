@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.25.0 - feat: borrar, papelera y deshacer en el visor multimedia (feat-uc2-35)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F1 del visor
+
+### Añadido
+* Borrar ficheros y carpetas de Descargas (botón, **Supr**, clic derecho, vista grande) y casillas **Seleccionar**.
+* Papelera `.papelera_visor` junto a la carpeta de descargas: restaurar (sin sobrescribir), **Vaciar…** con confirmación y **Ctrl+Z**.
+* Se quitan las carpetas multimedia y de cuenta que queden vacías; el catálogo no se toca.
+* Tabla nueva `media_discarded` (base de la GUI) con los descartes por username y media id. El escaneo aún no la consulta (`feat-uc2-36`).
+* Marca de ejecución (`.ig_ejecuciones`): con un lote o renombrado en marcha la raíz es de solo lectura.
+
+### Cambiado
+* Renombrado: una cuenta nueva cuya carpeta desapareció porque se descartaron sus ficheros sale como *sin ficheros* y no deja el lote pendiente.
+
+### Archivos
+Nuevos: `media_viewer/trash.py`, `media_viewer/ui/trash_dialog.py`, `db/discarded.py`, `filesystem/run_lock.py`, `tests/media_viewer/test_viewer_trash.py`, `tasks/done/v5/feat-uc2-35.md`. Modificados: `media_viewer/` (ventana, vista grande, rejilla, arranque), `cli/main.py`, `gui/run/integrated_rename.py`, `gui/library/media_viewer_actions.py`, `db/gui_migrations.py`, `renaming/service.py`, textos, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1239 OK (en pasadas anteriores, `test_theme` se saltó una vez por falta de pantalla Tk y un test temporal de `file_watcher` falló una vez; ambos OK al repetir). Borrado, papelera y deshacer revisados en capturas sobre una copia. No probado: uso a mano, `Telegram_Desktop` real, ni con un lote real en marcha.
+
 ## v5.24.0 - feat: visor multimedia de la carpeta de descargas, solo lectura (feat-gui-70)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F1 del visor

@@ -403,9 +403,9 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0)
 
-**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. **Solo mira**: no borra, mueve ni renombra (el borrado y la papelera son el siguiente paso).
+**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
 | Zona | Qué hace |
 |---|---|
@@ -413,8 +413,18 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
-| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*. Carpeta: *Abrir*, *Copiar ruta*, *Abrir en el Explorador*. |
+| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Eliminar*. Carpeta: *Abrir*, *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
 | Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
+| Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
+| 🗑 Papelera | Lista lo borrado (nombre, dónde estaba, tamaño, fecha). **Restaurar** uno o varios; **Vaciar…** borra para siempre, con confirmación. Nunca se vacía sola. |
+
+**Qué pasa al borrar**
+
+* Un fichero con media id se borra sin preguntar. Se pregunta si es una carpeta con contenido, o si es una foto o vídeo **sin media id** en el nombre (no se podrá recordar que lo descartaste).
+* Va a `.papelera_visor`, al lado de la carpeta de descargas. Restaurar no sobrescribe: si ya hay otro con ese nombre, añade ` (1)`.
+* Se quitan las carpetas `story`/`reels`/`highlights` y de cuenta que queden vacías (restaurar las recrea). El catálogo no se toca: Descargas no forma parte de él.
+* No se borra lo modificado hace menos de 5 segundos (puede estar descargándose). Con un lote o un renombrado en marcha, los ficheros de la raíz no se pueden borrar y las carpetas de cuenta vacías se dejan.
+* El descarte se anota, pero **todavía no** evita que se vuelva a descargar: eso es el siguiente paso.
 
 La lista se actualiza sola cuando llegan o se mueven ficheros, sin perder la posición. Recuerda tamaño de ventana y opciones (`data/media_viewer_ui.ini`).
 

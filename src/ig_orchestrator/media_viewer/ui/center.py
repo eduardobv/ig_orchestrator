@@ -111,6 +111,7 @@ class TileDelegate(QStyledItemDelegate):
         self.thumbs = thumbs
         self.side = 220
         self.show_names = True
+        self.checks = False
 
     def sizeHint(self, option, index) -> QSize:
         return QSize(self.side + 8, self.side + 8 + (20 if self.show_names else 0))
@@ -138,6 +139,13 @@ class TileDelegate(QStyledItemDelegate):
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(cell, 6, 6)
+        if self.checks:
+            box = QRectF(area.left() + 6, area.top() + 6, 20, 20)
+            painter.setPen(QColor("#ffffff"))
+            painter.setBrush(QColor(ACCENT) if selected else QColor(0, 0, 0, 90))
+            painter.drawRoundedRect(box, 4, 4)
+            if selected:
+                painter.drawText(box, Qt.AlignmentFlag.AlignCenter, "✓")
         if self.show_names:
             painter.setPen(option.palette.color(QPalette.ColorRole.Text))
             name_area = QRectF(cell.left() + 4, area.bottom() + 1, cell.width() - 8, 18)
