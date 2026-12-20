@@ -22,6 +22,24 @@ def filter_entries(entries: Iterable[Entry], kinds: str = "all", text: str = "")
     ]
 
 
+def sort_key(
+    field: str, dims: Callable[[Entry], tuple[int, int] | None] = lambda _: None
+) -> Callable[[Entry], object]:
+    def pixels(entry: Entry) -> int:
+        size = dims(entry)
+        return size[0] * size[1] if size else 0
+
+    return {
+        "age": lambda e: (e.age, e.name.casefold()),
+        "name": lambda e: e.name.casefold(),
+        "size": lambda e: (e.size, e.name.casefold()),
+        "mtime": lambda e: (e.mtime, e.name.casefold()),
+        "kind": lambda e: (e.kind, e.extension, e.name.casefold()),
+        "origin": lambda e: (e.origin.casefold(), -e.age),  # A to Z, newest first
+        "dims": lambda e: (pixels(e), e.name.casefold()),
+    }[field]
+
+
 def sort_entries(
     entries: Iterable[Entry],
     field: str = "age",
@@ -30,22 +48,9 @@ def sort_entries(
 ) -> list[Entry]:
     """Folders first (by name), then files by ``field``."""
 
-    def pixels(entry: Entry) -> int:
-        size = dims(entry)
-        return size[0] * size[1] if size else 0
-
-    getters: dict[str, Callable[[Entry], object]] = {
-        "age": lambda e: (e.age, e.name.casefold()),
-        "name": lambda e: e.name.casefold(),
-        "size": lambda e: (e.size, e.name.casefold()),
-        "mtime": lambda e: (e.mtime, e.name.casefold()),
-        "kind": lambda e: (e.kind, e.extension, e.name.casefold()),
-        "origin": lambda e: (e.origin.casefold(), e.age),
-        "dims": lambda e: (pixels(e), e.name.casefold()),
-    }
     items = list(entries)
     folders = sorted((e for e in items if e.is_dir), key=lambda e: e.name.casefold())
-    files = sorted((e for e in items if not e.is_dir), key=getters[field], reverse=descending)
+    files = sorted((e for e in items if not e.is_dir), key=sort_key(field, dims), reverse=descending)
     return folders + files
 
 

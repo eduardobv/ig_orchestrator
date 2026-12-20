@@ -15,9 +15,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QFram
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
 from ig_orchestrator.filesystem.run_lock import execution_running, lock_folder_for
-from ig_orchestrator.media_viewer.collect import CATEGORIES
+from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
-from ig_orchestrator.media_viewer.library import build_library_tree, library_root, visible
+from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
+                                                  library_tree, library_units, load_library, section_entries,
+                                                  section_of, section_path, section_tree, visible)
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
@@ -63,9 +65,11 @@ class ViewerWindow(QMainWindow):
 
         self.folder = self.root
         self.category = ""  # «Mostrar solo» in use
+        self.index = None  # the library as the catalog knows it
+        self._sort_before: tuple[str, bool] | None = None  # to give back after «Mostrar solo»
         self.scope: list[Path] = []  # folders it looks into
         self._progress = ""
-        self._gathered: list[Entry] = []
+        self._gathered: list[Entry] = []  # «Mostrar solo»: received and not yet in the list
         self._keeping = False
         self.collector = Collector()
         self.collector.batch.connect(self._on_batch)
@@ -123,6 +127,7 @@ class ViewerWindow(QMainWindow):
         self.pages.addWidget(self.large)
         self.setCentralWidget(self.pages)
 
+        self.tree_panel.set_mode(self._saved("folders", "both"))
         self._connect(browser)
         self._restore()
         self.watcher = FolderWatcher(self.root)
@@ -247,6 +252,7 @@ class ViewerWindow(QMainWindow):
 
     def _connect(self, browser: QWidget) -> None:
         self.tree_panel.folder_chosen.connect(self.open_folder)
+        self.tree_panel.mode_changed.connect(self.set_folder_mode)
         self.tree_panel.tree.customContextMenuRequested.connect(self._tree_menu)
         for view in (self.grid, self.details):
             view.doubleClicked.connect(lambda index: self.activate(index.row()))
@@ -309,11 +315,13 @@ class ViewerWindow(QMainWindow):
         for name, value in (("geometry", self.saveGeometry()), ("splitter", self.splitter.saveState()),
                             ("header", self.details.header().saveState())):
             self.state.setValue(name, value)
+        sort_field, descending = self._sort_before or (self.model.sort_field, self.model.descending)
         for name, value in (
+            ("folders", self.tree_panel.mode()),
             ("side", self.slider.value()), ("names", int(self.names_box.isChecked())),
             ("view", self.views.currentIndex()), ("preview", int(not self.preview.isHidden())),
-            ("dark", int(self.dark)), ("sort", self.model.sort_field),
-            ("descending", int(self.model.descending)), ("together", int(self.together_box.isChecked())),
+            ("dark", int(self.dark)), ("sort", sort_field),
+            ("descending", int(descending)), ("together", int(self.together_box.isChecked())),
         ):
             self.state.setValue(name, str(value))
         self.state.sync()
@@ -326,9 +334,16 @@ class ViewerWindow(QMainWindow):
     def section_root(self, path: Path) -> Path:
         """The tree root ``path`` hangs from (downloads wins when one is inside the other)."""
 
+        if section_of(path):
+            return Path(path)
         if not self.in_downloads(path) and self.library and Path(path).is_relative_to(self.library):
             return self.library
         return self.root
+
+    def writable(self) -> bool:
+        """What is on screen comes only from the downloads."""
+
+        return all(self.in_downloads(f) for f in (self.scope if self.category else [self.folder]))
 
     def reload_library(self) -> None:
         """From the database: the connection lives in this thread and the query is short."""
@@ -336,21 +351,39 @@ class ViewerWindow(QMainWindow):
         if self.library is None or self._database is None:
             return
         try:
-            node = build_library_tree(self._database, self.library, t("viewer.library"))
+            self.index = load_library(self._database, self.library)
         except sqlite3.Error as exc:
             self.toast(t("viewer.library.error", error=exc))
             return
-        if not node.enabled:
-            node.label = t("viewer.library.offline")
-        self.tree_panel.fill(1, node)
+        self._fill_library()
+
+    def _fill_library(self) -> None:
+        if self.index is None:
+            return
+        mode = self.tree_panel.mode()
+        for number, section in enumerate(SECTIONS, 1):
+            self.tree_panel.fill(number, section_tree(
+                self.index, section, t(f"viewer.section.{section}"), mode))
+        label = t("viewer.library" if self.index.online else "viewer.library.offline")
+        self.tree_panel.fill(len(SECTIONS) + 1, library_tree(self.index, label, mode))
         self._mark_tree()
 
-    def _set_read_only(self) -> None:
-        """Deleting and «Mostrar solo» only exist in the downloads (the library comes later)."""
+    def set_folder_mode(self, _mode: str) -> None:
+        self._fill_library()
+        if self.writable():
+            return
+        if self.category:
+            self.show_only(self.category, self.scope)
+        else:
+            self.open_folder(self.folder)
 
-        downloads = self.in_downloads(self.folder)
-        self.show_button.setEnabled(downloads)
-        self.large.delete_button.setVisible(downloads)
+    def _set_read_only(self) -> None:
+        """Only what comes from the downloads can be deleted."""
+
+        writable = self.writable()
+        self.large.delete_button.setVisible(writable)
+        if not writable:
+            self.delete_button.setEnabled(False)
 
     # -- listing -----------------------------------------------------------
     def current_view(self):
@@ -369,6 +402,9 @@ class ViewerWindow(QMainWindow):
     def refresh(self) -> None:
         """Something changed on disk: list again without losing the place."""
 
+        if section_of(self.folder) and not self.category:
+            self.open_folder(self.folder)
+            return
         if self.category and any(f.is_dir() for f in self.scope):
             self.scope = [f for f in self.scope if f.is_dir()]
             if self._listing:
@@ -395,21 +431,21 @@ class ViewerWindow(QMainWindow):
     def _on_disk_change(self) -> None:
         """Only the downloads are watched: the library is listed again with F5."""
 
-        if self.in_downloads(self.folder):
+        if self.writable():
             self.refresh()
         else:
             self.reload_tree()
 
     def reload(self) -> None:
         self.thumbs.clear()
+        self.reload_library()
         if self.category:
             self.show_only(self.category, self.scope)
-        elif not self.folder.is_dir():
+        elif not section_of(self.folder) and not self.folder.is_dir():
             self.refresh()
         else:
             self.open_folder(self.folder)
         self.reload_tree()
-        self.reload_library()
 
     def reload_tree(self) -> None:
         root, label = self.root, t("viewer.downloads")
@@ -425,10 +461,20 @@ class ViewerWindow(QMainWindow):
         self._listing_token += 1
         self._listing, self._changed_again = True, False
         folder, together = self.folder, self.together_box.isChecked()
-        hide = not self.in_downloads(folder)
         self.lister.cancel()
+        if section := section_of(folder):  # from the catalog: nothing to read from disk
+            self._listing = False
+            index, mode = self.index, self.tree_panel.mode()
+            self._apply(section_entries(index, section, mode) if index else [], keep)
+            return
+        hidden = None
+        if not self.in_downloads(folder):
+            hidden = hidden_keys(self.index, self.tree_panel.mode()) if self.index else set()
+            if is_hidden(folder, hidden):  # opened on purpose: show what it has
+                hidden = set()
         self.lister.submit((self._listing_token, keep), lambda: (
-            visible(list_folder(folder, together)) if hide else list_folder(folder, together)))
+            list_folder(folder, together) if hidden is None
+            else visible(list_folder(folder, together), hidden)))
         if not keep:
             self.status.setText(t("viewer.loading"))
 
@@ -467,8 +513,11 @@ class ViewerWindow(QMainWindow):
 
         folders = folders or [e.path for e in self.selected() if e.is_dir]
         folders = list(folders or (self.scope if self.category else [self.folder]))
-        if not all(self.in_downloads(f) for f in folders):
-            return
+        if len(folders) == 1:
+            self.folder = folders[0]
+        if self._sort_before is None:  # by account, so that each batch goes at the end
+            self._sort_before = (self.model.sort_field, self.model.descending)
+            self.model.sort_field, self.model.descending = "origin", False
         self.thumbs.cancel()
         self.lister.cancel()
         self.search.clear()
@@ -481,6 +530,7 @@ class ViewerWindow(QMainWindow):
         self.account_sort.setVisible(True)
         self._update_crumbs()
         self._update_bar_texts()
+        self._set_read_only()
         self._collect(keep=False)
 
     def _leave_show_only(self) -> None:
@@ -490,9 +540,9 @@ class ViewerWindow(QMainWindow):
         self.category, self.scope, self._progress = "", [], ""
         self.model.by_account = False
         self.account_sort.setVisible(False)
-        if self.model.sort_field == "origin":
-            self.model.sort_field = "age"
-            self._update_bar_texts()
+        if self._sort_before:
+            (self.model.sort_field, self.model.descending), self._sort_before = self._sort_before, None
+        self._update_bar_texts()
 
     def _collect(self, keep: bool) -> None:
         self._listing_token += 1
@@ -500,7 +550,14 @@ class ViewerWindow(QMainWindow):
         self._gathered, self._keeping = [], keep
         if not keep:
             self.status.setText(t("viewer.loading"))
-        self.collector.start(self._listing_token, self.scope, self.category, self.root)
+        folders, category = list(self.scope), self.category
+        if all(self.in_downloads(f) for f in folders):
+            root = self.root
+            source = lambda cancelled: collect(folders, category, root, cancelled)  # noqa: E731
+        else:
+            units = library_units(self.index, folders, self.tree_panel.mode()) if self.index else []
+            source = lambda cancelled: collect_units(units, category, cancelled)  # noqa: E731
+        self.collector.start(self._listing_token, source)
 
     def _on_batch(self, token: int, entries: list, number: int, total: int) -> None:
         if token != self._listing_token or not self.category:
@@ -509,14 +566,33 @@ class ViewerWindow(QMainWindow):
         if self._keeping:  # a refresh replaces the list once, when it has everything
             return
         self._progress = t("viewer.show.progress", number=number, total=total)
-        self._apply(list(self._gathered), keep=bool(self.model.entries))
+        # Each insertion lays the whole list out again: add in blocks that grow with it.
+        if len(self._gathered) * 4 >= len(self.model.entries):
+            self._add_gathered()
         self._on_selection()
+
+    def _add_gathered(self) -> None:
+        if not self._gathered:
+            return
+        few = len(self.model.rows) < 50
+        self.model.append(self._gathered)
+        self._gathered = []
+        if few:  # the column width only depends on the count while there are few
+            self.grid.apply_size()
+        if self.pages.currentWidget() is self.large:
+            self.large.sync()
 
     def _on_collected(self, token: int) -> None:
         if token != self._listing_token or not self.category:
             return
         self._listing, self._progress = False, ""
-        self._apply(self._gathered, keep=self._keeping or bool(self.model.entries))
+        if self._keeping:
+            self._apply(self._gathered, keep=True)
+            self._gathered = []
+        else:
+            self._add_gathered()
+            if not self.model.in_order:  # another order was chosen, or the walk was not by account
+                self._reorder()
         self._on_selection()
         if self._changed_again:
             QTimer.singleShot(0, self.refresh)
@@ -552,8 +628,11 @@ class ViewerWindow(QMainWindow):
                 widget.hide()
                 widget.deleteLater()
         top = self.section_root(self.folder)
-        parts = [(t("viewer.downloads" if top == self.root else "viewer.library"), top)]
-        if self.folder.is_relative_to(top):
+        section = section_of(top)
+        name = (f"viewer.section.{section}" if section
+                else "viewer.downloads" if top == self.root else "viewer.library")
+        parts = [(t(name), top)]
+        if not section and self.folder.is_relative_to(top):
             path = top
             for name in self.folder.relative_to(top).parts:
                 path = path / name
@@ -563,7 +642,7 @@ class ViewerWindow(QMainWindow):
             if len(self.scope) > 1:
                 label += " " + t("viewer.show.folders", count=len(self.scope))
             elif path_key(self.scope[0]) != path_key(self.folder):
-                label += f" · {self.scope[0].name}"
+                label += f" · {self.scope[0].name}"  # the folder itself is already in the path
             parts.append((label, None))
         for number, (label, path) in enumerate(parts):
             if number:
@@ -652,11 +731,11 @@ class ViewerWindow(QMainWindow):
         text = t("viewer.status.items", count=len(self.model.rows))
         if chosen:
             text += " · " + t("viewer.status.selected", count=len(chosen))
-        text += " · " + human_size(sum(e.size for e in (chosen or self.model.rows)))
+        text += " · " + human_size(sum(e.size for e in chosen) if chosen else self.model.size)
         if self._progress:
             text += " · " + self._progress
         self.status.setText(text)
-        self.delete_button.setEnabled(bool(chosen) and self.in_downloads(self.folder))
+        self.delete_button.setEnabled(bool(chosen) and self.writable())
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
         if self.preview.isHidden():
@@ -867,8 +946,9 @@ class ViewerWindow(QMainWindow):
         menu = QMenu(self)
         menu.addAction(t("viewer.menu.open"), lambda: self.open_folder(path))
         downloads = self.in_downloads(path)
-        if downloads:
-            self._show_menu(menu.addMenu(t("viewer.menu.show_only")), [Path(path)])
+        self._show_menu(menu.addMenu(t("viewer.menu.show_only")), [Path(path)])
+        if section_of(path):
+            return menu
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))
@@ -889,7 +969,7 @@ class ViewerWindow(QMainWindow):
             menu.addAction(t("viewer.menu.copy_paths"),
                            lambda: self.copy("\n".join(str(e.path) for e in entries)))
             folders = [e.path for e in entries if e.is_dir]
-            if folders and downloads:
+            if folders:
                 self._show_menu(menu.addMenu(t("viewer.menu.show_only")), folders)
             if downloads:
                 menu.addSeparator()

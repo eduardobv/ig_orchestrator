@@ -403,13 +403,13 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y, para mirar, sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
 | Zona | Qué hace |
 |---|---|
-| Árbol (izquierda) | *Descargas* y sus subcarpetas con el número de elementos, y *Biblioteca (G:)*; buscador de carpeta o cuenta. |
+| Árbol (izquierda) | *Descargas* y sus subcarpetas con el número de elementos, *★ Favs*, *Inactivas*, *Deleted* y *Biblioteca (G:)*; buscador de carpeta o cuenta y filtro **Carpetas**. |
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
@@ -423,7 +423,19 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 * El árbol sale del catálogo: categorías, carpetas de persona, cuentas (también las eliminadas) y sus `reels`, `story` y `highlights`. En las carpetas el número es de **cuentas**; en una cuenta, de **ficheros** según el último escaneo. Verde: favorita; amarillo: inactiva; rojo: eliminada.
 * El contenido de cada carpeta se lee del disco. No se actualiza solo: **F5**. Una carpeta que no esté en el catálogo no sale en el árbol, pero sí al abrir la que la contiene.
-* Es de **solo lectura**: sin *Eliminar* ni *Mostrar solo* (por ahora). Sin `G:` aparece deshabilitada; conéctalo y pulsa **F5**.
+* Es de **solo lectura**: sin *Eliminar* (por ahora). Sin `G:` aparece deshabilitada, igual que las agrupaciones; conéctalo y pulsa **F5**.
+
+**Agrupaciones y filtro** (v5.29.0)
+
+| Apartado | Qué reúne |
+|---|---|
+| ★ Favs | Cuentas favoritas. |
+| Inactivas | Estado Inactiva o dentro de `05.INACTIVE` o de una carpeta `-Inactive`. |
+| Deleted | Estado Eliminada o dentro de `09.DELETED` o de una carpeta `-Deleted`. |
+
+* La etiqueta de cada cuenta es la carpeta donde está. Al abrir una, la ruta de arriba pasa a ser la de la biblioteca; para volver a la agrupación, usa el árbol.
+* **Carpetas** (*Normal*, *+ Deleted*, *+ Inactive*, *+ Ambas*, *Solo …*) decide qué eliminadas e inactivas se ven en Favs, en la biblioteca y en su *Mostrar solo*. *Inactivas* y *Deleted* no cambian. Si abres a propósito algo oculto, se muestra.
+* **Mostrar solo** también actúa aquí: sobre toda la biblioteca, una categoría, una cuenta, las carpetas seleccionadas o una agrupación. Se puede revisar mientras carga. Lee las cuentas del catálogo: una carpeta que no esté en él no entra. Se ordena por **Cuenta**; con la biblioteca entera tarda y puede ocupar más de 1 GB de memoria.
 
 **Qué pasa al borrar**
 

@@ -1,5 +1,24 @@
 # Changelog
 
+## v5.29.0 - feat: Favs, Inactivas, Deleted y «Mostrar solo» en la biblioteca del visor (feat-gui-73)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F2 del visor
+
+### Añadido
+* Árbol: **★ Favs**, **Inactivas** y **Deleted**, con la carpeta real de cada cuenta como etiqueta.
+* Filtro **Carpetas** (Normal, + Deleted, + Inactive, + Ambas y los «Solo»), como en el catálogo. Por defecto *+ Ambas*; se recuerda.
+* **Mostrar solo** sobre la biblioteca, una categoría, una cuenta, varias carpetas seleccionadas o las agrupaciones. Sigue siendo solo lectura.
+
+### Comportamiento
+* *Mostrar solo* ordena por **Cuenta** (A a Z, lo más nuevo primero) y al salir devuelve el orden anterior.
+* La rejilla aguanta cientos de miles de ficheros: añade filas sin rehacer la lista, coloca por lotes y calcula las fechas fuera del hilo de la interfaz.
+
+### Archivos
+Nuevos: `tasks/done/v5/feat-gui-73.md`. Modificados: `media_viewer/{library,collect,view}.py`, `media_viewer/ui/{window,center,panels,collector}.py`, textos, tests, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1254 OK. Con una copia de la base y `G:` real en lectura: storys 157.595 ficheros en 23 s (parón máximo 0,5 s, 390 MB); posts 551.908 en 38 s (0,8 s, 1,1 GB). Los tiempos pueden llevar caché de Windows. No probado: uso a mano, arranque en frío ni `G:` desconectado.
+
 ## v5.28.0 - feat: la biblioteca en el visor multimedia, solo lectura (feat-gui-72)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F2 del visor

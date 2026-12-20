@@ -10,6 +10,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-35 · Borrar, papelera y deshacer en el visor | v5.25.0 | [Feat uc2-35](#feat-uc2-35--borrar-y-papelera-en-el-visor-v5250) |
 | gui-71 · Mostrar solo storys, reels, posts o highlights | v5.27.0 | [Feat gui-71](#feat-gui-71--mostrar-solo-v5270) |
 | gui-72 · La biblioteca en el visor, solo lectura | v5.28.0 | [Feat gui-72](#feat-gui-72--la-biblioteca-en-el-visor-v5280) |
+| gui-73 · Favs, Inactivas, Deleted y Mostrar solo en la biblioteca | v5.29.0 | [Feat gui-73](#feat-gui-73--agrupaciones-y-mostrar-solo-en-la-biblioteca-v5290) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
@@ -566,5 +567,17 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 **Cómo probarlo**
 1. Despliega *Biblioteca (G:)* y abre una categoría y luego una cuenta: miniaturas, vista grande y *Ver todo junto* funcionan como en Descargas.
 2. Escribe parte de un usuario en el buscador del árbol.
-3. Selecciona ficheros: **Eliminar** y **Mostrar solo** están apagados y **Supr** solo avisa.
+3. Selecciona ficheros: **Eliminar** está apagado y **Supr** solo avisa.
 4. Vuelve a *Descargas*: se puede borrar como siempre.
+
+---
+
+## Feat gui-73 · Agrupaciones y «Mostrar solo» en la biblioteca (v5.29.0)
+
+**Dónde:** *Ver → Visor multimedia…*, apartados **★ Favs**, **Inactivas** y **Deleted** del árbol y filtro **Carpetas**.
+
+**Cómo probarlo**
+1. Abre *Deleted*: cada cuenta lleva la etiqueta de su carpeta. Abre una y vuelve con el árbol.
+2. Clic derecho en *★ Favs* → **Mostrar solo → Solo storys**: se puede revisar mientras carga.
+3. Cambia **Carpetas** a *Normal*: el árbol y la lista dejan de mostrar eliminadas e inactivas.
+4. En una categoría, marca dos carpetas y elige **Mostrar solo → Solo reels**.

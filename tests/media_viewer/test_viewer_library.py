@@ -10,7 +10,8 @@ import pytest
 
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.gui_migrations import init_gui_database
-from ig_orchestrator.media_viewer.library import build_library_tree, library_root, visible
+from ig_orchestrator.media_viewer.library import (hidden_keys, library_root, library_tree, library_units, load_library,
+                                                  section_entries, section_path, visible)
 from ig_orchestrator.media_viewer.files import scan_folder
 
 PHOTO = "2026-01-02 10.00.00 3701122334455667788_555.jpg"
@@ -54,8 +55,9 @@ def test_tree_comes_from_the_catalog(database, library) -> None:
     connection = connect(database)
     try:
         assert library_root(connection) == library
-        tree = build_library_tree(connection, library, "Biblioteca")
-        offline = build_library_tree(connection, library / "no", "Biblioteca")
+        index = load_library(connection, library)
+        tree = library_tree(index, "Biblioteca")
+        offline = library_tree(load_library(connection, library / "no"), "Biblioteca")
     finally:
         connection.close()
 
@@ -69,6 +71,36 @@ def test_tree_comes_from_the_catalog(database, library) -> None:
     assert (bea.label, bea.count, bea.tone) == ("bea", 2, "deleted")  # with deleted_at
     assert not offline.enabled and offline.children == []
     assert ".trash" not in [e.name for e in visible(scan_folder(library))]
+
+
+def test_sections_filter_and_what_show_only_reads(database, library) -> None:
+    connection = connect(database)
+    try:
+        index = load_library(connection, library)
+    finally:
+        connection.close()
+
+    def names(mode: str) -> list[str]:
+        return [n.label for n in library_tree(index, "", mode).children]
+
+    assert names("normal") == ["00.MODELS"]
+    assert names("only_deleted") == ["00.MODELS-Deleted"]
+    assert names("only_inactive") == []
+    assert [e.name for e in section_entries(index, "favorite", "normal")] == ["ana"]
+    assert [(e.name, e.origin) for e in section_entries(index, "deleted", "normal")] == [
+        ("bea", "00.MODELS-Deleted")]  # the group ignores the filter
+    assert [e.name for e in visible(scan_folder(library), hidden_keys(index, "normal"))] == [
+        "00.MODELS", "07.QUARANTINE"]
+
+    def units(folder, mode="both") -> list[str]:
+        return [u.account for u in library_units(index, [folder], mode)]
+
+    assert units(library) == ["ana", "bea"]  # quarantine and .trash are not read
+    assert units(library, "normal") == ["ana"]
+    assert units(library / "00.MODELS-Deleted", "normal") == ["bea"]  # picked on purpose
+    assert units(section_path("deleted"), "normal") == ["bea"]
+    story = library_units(index, [library / "00.MODELS" / "ana" / "story"])[0]
+    assert (story.account, story.category) == ("ana", "story")
 
 
 def test_window_browses_the_library_read_only(database, library, tmp_path) -> None:
@@ -96,7 +128,7 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
     try:
         window.ask = lambda _: pytest.fail("the library must not reach a confirmation")
         assert window.tree_panel.tree.topLevelItemCount() >= 1
-        wait(lambda: window.tree_panel.tree.topLevelItemCount() == 2)
+        wait(lambda: window.tree_panel.tree.topLevelItemCount() == 5)
         assert window.tree_panel.tree.topLevelItem(0).data(0, 256) == downloads
 
         window.open_folder(library)
@@ -106,11 +138,25 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
         window.grid.selectAll()
         window._on_selection()
         assert not window.delete_button.isEnabled()
-        assert not window.show_button.isEnabled()
         window.delete_selected()
         window.delete([window.model.rows[0]])  # the Supr key of the large view
+        window.open_folder(library)
         window.show_only("story")
-        assert window.category == ""
+        wait(lambda: not window._listing)
+        assert [(e.name, e.origin) for e in window.model.rows] == [(PHOTO, "ana")]
+        window.grid.selectAll()
+        window._on_selection()
+        assert not window.delete_button.isEnabled()
+        window.delete_selected()
+
+        window.open_folder(section_path("deleted"))
+        assert [e.name for e in window.model.rows] == ["bea"]
+        window.tree_panel.set_mode("normal")
+        assert [e.name for e in window.model.rows] == ["bea"]
+        window.open_folder(library)
+        wait(lambda: sorted(e.name for e in window.model.rows) == ["00.MODELS", "07.QUARANTINE"])
+        window.open_folder(library / "00.MODELS" / "ana" / "story")
+        wait(lambda: len(window.model.rows) == 1)
         assert [a.text() for a in window.file_menu(window.model.rows).actions()
                 if "Eliminar" in a.text()] == []
 
@@ -120,7 +166,8 @@ def test_window_browses_the_library_read_only(database, library, tmp_path) -> No
         assert window.folder == library
 
         window.open_folder(downloads)
-        assert window.show_button.isEnabled()
+        assert window.writable()
+        assert window.model.sort_field == "age"  # given back after «Mostrar solo»
     finally:
         window.close()
     assert sorted(str(p) for p in library.rglob("*")) == before

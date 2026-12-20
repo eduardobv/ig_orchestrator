@@ -7,6 +7,7 @@ The origin of each entry is the account it belongs to (the nearest folder that i
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from ig_orchestrator.media_viewer.files import MEDIA_SUBFOLDERS, Entry, path_key, scan_folder
@@ -58,6 +59,39 @@ def _walk(folder: Path, root: Path, category: str, deep: bool, cancelled: Callab
                     pending.append(entry.path)
             elif found == category:
                 yield entry
+
+
+@dataclass(frozen=True)
+class Unit:
+    """A folder of one account known beforehand (library, from the catalog)."""
+
+    folder: Path
+    account: str
+    category: str = ""  # already inside reels / story / highlights
+
+
+def _walk_account(unit: Unit, category: str, cancelled: Callable[[], bool]) -> Iterator[Entry]:
+    pending = [(unit.folder, unit.category)]
+    while pending and not cancelled():
+        current, found = pending.pop()
+        for entry in scan_folder(current, unit.account):
+            if entry.is_dir:
+                name = entry.name.lower()
+                if not name.startswith("."):
+                    pending.append((entry.path, found or (name if name in MEDIA_SUBFOLDERS else "")))
+            elif (found or "posts") == category:
+                yield entry
+
+
+def collect_units(
+    units: list[Unit], category: str, cancelled: Callable[[], bool] = lambda: False
+) -> Iterator[tuple[int, int, list[Entry]]]:
+    """Same as ``collect``, one step per unit and in their order."""
+
+    for number, unit in enumerate(units, 1):
+        if cancelled():
+            return
+        yield number, len(units), list(_walk_account(unit, category, cancelled))
 
 
 def collect(

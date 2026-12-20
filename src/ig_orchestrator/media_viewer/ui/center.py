@@ -13,7 +13,8 @@ from ig_orchestrator.media_viewer.files import ROOT_ORIGIN, Entry
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.ui.loading import Thumbnails
 from ig_orchestrator.media_viewer.ui.style import ACCENT, draw_badge, draw_folder, draw_play
-from ig_orchestrator.media_viewer.view import filter_entries, human_duration, human_size, sort_entries
+from ig_orchestrator.media_viewer.view import (filter_entries, human_duration, human_size, sort_entries,
+                                               sort_key)
 
 # (text key, sort field, width)
 COLUMNS = (
@@ -44,6 +45,8 @@ class EntryModel(QAbstractTableModel):
         self.kinds, self.text = "all", ""
         self.by_account = False  # «Mostrar solo»: the origin of an entry is its account
         self._row_by_key: dict[str, int] = {}
+        self.size = 0  # bytes of the rows
+        self.in_order = True  # False: something was appended out of place
         thumbs.changed.connect(self._on_thumbnail)
 
     def set_entries(self, entries: list[Entry]) -> None:
@@ -52,11 +55,37 @@ class EntryModel(QAbstractTableModel):
 
     def refresh(self) -> None:
         self.beginResetModel()
-        self.rows = sort_entries(filter_entries(self.entries, self.kinds, self.text),
-                                 self.sort_field, self.descending,
-                                 lambda e: self.thumbs.dims.get(e.key))
+        self.rows = self._arrange(self.entries)
         self._row_by_key = {e.key: row for row, e in enumerate(self.rows)}
+        self.size, self.in_order = sum(e.size for e in self.rows), True
         self.endResetModel()
+
+    def _dims(self, entry: Entry):
+        return self.thumbs.dims.get(entry.key)
+
+    def _arrange(self, entries: list[Entry]) -> list[Entry]:
+        return sort_entries(filter_entries(entries, self.kinds, self.text),
+                            self.sort_field, self.descending, self._dims)
+
+    def append(self, entries: list[Entry]) -> None:
+        """Add files at the end without rebuilding, so hundreds of thousands stay usable."""
+
+        self.entries.extend(entries)
+        added = self._arrange(entries)
+        if not added:
+            return
+        first = len(self.rows)
+        if first:
+            key = sort_key(self.sort_field, self._dims)
+            last, new = key(self.rows[-1]), key(added[0])
+            if (new > last) if self.descending else (new < last):
+                self.in_order = False
+        self.beginInsertRows(QModelIndex(), first, first + len(added) - 1)
+        self.rows.extend(added)
+        for row, entry in enumerate(added, first):
+            self._row_by_key[entry.key] = row
+        self.size += sum(e.size for e in added)
+        self.endInsertRows()
 
     def row_of(self, key: str) -> int:
         return self._row_by_key.get(key, -1)
@@ -222,10 +251,14 @@ class Grid(QListView):
         self.delegate = delegate
         self.setModel(model)
         self.setItemDelegate(delegate)
-        self.setViewMode(QListView.ViewMode.IconMode)
+        # A wrapping list, not IconMode: the same look, and hundreds of thousands lay out much faster.
+        self.setFlow(QListView.Flow.LeftToRight)
+        self.setWrapping(True)
         self.setMovement(QListView.Movement.Static)
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setUniformItemSizes(True)
+        self.setLayoutMode(QListView.LayoutMode.Batched)  # or a big list freezes the window
+        self.setBatchSize(5000)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setSelectionRectVisible(True)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)

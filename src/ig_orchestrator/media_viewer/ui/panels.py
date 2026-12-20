@@ -7,10 +7,11 @@ from html import escape
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPixmap, QTextOption
-from PySide6.QtWidgets import (QHeaderView, QLabel, QLineEdit, QPushButton, QSizePolicy, QTextBrowser,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QHeaderView, QLabel, QLineEdit, QPushButton, QSizePolicy,
+                               QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ig_orchestrator.media_viewer.files import Entry, path_key
+from ig_orchestrator.media_viewer.library import ALL, MODES
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.tree import FolderNode
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails, decode_image
@@ -24,6 +25,7 @@ TONES = {"favorite": "#d9ead3", "inactive": "#fff2cc", "deleted": "#f4cccc"}
 
 class FolderTree(QWidget):
     folder_chosen = Signal(object)  # Path
+    mode_changed = Signal(str)  # which library folders are shown
 
     def __init__(self) -> None:
         super().__init__()
@@ -41,8 +43,23 @@ class FolderTree(QWidget):
         self.search.textChanged.connect(self.apply_search)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        self.modes = QComboBox()
+        self.modes.setToolTip(t("viewer.tree.mode_tip"))
+        for mode in MODES:
+            if mode == "only_deleted":
+                self.modes.insertSeparator(self.modes.count())
+            self.modes.addItem(t("viewer.tree.mode", value=t(f"catalog.mode.{mode}")), mode)
+        self.set_mode(ALL)
+        self.modes.currentIndexChanged.connect(lambda _: self.mode_changed.emit(self.mode()))
         layout.addWidget(self.search)
+        layout.addWidget(self.modes)
         layout.addWidget(self.tree)
+
+    def mode(self) -> str:
+        return self.modes.currentData()
+
+    def set_mode(self, mode: str) -> None:
+        self.modes.setCurrentIndex(max(0, self.modes.findData(mode if mode in MODES else ALL)))
 
     def fill(self, index: int, root: FolderNode) -> None:
         """Rebuild one root (0 downloads, 1 library), keeping what was open, the current folder
@@ -52,7 +69,7 @@ class FolderTree(QWidget):
         found = next((i for i in range(self.tree.topLevelItemCount())
                       if path_key(self.tree.topLevelItem(i).data(0, PATH_ROLE)) == wanted), None)
         first = found is None
-        expanded = {path_key(i.data(0, PATH_ROLE)) for i in self.items() if i.isExpanded()}
+        expanded = {self._place(i) for i in self.items() if i.isExpanded()}
         current = self.current_path()
         scroll = self.tree.verticalScrollBar().value()
         self.tree.blockSignals(True)
@@ -63,7 +80,7 @@ class FolderTree(QWidget):
             self.tree.takeTopLevelItem(found)
             self.tree.insertTopLevelItem(found, top)
         for item in self.items():
-            if path_key(item.data(0, PATH_ROLE)) in expanded:
+            if self._place(item) in expanded:
                 item.setExpanded(True)
         if first and index == 0:
             top.setExpanded(True)
@@ -72,6 +89,15 @@ class FolderTree(QWidget):
             self.select_path(current)
         self.apply_search(self.search.text())
         self.tree.verticalScrollBar().setValue(scroll)
+
+    @staticmethod
+    def _place(item) -> tuple[str, str]:
+        """An account can be under Favs, Deleted and the library at once: path and tree root."""
+
+        top = item
+        while top.parent():
+            top = top.parent()
+        return path_key(top.data(0, PATH_ROLE)), path_key(item.data(0, PATH_ROLE))
 
     def _item(self, node: FolderNode) -> QTreeWidgetItem:
         item = QTreeWidgetItem([node.label, str(node.count)])
@@ -99,7 +125,9 @@ class FolderTree(QWidget):
 
     def select_path(self, path) -> None:
         wanted = path_key(path)
-        match = next((i for i in self.items() if path_key(i.data(0, PATH_ROLE)) == wanted), None)
+        match = self.tree.currentItem()  # keep it if it already is that folder, wherever it hangs
+        if match is None or path_key(match.data(0, PATH_ROLE)) != wanted:
+            match = next((i for i in self.items() if path_key(i.data(0, PATH_ROLE)) == wanted), None)
         self.tree.blockSignals(True)
         self.tree.setCurrentItem(match)
         if match:
