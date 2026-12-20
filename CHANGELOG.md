@@ -1,5 +1,24 @@
 # Changelog
 
+## v5.23.0 - feat: el estado de la cuenta sigue a la carpeta donde está (feat-uc2-34)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Fase F0 del visor multimedia
+
+### Cambiado
+* Regla única: una cuenta dentro de `09.DELETED` o de una carpeta `-Deleted` es **Eliminada**; dentro de `05.INACTIVE` o `-Inactive` es **Inactiva**. Eliminada manda. Las marcadas fuera de esas carpetas no cambian.
+* **Sincronizar con el disco** (y aceptar un hallazgo de carpeta nueva o movida) aplica la regla; la consola lista cada cambio. También la aplican las sincronizaciones de una cuenta que siguen a renombrar y volcar.
+* *Catálogo > Cuentas eliminadas de Instagram ▸ **Corregir estados según carpeta…*** (sustituye a *Etiquetar 09.DELETED…*): tabla con cuenta, carpeta, estado actual y nuevo; **Aplicar** / **Cancelar**. No mueve ni borra nada; guarda el estado anterior.
+* `05.INACTIVE` cuenta como carpeta de inactivas también al mover desde la app.
+
+### Instancias
+`inst_sync/sql/003_status_follows_folder.sql` hace la misma corrección en `inst1` (ver `inst_sync/CAMBIOS.md`).
+
+### Archivos
+Nuevos: `tests/library/test_status_alignment.py`, `inst_sync/sql/003_status_follows_folder.sql`, `tasks/done/v5/feat-uc2-34.md`. Modificados: `library/account_lifecycle.py`, `library/scanner.py`, `gui/library/lifecycle_actions.py`, `scan_actions.py`, `gui/chrome/menubar.py`, `locales/es.json`/`en.json`, `tests/library/test_account_lifecycle.py`, docs y versión.
+
+### Pruebas
+`python -m pytest -q` (1210 OK en cuatro ejecuciones seguidas; en una, 16 de GUI se omitieron; el SQL se compara con el servicio). `tests/conftest.py` (nuevo) recoge basura tras cada prueba: la suite abortaba a veces (`Windows fatal exception 0x80000003`, objetos Tk liberados desde un hilo secundario; ya pasaba en v5.22.1) y tarda ~40 s más. `test_file_watcher` falló de forma intermitente por tiempos. Ensayo sobre dos copias de la base real: 389 cambios (350 Archivada y 16 Oculta a Eliminada; 19 Archivada y 4 Activa a Inactiva), servicio y SQL idénticos; la ventana se construyó con esas 389 filas. No probado: clics a mano en la ventana, SQL en `inst1`, aplicación sobre la base real.
+
 ## v5.22.1 - fix: menús reorganizados por temas (barra y clic derecho)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript

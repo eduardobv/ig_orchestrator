@@ -1,4 +1,4 @@
-"""Mixin: mark accounts as deleted on Instagram / restore / suggestions / label 09.DELETED."""
+"""Mixin: mark accounts as deleted on Instagram / restore / suggestions / align statuses with folders."""
 
 from __future__ import annotations
 
@@ -153,24 +153,57 @@ class AccountLifecycleActionsMixin:
         ttk.Button(buttons, text=t("life.preview"), command=_go).pack(side=tk.RIGHT)
         bind_escape_close(window, on_close=window.destroy)
 
-    # --------------------------------------------------------- label 09
-    def _catalog_label_deleted(self) -> None:
+    # ------------------------------------------------- status follows folder
+    def _catalog_align_statuses(self) -> None:
+        """Preview (accounts, folder, current and new status) and apply on confirmation."""
+
         service = self._lifecycle()
-        found = service.find_unlabeled_deleted()
-        if not found:
-            messagebox.showinfo(t("life.title"), t("life.label_none", folder=service.deleted_folder), parent=self.root)
+        fixes = service.find_status_mismatches()
+        if not fixes:
+            messagebox.showinfo(t("life.align_title"), t("life.align_none"), parent=self.root)
             return
-        names = ", ".join(str(r["username"]) for r in found[:12])
-        more = f" (+{len(found) - 12})" if len(found) > 12 else ""
-        if not messagebox.askyesno(
-            t("life.title"),
-            t("life.label_confirm", count=len(found), folder=service.deleted_folder, names=names + more),
-            parent=self.root,
-        ):
-            return
-        count = service.label_deleted([int(r["id"]) for r in found])
-        self._write_console(f"{count} cuentas de {service.deleted_folder} etiquetadas como eliminadas.\n")
-        self._after_fsops_change()
+        window = tk.Toplevel(self.root)
+        window.title(t("life.align_title"))
+        window.geometry("860x520")
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=10)
+        frame.pack(fill=tk.BOTH, expand=True)
+        deleted = sum(1 for f in fixes if f.target == "DELETED")
+        ttk.Label(
+            frame,
+            text=t("life.align_hint", total=len(fixes), deleted=deleted, inactive=len(fixes) - deleted),
+            wraplength=820,
+            justify="left",
+        ).pack(anchor="w")
+        buttons = ttk.Frame(frame)
+        buttons.pack(side=tk.BOTTOM, fill=tk.X)
+        body = ttk.Frame(frame)
+        body.pack(fill=tk.BOTH, expand=True, pady=6)
+        columns = ("user", "folder", "from", "to")
+        tree = ttk.Treeview(body, columns=columns, show="headings")
+        for column, width in zip(columns, (200, 390, 100, 100)):
+            tree.heading(column, text=t(f"life.align.col.{column}"))
+            tree.column(column, width=width, stretch=column == "folder")
+        for fix in fixes:
+            tree.insert(
+                "",
+                tk.END,
+                values=(fix.username, fix.rel_path, t(f"life.status.{fix.status}"), t(f"life.status.{fix.target}")),
+            )
+        scroll = ttk.Scrollbar(body, orient=tk.VERTICAL, command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        def _apply() -> None:
+            window.destroy()
+            done = service.align_statuses([f.account_id for f in fixes])
+            self._write_console(t("life.align_done", count=len(done)) + "\n")
+            self._after_fsops_change()
+
+        ttk.Button(buttons, text=t("plan.cancel"), command=window.destroy).pack(side=tk.RIGHT, padx=(6, 0))
+        ttk.Button(buttons, text=t("life.align_apply"), command=_apply).pack(side=tk.RIGHT)
+        bind_escape_close(window, on_close=window.destroy)
 
     # ------------------------------------------------- editor protection
     def _confirm_if_deleted(self, username: str) -> bool:

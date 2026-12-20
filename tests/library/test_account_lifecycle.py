@@ -187,15 +187,14 @@ def test_keep_group_creates_group_folder(env) -> None:
     assert [s.op_type.value for s in plan.plan.steps].count("MKDIR") == 1
 
 
-def test_label_existing_deleted_folder_without_moving(env) -> None:
+def test_align_labels_existing_deleted_folder_without_moving(env) -> None:
     svc, conn, lib, acc = env
 
-    found = svc.find_unlabeled_deleted()
-    assert [r["username"] for r in found] == ["old"]
-    assert svc.label_deleted([int(r["id"]) for r in found]) == 1
+    assert [f.username for f in svc.find_status_mismatches()] == ["old"]
+    assert len(svc.align_statuses()) == 1
 
     assert status(conn, "old") == "DELETED" and (lib / "09.DELETED/old").is_dir()
-    assert svc.find_unlabeled_deleted() == []
+    assert svc.find_status_mismatches() == []
     assert svc.plan_restore(acc["old"]).can_execute  # no previous folder: status-only restore
 
 

@@ -6,6 +6,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | Feat | Versión | Sección |
 |---|---|---|
 | Base de v5 · Crear lotes automáticamente desde Chrome | v5.0.0 | [Crear lotes desde Chrome](#1-crear-lotes-automáticamente-desde-chrome-v500) |
+| uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
 | gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo | v5.2.0 | [Feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520) |
 | gui-50 · Tabla de cuentas del escaneo, escaneos guardados y cuentas escaneadas recientemente | v5.3.0 | [Feat gui-50](#feat-gui-50--tabla-de-cuentas-escaneos-guardados-y-escaneadas-recientemente-v530) |
@@ -475,3 +476,15 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_newscan_batch.py -q`.
 2. A mano (copia de la base, nunca `G:` real): tras escanear 2 cuentas, **Crear lote con las marcadas**; comprueba en *Abrir lote* que cada cuenta tiene *New account* con su Owner Id/fecha/ruta, y en *Posibles cuentas a seguir* que salieron de *Pendientes* y tienen el lote en la columna *Lote*.
+
+## Feat uc2-34 · El estado sigue a la carpeta (v5.23.0)
+
+**Qué es:** una cuenta en `09.DELETED` o en una carpeta `-Deleted` queda **Eliminada**; en `05.INACTIVE` o `-Inactive`, **Inactiva**.
+
+**Dónde:** *Catálogo > Cuentas eliminadas de Instagram ▸ Corregir estados según carpeta…* (vista previa). *Escaneo > Sincronizar con el disco* la aplica sola.
+
+**Ojo:** las Eliminadas no salen en el catálogo en modo lista (en árbol sí, con el filtro de *Carpetas*). Una Inactiva procesada en un lote real vuelve a Activa; la siguiente sincronización la marca otra vez.
+
+### Cómo probarlo
+1. `python -m pytest tests/library/test_status_alignment.py -q`.
+2. A mano: abre la vista previa, revisa la tabla y pulsa **Cancelar** (nada cambia) o **Aplicar** (la segunda vez dice que no hay nada).

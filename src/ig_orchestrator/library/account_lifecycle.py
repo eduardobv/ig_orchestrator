@@ -20,6 +20,8 @@ from ig_orchestrator.library.paths import parent_rel, rel_key
 DELETED_FOLDER_SETTING = "library.deleted_folder_rel"
 KEEP_GROUP_SETTING = "library.deleted_keep_group"
 DEFAULT_DELETED_FOLDER = "09.DELETED"
+INACTIVE_FOLDER_SETTING = "library.inactive_folder_rel"
+DEFAULT_INACTIVE_FOLDER = "05.INACTIVE"
 
 
 DELETED_NAME = re.compile(r"-(deleted?|inactive)$", re.IGNORECASE)
@@ -71,6 +73,17 @@ class LifecyclePlan:
         return bool(self.actions) and not self.plan.blocking
 
 
+@dataclass(frozen=True, slots=True)
+class StatusFix:
+    """An account whose status does not match the folder it lives in."""
+
+    account_id: int
+    username: str
+    rel_path: str
+    status: str  # current code
+    target: str  # DELETED | INACTIVE
+
+
 class AccountLifecycleService:
     def __init__(self, connection: sqlite3.Connection, *, fs: FsOperationService | None = None) -> None:
         self.conn = connection
@@ -80,6 +93,10 @@ class AccountLifecycleService:
     @property
     def deleted_folder(self) -> str:
         return _setting(self.conn, DELETED_FOLDER_SETTING, DEFAULT_DELETED_FOLDER).strip("\\/")
+
+    @property
+    def inactive_folder(self) -> str:
+        return _setting(self.conn, INACTIVE_FOLDER_SETTING, DEFAULT_INACTIVE_FOLDER).strip("\\/")
 
     @property
     def keep_group(self) -> bool:
@@ -329,7 +346,8 @@ class AccountLifecycleService:
     # ------------------------------------- status follows the folder (v3.14 / v3.15)
     def location_kind(self, rel: str) -> str:
         """``'deleted'`` (inside a ``-Deleted`` group or the deleted-accounts folder), ``'inactive'``
-        (inside a ``-Inactive`` group) or ``'normal'`` for the account folder ``rel``."""
+        (inside a ``-Inactive`` group or the inactive-accounts folder) or ``'normal'`` for the account
+        folder ``rel``. *Deleted* wins when both apply."""
 
         parent = parent_rel(rel)
         key, root = rel_key(parent), rel_key(self.deleted_folder)
@@ -338,6 +356,9 @@ class AccountLifecycleService:
             return "deleted"
         if any(DELETED_ONLY.search(part) for part in parts):
             return "deleted"
+        inactive_root = rel_key(self.inactive_folder)
+        if inactive_root and (key == inactive_root or key.startswith(inactive_root + "\\")):
+            return "inactive"
         if any(INACTIVE_ONLY.search(part) for part in parts):
             return "inactive"
         return "normal"
@@ -527,39 +548,64 @@ class AccountLifecycleService:
         self.conn.commit()
         return group
 
-    # ---------------------------------------------- label existing 09.DELETED
-    def find_unlabeled_deleted(self) -> list[sqlite3.Row]:
-        """Accounts already inside the deleted folder whose status is not DELETED."""
+    # ------------------------------------------- status of folders already there
+    def find_status_mismatches(self, account_ids: list[int] | None = None) -> list[StatusFix]:
+        """Accounts inside a deleted / inactive folder that are not marked so (all, or ``account_ids``).
 
-        prefix = rel_key(self.deleted_folder)
-        return [
-            r
-            for r in self.conn.execute(
-                "SELECT a.id, a.username, a.rel_path, s.code AS status FROM catalog_accounts a"
-                " JOIN catalog_account_statuses s ON s.id = a.status_id"
-                " WHERE a.rel_path IS NOT NULL AND s.code <> 'DELETED' ORDER BY a.username COLLATE NOCASE"
-            )
-            if rel_key(str(r["rel_path"])).startswith(prefix + "\\")
-        ]
+        Only that direction: an account marked *Deleted* or *Inactive* outside those folders is left
+        alone, and a *Deleted* one is never downgraded to *Inactive*. The disk is not read.
+        """
 
-    def label_deleted(self, account_ids: list[int]) -> int:
-        deleted_id = self._status_id("DELETED")
-        now = _now()
-        for row in self._accounts(account_ids):
-            if row["status"] == "DELETED":
+        wanted = None if account_ids is None else set(account_ids)
+        fixes: list[StatusFix] = []
+        for row in self.conn.execute(
+            "SELECT a.id, a.username, a.rel_path, s.code AS status FROM catalog_accounts a"
+            " JOIN catalog_account_statuses s ON s.id = a.status_id"
+            " WHERE a.rel_path IS NOT NULL ORDER BY a.username COLLATE NOCASE"
+        ).fetchall():
+            if (wanted is not None and int(row["id"]) not in wanted) or row["status"] == "DELETED":
                 continue
-            self.conn.execute(
-                "INSERT INTO account_lifecycle (op_group, account_id, kind, prev_status_id, prev_favorite,"
-                " created_at) VALUES (NULL, ?, 'LABEL', ?, ?, ?)",
-                (row["id"], row["status_id"], row["is_favorite"], now),
-            )
-            self.conn.execute(
-                "UPDATE catalog_accounts SET status_id = ?, is_favorite = 0, deleted_at = ?, updated_at = ?"
-                " WHERE id = ?",
-                (deleted_id, now, now, row["id"]),
-            )
-        self.conn.commit()
-        return len(account_ids)
+            target = {"deleted": "DELETED", "inactive": "INACTIVE"}.get(self.location_kind(str(row["rel_path"])))
+            if target and target != row["status"]:
+                fixes.append(
+                    StatusFix(int(row["id"]), str(row["username"]), str(row["rel_path"]), str(row["status"]), target)
+                )
+        return fixes
+
+    def align_statuses(self, account_ids: list[int] | None = None) -> list[StatusFix]:
+        """Apply :meth:`find_status_mismatches`; nothing moves and the previous status is journaled."""
+
+        fixes = self.find_status_mismatches(account_ids)
+        if not fixes:
+            return []
+        now = _now()
+        try:
+            for fix in fixes:
+                row = self.conn.execute(
+                    "SELECT status_id, is_favorite FROM catalog_accounts WHERE id = ?", (fix.account_id,)
+                ).fetchone()
+                deleted = fix.target == "DELETED"
+                self.conn.execute(
+                    "INSERT INTO account_lifecycle (op_group, account_id, kind, prev_status_id, prev_favorite,"
+                    " created_at) VALUES (NULL, ?, ?, ?, ?, ?)",
+                    (fix.account_id, "LABEL" if deleted else "INACTIVATE", row["status_id"], row["is_favorite"], now),
+                )
+                self.conn.execute(
+                    "UPDATE catalog_accounts SET status_id = ?, is_favorite = ?, deleted_at = ?, updated_at = ?"
+                    " WHERE id = ?",
+                    (
+                        self._status_id(fix.target),
+                        0 if deleted else row["is_favorite"],
+                        now if deleted else None,
+                        now,
+                        fix.account_id,
+                    ),
+                )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
+        return fixes
 
     # ------------------------------------------------------- suggestions
     def suggest_deleted(self, *, min_batches: int = 2) -> list[tuple[int, str, int]]:

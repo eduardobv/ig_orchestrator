@@ -82,6 +82,10 @@ Herramientas de biblioteca (serie v3). Hoy: auditoría de solo lectura.
 
 `location_kind(rel)` → `deleted`/`inactive`/`normal`; la tabla de reglas `_transition(origen, destino, estado)` añade `INACTIVATE` (a `-Inactive`) y la reactivación por origen (de `-Deleted` o `-Inactive` a normal). `account_lifecycle.kind` admite `INACTIVATE`.
 
+### v5.23.0 (feat-uc2-34)
+
+`find_status_mismatches(ids=None)` / `align_statuses(ids=None)`: estado según la carpeta donde ya está (`StatusFix`), solo hacia Eliminada/Inactiva y sin leer el disco. `location_kind` incluye `05.INACTIVE`. `LibraryScanner.scan` (`ScanReport.status_fixes`) y `accept_finding` lo aplican. Tests: `tests/library/test_status_alignment.py`.
+
 ## v3.16
 
 `FsOperationService.plan_delete_empty_folder(folder_id)` (RMDIR deepest-first; bloquea con `NOT_EMPTY`/`HAS_ACCOUNTS`; `can_undo` admite RMDIR). `trash.configured_retention_days`, `TrashService.remove_from_catalog`. `audit._check_index` añade `INDEX_MISSING`/`INDEX_STALE`.

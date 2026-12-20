@@ -578,7 +578,7 @@ Si ya existe una cuenta/carpeta con el nombre nuevo se **fusionan** sin perder f
 
 `Catalogo > Marcar como eliminada...` (o clic derecho sobre la cuenta): pone la cuenta en `DELETED` y mueve su carpeta a `09.DELETED\<cuenta>`, con vista previa.
 `Marcar varias...` acepta usernames pegados; `Restaurar cuenta eliminada...` la devuelve a su carpeta y estado anteriores; `Sugerir eliminadas...` propone candidatas
-(cuentas con "no encontrada" en 2 o mas lotes; solo una pista); `Etiquetar 09.DELETED...` clasifica sin mover las cuentas que ya estan en esa carpeta.
+(cuentas con "no encontrada" en 2 o mas lotes; solo una pista); `Corregir estados segun carpeta...` marca, sin mover nada y con vista previa, las cuentas que ya estan en carpetas de eliminadas o inactivas (sincronizar con el disco tambien lo hace).
 **Ocultar** (antes "Delete") solo oculta la cuenta del catalogo (`DISABLED`) y no mueve nada.
 
 ### Operaciones de disco desde el catálogo

@@ -225,7 +225,7 @@ class MenubarMixin:
         deleted_menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
         deleted_menu.add_separator()
         deleted_menu.add_command(label=t("life.suggest"), command=self._catalog_suggest_deleted)
-        deleted_menu.add_command(label=t("life.label"), command=self._catalog_label_deleted)
+        deleted_menu.add_command(label=t("life.align"), command=self._catalog_align_statuses)
         catalog_menu.add_cascade(label=t("menu.catalog.sub.deleted"), menu=deleted_menu)
         catalog_menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         menubar.add_cascade(label=t("menu.catalog"), menu=catalog_menu)

@@ -369,7 +369,7 @@ Si la app se cierra a mitad de una operación, **al abrirla** comprueba el disco
 | **Marcar varias como eliminadas…** | `Catálogo` | Pega varios usernames (uno por línea o separados por comas) y obtienes **un solo** plan. |
 | **Restaurar cuenta eliminada…** | Clic derecho / `Catálogo` | Devuelve la carpeta a su sitio anterior y el estado que tenía. Solo cuentas `DELETED`. |
 | **Sugerir eliminadas…** | `Catálogo` | Lista cuentas que fallaron con «no encontrada» en **2 o más lotes** distintos y sin descargas correctas después. **Es solo una pista**: nunca actúa sola. Selecciona y pulsa *Vista previa…*. |
-| **Etiquetar 09.DELETED…** | `Catálogo` | Marca como `DELETED` las cuentas que **ya estaban** en `09.DELETED` (sin mover nada). Úsalo una vez tras importar. |
+| **Etiquetar 09.DELETED…** (desde v5.23.0: *Corregir estados según carpeta…*) | `Catálogo` | Marca como `DELETED` las cuentas que **ya estaban** en `09.DELETED` (sin mover nada). Úsalo una vez tras importar. |
 | **Ocultar** | Clic derecho / `Catálogo` | Antes se llamaba «Delete». Solo oculta la cuenta (`DISABLED`); **no mueve nada**. |
 
 ### Elegir el destino de la carpeta (v3.5.1)
@@ -424,13 +424,13 @@ En la **vista de árbol** las cuentas `DELETED` aparecen dentro de su carpeta (p
 | Síntoma | Causa |
 |---|---|
 | Al abrir la app dice que completó una operación | Se cerró a mitad: la app lo comprobó en disco y lo dejó consistente. |
-| La cuenta aparece movida pero sigue sin estado «eliminada» | Muy raro (corte entre el movimiento y el estado): usa **Etiquetar 09.DELETED…**. |
+| La cuenta aparece movida pero sigue sin estado «eliminada» | Muy raro (corte entre el movimiento y el estado): usa **Corregir estados según carpeta…**. |
 | «Restaurar» solo cambia el estado | La cuenta se etiquetó sin moverla: no se conoce su carpeta anterior. |
 | Intentas añadir al editor una cuenta eliminada | La app pide confirmación explícita. |
 
 ### Cómo probarlo
 
-1. `Ver → Mostrar biblioteca completa` y `Catálogo → Etiquetar 09.DELETED…`: clasifica las ~134 que ya estaban en esa carpeta (no mueve nada).
+1. `Ver → Mostrar biblioteca completa` y `Catálogo → Corregir estados según carpeta…`: clasifica las ~134 que ya estaban en esa carpeta (no mueve nada).
 2. Clic derecho en una cuenta de `10.TEMP` → **Marcar como eliminada…** → revisa la vista previa → *Ejecutar*. Comprueba la carpeta en `09.DELETED`.
 3. `Catálogo → Operaciones de disco…` → **Deshacer** (vuelve todo). Repite y esta vez usa **Restaurar cuenta eliminada…**.
 4. Pega 2 usernames en **Marcar varias…** y revisa que sale un solo plan.

@@ -20,6 +20,7 @@ from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from ig_orchestrator.library.account_lifecycle import AccountLifecycleService, StatusFix
 from ig_orchestrator.library.filenames import parse_instagram_filename, parse_media_name
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.library.paths import parent_rel, rel_key, to_rel
@@ -72,6 +73,7 @@ class ScanReport:
     seconds: float = 0.0
     cancelled: bool = False
     findings: list[Finding] = field(default_factory=list)
+    status_fixes: list[StatusFix] = field(default_factory=list)
 
     def summary(self) -> str:
         text = (
@@ -80,6 +82,8 @@ class ScanReport:
             f"{self.accounts_changed} con cambios · {self.accounts_new} nuevas · {self.accounts_missing} ausentes · "
             f"{len(self.findings)} hallazgos · {self.errors} errores · {self.seconds:.1f} s"
         )
+        if self.status_fixes:
+            text += f" · {len(self.status_fixes)} estados corregidos segun su carpeta"
         return text + (" (CANCELADO)" if self.cancelled else "")
 
 
@@ -257,6 +261,8 @@ class LibraryScanner:
             self._check_known(known, deep or scope == ACCOUNTS, report, cancel, progress)
             if not cancel.is_set() and report.errors == 0:
                 self._mark_missing(known, discovered, report)
+            if not cancel.is_set():
+                self._align_statuses(known, report)
             report.cancelled = cancel.is_set()
         finally:
             report.seconds = time.time() - started
@@ -358,6 +364,14 @@ class LibraryScanner:
             if int(row["id"]) not in moved_accounts:  # a MOVED_FOLDER finding already explains it
                 report.findings.append(Finding("MISSING_FOLDER", str(row["rel_path"]), f"@{row['username']}", int(row["id"])))
         self.conn.commit()
+
+    def _align_statuses(self, known, report: ScanReport) -> None:
+        """Accounts inside a deleted / inactive folder get that status (the stored path of a folder that
+        moved or vanished is stale, so those are left for the finding)."""
+
+        stale = {f.account_id for f in report.findings if f.kind in ("MOVED_FOLDER", "MISSING_FOLDER")}
+        ids = [int(row["id"]) for row in known.values() if int(row["id"]) not in stale]
+        report.status_fixes = AccountLifecycleService(self.conn, fs=self.fs).align_statuses(ids)
 
     def _check_known(self, known, deep: bool, report: ScanReport, cancel, progress) -> None:
         total = len(known)
@@ -483,11 +497,11 @@ def accept_finding(conn: sqlite3.Connection, finding_id: int, *, root: str | Non
         status = conn.execute("SELECT id FROM catalog_account_statuses WHERE code = 'ARCHIVED'").fetchone()[0]
         username = rel.rsplit("\\", 1)[-1]
         now = _now()
-        conn.execute(
+        account_id = conn.execute(
             "INSERT INTO catalog_accounts (username, folder_id, status_id, is_favorite, created_at, updated_at, rel_path,"
             " disk_state) VALUES (?, ?, ?, 0, ?, ?, ?, 'PRESENT')",
             (username, folder_id, status, now, now, rel),
-        )
+        ).lastrowid
         message = f"Cuenta @{username} creada (archivada); se leera en la proxima sincronizacion"
     elif kind == "MOVED_FOLDER" and account_id is not None:
         folder_id = fs.ensure_folder_rows(parent_rel(rel))
@@ -504,6 +518,9 @@ def accept_finding(conn: sqlite3.Connection, finding_id: int, *, root: str | Non
         message = f"Id de Instagram actualizado a {owner}"
     conn.execute("UPDATE scan_findings SET resolved = 1 WHERE id = ?", (finding_id,))
     conn.commit()
+    if kind in ("NEW_FOLDER", "MOVED_FOLDER") and account_id is not None:
+        for fix in AccountLifecycleService(conn, fs=fs).align_statuses([int(account_id)]):
+            message += f" · marcada como {'eliminada' if fix.target == 'DELETED' else 'inactiva'} por su carpeta"
     return message
 
 

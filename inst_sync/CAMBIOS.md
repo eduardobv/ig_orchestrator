@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.23.0 · El estado de la cuenta sigue a su carpeta
+Incluye `sql/003_status_follows_folder.sql`: `sincronizar.bat` lo aplica una vez (con copia de la base) y marca Eliminadas / Inactivas las cuentas que están en esas carpetas. Desde el PC: `empujar.bat`; en la instancia, `sincronizar.bat`.
+
 ## v5.4.0 · Posts y reels de cuentas privadas desde Chrome
 Sin SQL (la tabla `chrome_downloads` se crea sola). En el Chrome de cada equipo que escanee, **actualiza el script de Tampermonkey a 3.7.0**. La carpeta de descarga de Chrome debe ser la carpeta de trabajo de esa instancia y la *Sesión HTTP* (Configuración > Ejecución) de una cuenta que siga a las privadas.
 

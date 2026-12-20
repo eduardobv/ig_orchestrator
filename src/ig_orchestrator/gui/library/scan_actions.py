@@ -97,6 +97,8 @@ class LibraryScanActionsMixin:
         text = report.summary()
         self._set_status(text)
         self._write_console(f"Sincronizacion: {text}\n")
+        for fix in report.status_fixes:
+            self._write_console(f"  @{fix.username}: {fix.status} -> {fix.target} ({fix.rel_path})\n")
         self._reload_catalog()
         if report.findings:
             open_findings(self)
