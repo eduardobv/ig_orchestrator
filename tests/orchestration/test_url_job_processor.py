@@ -348,3 +348,29 @@ def test_process_http_moves_the_files_and_completes_the_job(tmp_path: Path) -> N
     moved = result.files[0].working_path or result.files[0].final_path
     assert moved is not None and moved.name == "3633190311026864317.jpg"
     assert stored.download_repo.list_by_url_job(stored.job.id)
+
+
+def test_processor_hands_the_moved_files_to_the_arrival_filter(tmp_path: Path) -> None:
+    """feat-uc2-36: discarded media that arrives again is taken away after the move."""
+
+    stored = _stored_entities(tmp_path)
+    photo = tmp_path / "downloads" / "3633190311026864317.jpg"
+    photo.parent.mkdir()
+    photo.write_bytes(b"jpeg")
+    working = tmp_path / "working"
+    seen: list[tuple[list[Path], Path]] = []
+    processor = UrlJobProcessor(
+        url_job_repository=stored.job_repo,
+        account_repository=stored.account_repo,
+        download_repository=stored.download_repo,
+        conversation_service=FakeConversationService(None),  # type: ignore[arg-type]
+        config=UrlJobProcessorConfig(
+            default_working_folder=working,
+            arrival_filter=lambda files, root: seen.append((files, root)),
+        ),
+    )
+
+    result = asyncio.run(processor.process_http(stored.job.id, [photo]))
+
+    assert result.job.status is UrlJobStatus.COMPLETED
+    assert seen == [([result.files[0].working_path], working)]

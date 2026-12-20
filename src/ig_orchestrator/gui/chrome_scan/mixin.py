@@ -42,6 +42,7 @@ from ig_orchestrator.chrome_scan.store import (
     record_result,
 )
 from ig_orchestrator.db.schema_mode import is_gui_schema
+from ig_orchestrator.media_viewer.arrivals import sweep_accounts
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
 from ig_orchestrator.gui.chrome_scan.candidates_dialog import CandidatesDialog
@@ -432,12 +433,20 @@ class ChromeScanMixin:
         delete_button = ttk.Button(bottom, command=mark_deleted)  # packed when a result has «No existe»
         text_box.focus_set()
 
+    def _chrome_sweep_discarded(self, usernames: list[str]) -> None:
+        """Chrome downloaded again something the user discarded: to the viewer's trash (feat-uc2-36)."""
+
+        moved = sweep_accounts(self.connection, usernames, getattr(self.settings, "working_folder", None))
+        if moved:
+            self._write_console(t("chrome.discarded_trashed", count=len(moved)) + "\n")
+
     def _chrome_scan_plan_from_text(self, text: str) -> tuple[ImportPlan, str]:
         """Validate a result text against the saved job; the plan and a free batch name."""
 
         scan = parse_result(text, jobs_directory=self._chrome_scan_jobs_dir())
         job = load_job(self._chrome_scan_jobs_dir(), scan.job_id)
         usernames = [str(a.get("username")) for a in job.get("accounts", []) if isinstance(a, dict)]
+        self._chrome_sweep_discarded([a.username for a in scan.accounts])
         plan = plan_import(self.connection, scan, job_usernames=usernames)
         existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
         return plan, suggest_batch_name(job, scan.job_id, existing)

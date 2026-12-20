@@ -146,5 +146,5 @@ Ninguna por ahora.
 | Fase | Estado |
 |---|---|
 | F0 | Implementada en v5.23.0 (feat-uc2-34, 2026-12-20). Recuento: 350 Archivada + 16 Oculta → Eliminada; 19 Archivada + 4 Activa → Inactiva. Aplicada en la base real de PC1 (2026-12-20, desde la app). Falta `inst1` |
-| F1 | En curso, partida en 4 feats (reparto aprobado el 2026-12-20). **1. `feat-gui-70`** visor de Descargas, solo lectura: hecho (v5.24.0). **2. `feat-uc2-35`** borrar, papelera, restaurar, carpetas vacías y anotar en `media_discarded`: hecho (v5.25.0; la ficha del catálogo no aplica a Descargas). Pendientes: **3. `feat-uc2-36`** descartados en el escaneo; **4. `feat-gui-71`** «Mostrar solo» |
+| F1 | En curso, partida en 4 feats (reparto aprobado el 2026-12-20). **1. `feat-gui-70`** visor de Descargas, solo lectura: hecho (v5.24.0). **2. `feat-uc2-35`** borrar, papelera, restaurar, carpetas vacías y anotar en `media_discarded`: hecho (v5.25.0; la ficha del catálogo no aplica a Descargas). **3. `feat-uc2-36`** descartados en el escaneo, importación y llegadas: hecho (v5.26.0). Pendiente: **4. `feat-gui-71`** «Mostrar solo» |
 | F2 – F5 | Pendientes |

@@ -11,6 +11,8 @@ from sqlite3 import Connection
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
+from ig_orchestrator.chrome_scan.discards import discarded_for
+
 if TYPE_CHECKING:
     from ig_orchestrator.gui.draft.models import BatchDraft
 
@@ -259,6 +261,12 @@ class ImportPlan:
         return sum(len(a.chrome_files) for a in self.importable)
 
 
+def _file_media_id(relative: str) -> int:
+    """Media id of a Chrome download, ``<user>/<pk>.<ext>``."""
+
+    return int(relative.rsplit("/", 1)[-1].split(".", 1)[0])
+
+
 def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
     """``(every media id, catalog owner id, sorted post/reel ids)`` of the account's indexed files."""
 
@@ -272,6 +280,14 @@ def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, lis
     ids = {int(r[0]) for r in rows}
     publications = sorted({int(r[0]) for r in rows if r[1] in (0, 1)})  # not stories/highlights
     return ids, str(row[1]), publications
+
+
+def _present_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
+    """``_disk_ids`` plus what the user discarded in the viewer (feat-uc2-36)."""
+
+    ids, owner, publications = _disk_ids(connection, username)
+    gone = discarded_for(connection, username)
+    return ids | gone.ids, owner, sorted({*publications, *gone.publications})
 
 
 def _completed_media_ids(connection: Connection, username: str) -> set[int]:
@@ -314,7 +330,9 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             interrupted.append(account.username)  # half-scanned when Chrome stopped: still pending
             continue
         item = AccountImport(result=account)
-        known_ids, catalog_owner, publications = _disk_ids(connection, account.username)
+        known_ids, catalog_owner, publications = _present_ids(connection, account.username)
+        index_ids, _owner, index_publications = _disk_ids(connection, account.username)
+        gone = discarded_for(connection, account.username).ids
         if account.status != OK_STATUS:
             item.warnings.append(account.status)
             items.append(item)
@@ -336,14 +354,21 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             if media_id in seen:
                 continue
             seen.add(media_id)
-            if media_id in completed or on_disk(media_id, known_ids, publications):
+            files = chrome_by_id.get(media_id, [])
+            kept = [f for f in files if _file_media_id(f) not in gone]
+            if files and kept and len(kept) < len(files):
+                # Carousel discarded in part: what is left still belongs in the batch.
+                present = on_disk(media_id, index_ids, index_publications)
+            else:
+                present = (bool(files) and not kept) or on_disk(media_id, known_ids, publications)
+            if media_id in completed or present:
                 item.already_on_disk += 1
                 continue
             item.urls.append(canonical)
             if media_id not in url_ids:
                 item.recovered.append(canonical)
-            if media_id in chrome_by_id:
-                item.chrome_files[canonical] = list(chrome_by_id[media_id])
+            if kept:
+                item.chrome_files[canonical] = kept
         if account.owner_id_seen and not catalog_owner:
             item.owner_to_save = account.owner_id_seen
         item.importable = True

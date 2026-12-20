@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.26.0 - feat: los descartados en el visor cuentan como presentes (feat-uc2-36)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F1 del visor
+
+### Cambiado
+* Escaneo de Chrome: los posts y reels descartados entran en el corte y en `known_recent_ids`. El corte nunca pasa de una URL de la cuenta que siga sin completar. Una cuenta sin índice sigue como antes.
+* Importar el resultado, feed «Para ti» y lote de cuentas nuevas: lo descartado cuenta como ya descargado. De un carrusel de cuenta privada descartado en parte entran los ficheros que quedan.
+* Si un descartado vuelve a descargarse (bot, HTTP o Chrome) va a la papelera del visor y se anota (origen `arrived`).
+* Restaurar borra todas las marcas de ese media id, también las de copias anteriores.
+* Renombrado: una cuenta nueva cuya carpeta quedó vacía porque todo estaba descartado sale como *sin ficheros*.
+
+### Archivos
+Nuevos: `chrome_scan/discards.py`, `media_viewer/arrivals.py`, `tests/chrome_scan/test_discarded.py`, `tasks/done/v5/feat-uc2-36.md`. Modificados: `chrome_scan/` (`job`, `result`, `feed`, `newaccounts`), `db/discarded.py`, `media_viewer/trash.py`, `orchestration/url_job_processor.py`, `cli/main.py`, `http_fallback/manual.py`, `gui/chrome_scan/`, `renaming/service.py`, textos, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1246 OK. No probado: escaneo real en Chrome, lote real con Telegram, `Telegram_Desktop` ni `G:` reales.
+
 ## v5.25.0 - feat: borrar, papelera y deshacer en el visor multimedia (feat-uc2-35)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F1 del visor

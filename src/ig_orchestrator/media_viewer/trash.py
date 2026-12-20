@@ -155,7 +155,10 @@ class TrashService:
         ]
 
     # -- delete ------------------------------------------------------------
-    def delete(self, entries: list[Entry]) -> DeleteResult:
+    def delete(self, entries: list[Entry], *, arrival: bool = False) -> DeleteResult:
+        """``arrival``: a discarded file that was downloaded again (feat-uc2-36). The caller just
+        received it, so the guards against files still being written do not apply."""
+
         result = DeleteResult()
         running = self.running()
         operation = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
@@ -164,7 +167,10 @@ class TrashService:
         discards: list[Discard] = []
         for entry in entries:
             path = entry.path
-            reason = self.blocked(path, running)
+            if arrival:
+                reason = None if self._parts(path) and path.is_file() else OUTSIDE
+            else:
+                reason = self.blocked(path, running)
             if reason:
                 result.skipped.append((path.name, reason))
                 continue
@@ -177,7 +183,7 @@ class TrashService:
                 "is_dir": path.is_dir(),
                 "size": sum(f.stat().st_size for f in files if f.exists()),
             }
-            found = [d for f in files if (d := self._discard_of(f, ref)) is not None]
+            found = [d for f in files if (d := self._discard_of(f, ref, "arrived" if arrival else "downloads")) is not None]
             stored = folder / str(number)
             stored.mkdir(parents=True, exist_ok=True)
             self._write_manifest(folder, [*items, item])  # before moving: a crash keeps it listed
@@ -202,14 +208,14 @@ class TrashService:
         result.pruned = self._prune({p.parent for p in result.deleted}, running)
         return result
 
-    def _discard_of(self, file: Path, ref: str) -> Discard | None:
+    def _discard_of(self, file: Path, ref: str, origin: str) -> Discard | None:
         media_id = media_id_of(file.name)
         if not media_id or file_kind(file.name) == "other":
             return None
         parts = self._parts(file)
         username = parts[0] if len(parts) > 1 else ""
         kind = next((_KINDS[p.lower()] for p in parts[:-1] if p.lower() in _KINDS), "post")
-        return Discard(username, kind, media_id, file.name, ref)
+        return Discard(username, kind, media_id, file.name, ref, origin)
 
     def _prune(self, folders: set[Path], running: bool) -> list[Path]:
         """Remove emptied media subfolders and account folders; never the root."""

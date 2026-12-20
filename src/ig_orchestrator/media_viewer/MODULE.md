@@ -1,12 +1,13 @@
 # Módulo: media_viewer
 
-Visor multimedia (feat-gui-70; borrado feat-uc2-35). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
+Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36). Lo único que mueve ficheros es `trash.py`; en la base solo escribe `media_discarded`.
 
 | Fichero | Contenido |
 |---|---|
 | `files.py` | `Entry`, tipos, media id, fechas, `list_folder` (con *Ver todo junto*). Ignora residuales del sistema |
 | `view.py` | Filtro, orden y formatos |
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes |
+| `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |

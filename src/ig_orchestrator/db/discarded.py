@@ -77,6 +77,37 @@ class DiscardedRepository:
             return False
         return row is not None
 
+    def is_discarded(self, media_id: str) -> bool:
+        try:
+            row = self._connection.execute(
+                "SELECT 1 FROM media_discarded WHERE media_id = ? LIMIT 1", (media_id,)
+            ).fetchone()
+        except OperationalError:  # v1 or a database without the table yet
+            return False
+        return row is not None
+
+    def media_of(self, usernames: Iterable[str]) -> list[tuple[str, str, str]]:
+        """``(username, kind, media_id)`` of those users; ``''`` asks for the files outside any account."""
+
+        names = list(usernames)
+        if not names:
+            return []
+        try:
+            rows = self._connection.execute(
+                "SELECT username, kind, media_id FROM media_discarded WHERE username IN (%s)"
+                % ",".join("?" * len(names)),
+                names,
+            ).fetchall()
+        except OperationalError:
+            return []
+        return [(str(r[0]), str(r[1]), str(r[2])) for r in rows]
+
     def remove(self, trash_ref: str) -> None:
+        """A restored item is wanted again: forget every discard of its media, also earlier copies."""
+
         with self._connection:
-            self._connection.execute("DELETE FROM media_discarded WHERE trash_ref = ?", (trash_ref,))
+            self._connection.execute(
+                "DELETE FROM media_discarded WHERE media_id IN"
+                " (SELECT media_id FROM media_discarded WHERE trash_ref = ?)",
+                (trash_ref,),
+            )

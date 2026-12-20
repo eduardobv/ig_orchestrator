@@ -1342,6 +1342,7 @@
   "chrome.preview_head": "Job {job}: {accounts} importable accounts, {urls} new URLs.",
   "chrome.aborted": "⚠ Partial result (aborted: {reason}). Accounts not scanned: {pending}.",
   "chrome.stories_done": "Stories already downloaded by Chrome: {count} (accounts enter without «download stories»).",
+  "chrome.discarded_trashed": "{count} discarded file(s) were downloaded again: moved to the viewer trash.",
   "chrome.on_disk": "{count} already on disk",
   "chrome.recovered": "{count} recovered (previously hidden)",
   "chrome.stories_n": "{count} stories",

@@ -59,6 +59,8 @@ class UrlJobProcessorConfig:
     default_working_folder: Path | None = None
     error_notifier: ErrorNotifier | None = None
     availability_checker: AvailabilityChecker | None = None
+    # feat-uc2-36: ``(moved files, working folder)``; takes away what the user had discarded.
+    arrival_filter: Callable[[list[Path], Path], object] | None = None
 
     def __post_init__(self) -> None:
         if self.default_working_folder is not None and not isinstance(
@@ -343,6 +345,7 @@ class UrlJobProcessor:
             len(stored_files),
             [str(file.working_path or file.final_path or file.original_path) for file in stored_files],
         )
+        self._filter_arrivals(stored_files, working_base)
         completed_job = self._url_job_repository.update_status(
             _require_job_id(processed_job),
             UrlJobStatus.COMPLETED,
@@ -354,6 +357,15 @@ class UrlJobProcessor:
             completed_job.status.value,
         )
         return UrlJobProcessorResult(job=completed_job, files=stored_files)
+
+    def _filter_arrivals(self, files: tuple[DownloadFile, ...], working_base: Path) -> None:
+        arrival_filter = self._config.arrival_filter
+        if arrival_filter is None:
+            return
+        try:
+            arrival_filter([f.working_path for f in files if f.working_path is not None], working_base)
+        except Exception:
+            logger.warning("Filtering discarded media failed", exc_info=True)
 
     async def _finalize_if_removed(self, job: UrlJob) -> UrlJob:
         """Stop retrying a ``Media not found`` job when Instagram shows it is gone."""

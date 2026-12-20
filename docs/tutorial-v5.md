@@ -8,6 +8,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | Base de v5 · Crear lotes automáticamente desde Chrome | v5.0.0 | [Crear lotes desde Chrome](#1-crear-lotes-automáticamente-desde-chrome-v500) |
 | gui-70 · Visor multimedia de las descargas (solo lectura) | v5.24.0 | [Feat gui-70](#feat-gui-70--visor-multimedia-de-las-descargas-v5240) |
 | uc2-35 · Borrar, papelera y deshacer en el visor | v5.25.0 | [Feat uc2-35](#feat-uc2-35--borrar-y-papelera-en-el-visor-v5250) |
+| uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
 | gui-49 · Sincronizar solo las cuentas desfasadas sin cerrar el diálogo | v5.2.0 | [Feat gui-49](#feat-gui-49--sincronizar-solo-las-cuentas-desfasadas-sin-cerrar-el-diálogo-v520) |
@@ -523,3 +524,21 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 3. Borra todo lo de una carpeta `story`: la carpeta desaparece; restaurarla desde la papelera la recrea.
 4. Con un lote en marcha, intenta borrar un fichero suelto de la raíz: avisa de que es de solo lectura.
 
+---
+
+## Feat uc2-36 · Lo descartado no se vuelve a descargar (v5.26.0)
+
+**Dónde:** no tiene menú ni ajustes. Actúa sobre lo que borras en el visor (*Ver → Visor multimedia…*).
+
+| Momento | Qué pasa |
+|---|---|
+| Preparar escaneo en Chrome | Los posts y reels descartados suben el corte (sin saltarse una URL pendiente) |
+| Importar el resultado o el feed | Cuentan como *Ya en disco* |
+| Vuelven a descargarse | Van a la papelera del visor |
+| Restaurar | Vuelve a contar como fichero normal |
+
+**Cómo probarlo** (con una cuenta que no te importe)
+1. Borra en el visor un post recién descargado.
+2. Importa otra vez el mismo resultado de Chrome (*Importar resultado de Chrome…*): ese post ya no está entre las URLs.
+3. Crea un lote con su URL a mano y ejecútalo: se completa y el fichero aparece en **🗑 Papelera**, no en la carpeta.
+4. **Restaurar** el fichero en la papelera: vuelve a su carpeta y se olvida el descarte.

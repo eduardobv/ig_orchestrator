@@ -403,7 +403,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
@@ -424,7 +424,9 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * Va a `.papelera_visor`, al lado de la carpeta de descargas. Restaurar no sobrescribe: si ya hay otro con ese nombre, añade ` (1)`.
 * Se quitan las carpetas `story`/`reels`/`highlights` y de cuenta que queden vacías (restaurar las recrea). El catálogo no se toca: Descargas no forma parte de él.
 * No se borra lo modificado hace menos de 5 segundos (puede estar descargándose). Con un lote o un renombrado en marcha, los ficheros de la raíz no se pueden borrar y las carpetas de cuenta vacías se dejan.
-* El descarte se anota, pero **todavía no** evita que se vuelva a descargar: eso es el siguiente paso.
+* **Lo descartado cuenta como descargado** (v5.26.0): el escaneo de Chrome y la importación de su resultado no lo vuelven a pedir. Si aun así vuelve a llegar (lote, HTTP o Chrome), va solo a la papelera y la consola o el log lo indican.
+* Para recuperarlo, **Restaurar** en la papelera: deja de contar como descartado. **Vaciar** la papelera no borra la marca.
+* Solo se recuerdan los ficheros con media id en el nombre. La marca es local: todavía no viaja a otras instancias.
 
 La lista se actualiza sola cuando llegan o se mueven ficheros, sin perder la posición. Recuerda tamaño de ventana y opciones (`data/media_viewer_ui.ini`).
 

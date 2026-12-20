@@ -802,6 +802,7 @@ class ChromeScanDialog:
         self.run_job_id = ""
         self.app._write_console(t("chrome.result_log", job=scan.job_id, accounts=len(scan.accounts),
                                   aborted=scan.aborted or "-") + "\n")
+        self.app._chrome_sweep_discarded([a.username for a in scan.accounts])
         self.reload_rows()
         self.run_bar.grid_remove()
         self._refresh_catalog()

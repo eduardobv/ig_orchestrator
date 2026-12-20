@@ -50,6 +50,10 @@ Viven en `app_settings`, editables en *Configuración > Ejecución*; precedencia
 
 `AccountOrchestratorConfig.url_result_callback(account, job, is_retry)` se llama tras cada intento (pase principal y reintentos); el CLI lo imprime como `[GUI_URL_RESULT] usuario: OK|FAIL <error> [retry]` bajo `IG_ORCHESTRATOR_GUI_PROGRESS=1`. `stop_after_failures` (CLI `run_continue --stop-after-failures N`, 0 = nunca) corta la ejecución tras N intentos fallidos **seguidos** (un `COMPLETED` reinicia la cuenta): `AccountOrchestrator.stopped_by_failures`; `BatchOrchestrator` entonces no sigue con más cuentas, ni fase HTTP ni ronda de reintentos, y el CLI imprime `[GUI_RUN_STOP] N`. Lo usa «Completar por bot…» de la GUI (`gui/batch_accounts/bot_complete_actions.py`, `gui/batches/bot_complete.py`).
 
+## Descartados que vuelven (v5.26.0, feat-uc2-36)
+
+`UrlJobProcessorConfig.arrival_filter` recibe los ficheros ya movidos; `media_viewer/arrivals.py` manda a la papelera los descartados. La URL queda `COMPLETED`.
+
 ## Post-proceso
 
 `post_processing.py` (`POST_PROCESS_ENABLED`); al final del lote real se limpian `telegram_media*` en la raíz y `*_1.mp4` duplicados en `reels\` (`filesystem/batch_cleanup.py`).

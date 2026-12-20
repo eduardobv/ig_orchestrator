@@ -315,6 +315,7 @@ class FeedScanDialog:
             self.say(t("chrome.invalid", error=str(exc)), BAD)
             return
         auto, self.auto_run = self.auto_run, False
+        self.app._chrome_sweep_discarded([story.username for story in feed.stories])
         try:
             created = save_candidates(self.connection, feed)
         except sqlite3.Error as exc:

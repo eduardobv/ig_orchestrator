@@ -12,6 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from sqlite3 import Connection
 
+from ig_orchestrator.chrome_scan.discards import discarded_for
+from ig_orchestrator.chrome_scan.result import on_disk, publication_key
+
 JOB_SCHEMA = "ig-scan-job/1"
 MAX_ACCOUNTS_LIMIT = 50
 FAVORITES_KIND = "favorites"  # source kind of «Preparar escaneo en Chrome (favoritos)»: no 50 cap
@@ -107,7 +110,7 @@ class JobPlan:
         accounts = []
         for item in self.selected:
             known = (
-                recent_media_ids(connection, item.account_id, options.recent_check)
+                recent_media_ids(connection, item.account_id, options.recent_check, item.username)
                 if connection is not None and options.recent_check
                 else []
             )
@@ -258,7 +261,7 @@ def plan_job(
                 owner_id=str(owner_id),
                 folder_path=str(folder),
                 rel_path=f"{relative_folder}\\{username}" if relative_folder else str(username),
-                cutoff_media_id=max(ids),
+                cutoff_media_id=cutoff_with_discards(connection, int(account_id), str(username), max(ids)),
                 index_age_days=_age_days(indexed_at, now),
                 indexed_at=indexed_at,
                 is_private=str(username).casefold() in private,
@@ -279,8 +282,40 @@ def _stamp(now: datetime, label: str) -> dict[str, str]:
     }
 
 
-def recent_media_ids(connection: Connection, account_id: int, count: int) -> list[str]:
-    """Newest *count* media ids on disk (kinds 0 and 1), as strings."""
+def cutoff_with_discards(connection: Connection, account_id: int, username: str, index_max: int) -> int:
+    """Raise the cutoff to the newest discarded post/reel, never past a URL still to be downloaded."""
+
+    gone = discarded_for(connection, username)
+    newer = {media_id for media_id in gone.publications if media_id > index_max}
+    if not newer:
+        return index_max
+    rows = connection.execute(
+        """
+        SELECT u.url, s.code FROM batch_urls u
+        JOIN batch_url_statuses s ON s.id = u.status_id
+        JOIN batch_accounts b ON b.id = u.batch_account_id
+        WHERE b.catalog_account_id = ?
+        """,
+        (account_id,),
+    ).fetchall()
+    completed: set[int] = set()
+    unfinished: set[int] = set()
+    for url, code in rows:
+        key = publication_key(str(url))
+        if key is not None:
+            (completed if code == "COMPLETED" else unfinished).add(key[0])
+    present = sorted(gone.publications)
+    waiting = [
+        media_id
+        for media_id in unfinished - completed
+        if media_id > index_max and not on_disk(media_id, set(gone.ids), present)
+    ]
+    limit = min(waiting, default=None)
+    return max((m for m in newer if limit is None or m < limit), default=index_max)
+
+
+def recent_media_ids(connection: Connection, account_id: int, count: int, username: str = "") -> list[str]:
+    """Newest *count* media ids on disk (kinds 0 and 1) or discarded, as strings."""
 
     if count <= 0:
         return []
@@ -289,7 +324,10 @@ def recent_media_ids(connection: Connection, account_id: int, count: int) -> lis
         " ORDER BY media_id DESC LIMIT ?",
         (account_id, count),
     ).fetchall()
-    return [str(int(r[0])) for r in rows]
+    ids = {int(r[0]) for r in rows}
+    if username:
+        ids |= discarded_for(connection, username).publications
+    return [str(media_id) for media_id in sorted(ids, reverse=True)[:count]]
 
 
 def jobs_dir(gui_db_path: str | Path) -> Path:

@@ -33,7 +33,7 @@ from ig_orchestrator.chrome_scan.job import (
 from ig_orchestrator.chrome_scan.result import (
     RESULT_SCHEMA,
     _completed_media_ids,
-    _disk_ids,
+    _present_ids,
     on_disk,
     shortcode_to_media_id,
 )
@@ -211,7 +211,7 @@ def check_posts(
         key = username.casefold()
         if key in names:
             if key not in cache:
-                ids, _owner, publications = _disk_ids(connection, username)
+                ids, _owner, publications = _present_ids(connection, username)
                 cache[key] = (ids, publications, _completed_media_ids(connection, username))
             ids, publications, completed = cache[key]
             done = media_id in completed or on_disk(media_id, ids, publications)

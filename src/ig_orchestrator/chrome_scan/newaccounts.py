@@ -652,9 +652,10 @@ def batch_urls(connection: Connection, account: NewScanAccountResult) -> list[st
     through a batch before); highlights have no media code and always go in.
     """
 
+    from ig_orchestrator.chrome_scan.discards import discarded_for
     from ig_orchestrator.chrome_scan.result import _completed_media_ids
 
-    done = _completed_media_ids(connection, account.username)
+    done = _completed_media_ids(connection, account.username) | discarded_for(connection, account.username).ids
     keyed = [(key[0], url) for url in [*account.posts, *account.reels] if (key := publication_key(url)) is not None]
     keyed = [(media_id, url) for media_id, url in keyed if media_id not in done]
     keyed.sort(key=lambda item: -item[0])

@@ -250,6 +250,11 @@ class RenameService:
         if job.destination == "staging":
             StagingService(self.conn, root=self.fs.root).staging_root()  # raises ValueError when not configured
         plans: list[AccountPlan] = []
+        for key in [k for k in folders if k in specs]:
+            # feat-uc2-36: everything that arrived was already discarded, the folder stayed empty
+            name, path = folders[key]
+            if not any(files for _f, _d, files in os.walk(path)) and DiscardedRepository(self.conn).has_user(name):
+                del folders[key]
         for key, spec in specs.items():
             if key in folders:
                 continue

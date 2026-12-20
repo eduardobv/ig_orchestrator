@@ -23,6 +23,7 @@ from ig_orchestrator.http_fallback.client import (
 from ig_orchestrator.http_fallback.config import HttpFallbackConfig
 from ig_orchestrator.http_fallback.coordinator import HttpFallbackCoordinator
 from ig_orchestrator.http_fallback.store import ensure_http_fallback_schema
+from ig_orchestrator.media_viewer.arrivals import arrival_filter_for
 from ig_orchestrator.logging_config import get_logger
 from ig_orchestrator.models import PublicationType, UrlJobStatus
 from ig_orchestrator.orchestration.run_settings import load_run_settings
@@ -145,7 +146,10 @@ def run_manual_http_download(
             account_repository=accounts,
             download_repository=DownloadRepository(connection),
             conversation_service=_NoConversation(),
-            config=UrlJobProcessorConfig(default_working_folder=settings.working_folder),
+            config=UrlJobProcessorConfig(
+                default_working_folder=settings.working_folder,
+                arrival_filter=arrival_filter_for(connection),
+            ),
         )
 
         def status(text: str) -> None:

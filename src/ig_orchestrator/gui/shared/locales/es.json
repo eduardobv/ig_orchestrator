@@ -1342,6 +1342,7 @@
   "chrome.preview_head": "Job {job}: {accounts} cuentas importables, {urls} URLs nuevas.",
   "chrome.aborted": "⚠ Resultado parcial (abortado: {reason}). Cuentas sin escanear: {pending}.",
   "chrome.stories_done": "Stories ya descargadas por Chrome: {count} (las cuentas entran sin «descargar stories»).",
+  "chrome.discarded_trashed": "{count} archivo(s) descartado(s) volvieron a descargarse: enviados a la papelera del visor.",
   "chrome.on_disk": "{count} ya en disco",
   "chrome.recovered": "{count} recuperadas (antes ocultas)",
   "chrome.stories_n": "{count} stories",

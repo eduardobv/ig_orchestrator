@@ -30,6 +30,7 @@ from ig_orchestrator.input import (
     import_parsed_batch,
     parse_batch_json,
 )
+from ig_orchestrator.media_viewer.arrivals import arrival_filter_for
 from ig_orchestrator.logging_config import configure_app_logging
 from ig_orchestrator.orchestration import (
     AccountOrchestrator,
@@ -424,6 +425,7 @@ def _run_batch(
                 default_working_folder=settings.working_folder,
                 error_notifier=_make_error_notifier(connection, telegram_client),
                 availability_checker=_availability_checker(run_settings),
+                arrival_filter=arrival_filter_for(connection),
             ),
         )
         http_fallback = _build_http_fallback(
@@ -656,6 +658,7 @@ def _run_continue(
                     default_working_folder=settings.working_folder,
                     error_notifier=_make_error_notifier(connection, telegram_client),
                     availability_checker=_availability_checker(run_settings),
+                    arrival_filter=arrival_filter_for(connection),
                 ),
             )
         http_fallback = (
