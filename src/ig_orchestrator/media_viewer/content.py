@@ -9,6 +9,7 @@ that is cancelled keeps what it had done. Nothing here writes next to the media.
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 import time
 from collections.abc import Callable
@@ -85,6 +86,15 @@ class HashStore:
     def forget(self, keys: list[str]) -> None:
         with self.connection:
             self.connection.executemany("DELETE FROM file_hashes WHERE path = ?", [(k,) for k in keys])
+
+    def forget_under(self, folders: list[str]) -> None:
+        """Everything below each folder (keys as ``path_key`` makes them): the folder moved."""
+
+        with self.connection:
+            for folder in folders:
+                low = folder.rstrip("\\/") + os.sep
+                high = low[:-1] + chr(ord(low[-1]) + 1)  # the keys that start with ``low``
+                self.connection.execute("DELETE FROM file_hashes WHERE path >= ? AND path < ?", (low, high))
 
     def close(self) -> None:
         self.connection.close()

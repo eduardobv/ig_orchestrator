@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| uc2-43 · Mover a… una cuenta o carpeta desde el visor | v5.37.0 | [Feat uc2-43](#feat-uc2-43--mover-a-v5370) |
 | uc2-42 · Nueva carpeta en la biblioteca desde el visor | v5.36.0 | [Feat uc2-42](#feat-uc2-42--nueva-carpeta-v5360) |
 | uc2-37 · Borrar ficheros en la biblioteca desde el visor | v5.31.0 | [Feat uc2-37](#feat-uc2-37--borrar-en-la-biblioteca-v5310) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
@@ -668,3 +669,15 @@ No borra nada.
 3. Intenta crear una con un nombre que ya existe o con `:`: el plan sale con ✖ y *Ejecutar* queda desactivado.
 4. `Ctrl+Z`: la carpeta desaparece. Con un lote o la app moviendo carpetas, el visor dice que espere.
 5. Clic derecho en una cuenta: no ofrece *Nueva carpeta…*.
+
+## Feat uc2-43 · Mover a… (v5.37.0)
+
+**Dónde:** visor → clic derecho en una cuenta o carpeta de la biblioteca → **Mover a…**.
+
+**Cómo probarlo** (solo sobre una copia: `python -m ig_orchestrator.media_viewer --library <copia>`; hay que tener el catálogo apuntando a esa copia):
+1. Clic derecho en una cuenta → **Mover a…**, elige una carpeta normal y **Cancelar** en la vista previa: no se mueve nada.
+2. Repite eligiendo una carpeta `…-Inactive`: la vista previa lista el movimiento y «Estado: @cuenta Inactiva». **Ejecutar**: la cuenta cambia de sitio en el árbol y de estado en el catálogo.
+3. `Ctrl+Z`: vuelve a su sitio y a su estado.
+4. Intenta mover a una carpeta donde ya hay otra con el mismo nombre: el plan sale con ✖.
+5. Clic derecho en una categoría de primer nivel: no ofrece *Mover a…*. En el selector, prueba el buscador y **Nueva carpeta…**.
+6. Mueve una carpeta con varias cuentas y comprueba que las carpetas de origen que quedan vacías no se borran.

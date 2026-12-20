@@ -36,6 +36,7 @@ from ig_orchestrator.media_viewer.ui.collector import Collector, DuplicateSearch
 from ig_orchestrator.media_viewer.ui.center import (COLUMNS, DUPLICATE_COLUMNS, Details, EntryModel, Grid,
                                                     TileDelegate, cancel_reads_on_scroll)
 from ig_orchestrator.media_viewer.ui.large import LargeView
+from ig_orchestrator.media_viewer.ui.folder_picker import pick_destination
 from ig_orchestrator.media_viewer.ui.plan_dialog import confirm as confirm_plan
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
@@ -80,6 +81,7 @@ class ViewerWindow(QMainWindow):
             self.reindexer = Reindexer(database, self.library)
             self.reindexer.done.connect(self._on_reindexed)
         self._undo: list[list[str]] = []  # trash refs of each deletion of this session
+        self._arrivals: dict[str, list[Path]] = {}  # operation group -> folders its moves left
         state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state = QSettings(str(state_file), QSettings.Format.IniFormat)
         self.dark = self._saved("dark", "0") == "1"
@@ -1458,26 +1460,82 @@ class ViewerWindow(QMainWindow):
             self._mover_error(exc if isinstance(exc, MoveError) else MoveError("execute", str(exc)))
             return False
         self._undo.append([MOVE_REF + done.group])
+        self._arrivals[done.group] = preview.targets
+        self._forget_moved(preview.sources)
         for message in done.messages:
             self.toast(message)
         return True
 
-    def new_folder(self, parent: Path) -> None:
+    def _forget_moved(self, folders: list[Path]) -> None:
+        """Their hashes are filed by path: moved folders are read again when they are compared."""
+
+        if not folders or not self._hash_path.exists():
+            return
+        try:
+            store = HashStore(self._hash_path)
+            try:
+                store.forget_under([path_key(p) for p in folders])
+            finally:
+                store.close()
+        except sqlite3.Error:  # only a cache
+            pass
+
+    def new_folder(self, parent: Path) -> bool:
         if self.mover is None:
             self.toast(t("viewer.move.reason.not_catalog"))
-            return
+            return False
         name, ok = QInputDialog.getText(self, t("viewer.menu.new_folder").rstrip("…"),
                                         t("viewer.move.new_name", parent=Path(parent).name))
         if not ok or not name.strip():
-            return
+            return False
         try:
             preview = self.mover.plan_new_folder(Path(parent), name)
         except MoveError as exc:
             self._mover_error(exc)
+            return False
+        if not self._run_operation(preview):
+            return False
+        self.toast(" · ".join((t("viewer.move.created", name=name.strip()), t("viewer.delete.undo_hint"))))
+        self._after_operation()
+        return True
+
+    def library_movable(self, path: Path) -> bool:
+        """An account or a folder of the catalog: what «Mover a…» takes."""
+
+        if self.mover is None or self.in_downloads(path) or section_of(path):
+            return False
+        try:
+            return self.mover.can_move(Path(path))
+        except (MoveError, sqlite3.Error):
+            return False
+
+    def move_to(self, path: Path) -> None:
+        """Pick the destination, preview (with the change of status of the accounts) and move."""
+
+        path = Path(path)
+        if self.mover is None or not self.library_movable(path):
+            self.toast(t("viewer.move.reason.not_catalog"))
             return
-        if self._run_operation(preview):
-            self.toast(" · ".join((t("viewer.move.created", name=name.strip()), t("viewer.delete.undo_hint"))))
-            self._after_operation()
+        if reason := self.mover.blocked():
+            self._mover_error(MoveError(reason))
+            return
+        try:
+            destination = pick_destination(path.name, lambda: self.mover.destinations(path), self.library,
+                                           self.new_folder, self)
+        except MoveError as exc:
+            self._mover_error(exc)
+            return
+        if destination is None:
+            return
+        try:
+            preview = self.mover.plan_move(path, destination)
+        except MoveError as exc:
+            self._mover_error(exc)
+            return
+        if not self._run_operation(preview):
+            return
+        self.toast(" · ".join((t("viewer.move.moved", name=path.name), t("viewer.delete.undo_hint"))))
+        self._after_operation()
 
     def _after_operation(self) -> None:
         """The tree from the catalog and the folder on screen listed again."""
@@ -1497,6 +1555,7 @@ class ViewerWindow(QMainWindow):
                     continue
                 self._free_files()
                 self.mover.undo(group)
+                self._forget_moved(self._arrivals.pop(group, []))
                 done += 1
             except (MoveError, sqlite3.Error) as exc:
                 self._mover_error(exc if isinstance(exc, MoveError) else MoveError("undo", str(exc)))
@@ -1619,9 +1678,13 @@ class ViewerWindow(QMainWindow):
         self._duplicates_menu(menu.addMenu(t("viewer.menu.duplicates")), [Path(path)])
         if section_of(path):
             return menu
-        if self.library_folder(Path(path)):
+        can_create, can_move = self.library_folder(Path(path)), self.library_movable(Path(path))
+        if can_create or can_move:
             menu.addSeparator()
-            menu.addAction(t("viewer.menu.new_folder"), lambda: self.new_folder(Path(path)))
+            if can_create:
+                menu.addAction(t("viewer.menu.new_folder"), lambda: self.new_folder(Path(path)))
+            if can_move:
+                menu.addAction(t("viewer.menu.move_to"), lambda: self.move_to(Path(path)))
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))

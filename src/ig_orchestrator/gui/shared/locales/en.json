@@ -1928,5 +1928,10 @@
   "viewer.move.reason.offline": "The library (G:) is not available",
   "viewer.move.reason.outside": "That path is not in the library",
   "viewer.move.reason.not_catalog": "That folder is not in the catalog",
-  "viewer.move.reason.plan": "It cannot be undone"
+  "viewer.move.reason.plan": "It cannot be undone",
+  "viewer.menu.move_to": "Move to…",
+  "viewer.move.pick_title": "Move to…",
+  "viewer.move.pick": "Choose the destination folder for “{what}”:",
+  "viewer.move.pick_ok": "Choose",
+  "viewer.move.moved": "Moved: {name}"
 }

@@ -1928,5 +1928,10 @@
   "viewer.move.reason.offline": "La biblioteca (G:) no está disponible",
   "viewer.move.reason.outside": "Esa ruta no está en la biblioteca",
   "viewer.move.reason.not_catalog": "Esa carpeta no está en el catálogo",
-  "viewer.move.reason.plan": "No se puede deshacer"
+  "viewer.move.reason.plan": "No se puede deshacer",
+  "viewer.menu.move_to": "Mover a…",
+  "viewer.move.pick_title": "Mover a…",
+  "viewer.move.pick": "Elige la carpeta de destino para «{what}»:",
+  "viewer.move.pick_ok": "Elegir",
+  "viewer.move.moved": "Movido: {name}"
 }

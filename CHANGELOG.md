@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.37.0 - feat: mover una cuenta o carpeta de la biblioteca desde el visor (feat-uc2-43)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F3 del visor
+
+### Añadido
+* Clic derecho en una cuenta o carpeta de la biblioteca → **Mover a…**: selector de destino (árbol del catálogo, buscador y **Nueva carpeta…**), vista previa con los cambios de estado y confirmación. `Ctrl+Z` lo deshace.
+
+### Comportamiento
+* Usa `plan_move_account` / `plan_move_folder` de `FsOperationService`; el estado según carpeta (`-Inactive` / `-Deleted`) lo aplica `AccountLifecycleService` y la vista previa lo dice antes. Un nombre repetido en el destino es conflicto (sin sufijo); las categorías de primer nivel no se mueven; una cuenta en un lote en ejecución, tampoco.
+* Se olvidan los hashes de duplicados de lo movido (`HashStore.forget_under`) y, al deshacer, los del destino.
+* Las carpetas contenedoras que se quedan sin cuentas se conservan.
+* Mismas guardas que «Nueva carpeta…»: marca `.ig_biblioteca`, `G:` desconectado y vista grande soltada antes de mover.
+
+### Archivos
+* Nuevos: `media_viewer/ui/folder_picker.py`, `tasks/done/v5/feat-uc2-43.md`.
+* Modificados: `media_viewer/library_move.py`, `content.py`, `ui/window.py`, `MODULE.md`, `gui/shared/locales/`, `tests/media_viewer/test_viewer_library_move.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`); nuevos: mover cuenta (estado y deshacer), mover carpeta con cuentas, choque de nombre, destinos, `forget_under`, ventana con el selector sustituido y selector.
+* Sin probar: mover en `G:` real y los diálogos con el ratón.
+
 ## v5.36.0 - feat: nueva carpeta en la biblioteca desde el visor (feat-uc2-42)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F3 del visor

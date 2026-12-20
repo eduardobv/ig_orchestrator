@@ -16,8 +16,8 @@ from pathlib import Path
 from ig_orchestrator.library.account_lifecycle import AccountLifecycleService
 from ig_orchestrator.library.compat_lite import lite_path_from_settings, mirror_to_lite
 from ig_orchestrator.library.fsops import FsOperationService, FsOpsError
-from ig_orchestrator.library.fsops_plan import Plan
-from ig_orchestrator.library.paths import rel_key, to_rel
+from ig_orchestrator.library.fsops_plan import OpType, Plan
+from ig_orchestrator.library.paths import rel_key, to_abs, to_rel
 
 BUSY, OFFLINE, OUTSIDE, NOT_CATALOG = "busy", "offline", "outside", "not_catalog"
 
@@ -44,6 +44,8 @@ class Preview:
 
     plan: Plan
     status: list[tuple[str, str]] = field(default_factory=list)  # (@username, DELETE|INACTIVATE|ACTIVATE)
+    sources: list[Path] = field(default_factory=list)  # folders that leave their place
+    targets: list[Path] = field(default_factory=list)  # and where they arrive
 
 
 @dataclass
@@ -105,13 +107,24 @@ class LibraryMover:
         except (FsOpsError, sqlite3.Error):
             return None
 
-    def destinations(self) -> list[Destination]:
-        """Every folder an account or folder can be moved into, by path."""
+    def can_move(self, path: Path) -> bool:
+        """An account, or a folder below the categories (the app does not move a category)."""
 
+        if self.account_id(path) is not None:
+            return True
+        return self.folder_id(path) is not None and "\\" in self.rel_of(path)
+
+    def destinations(self, leaving: Path | None = None) -> list[Destination]:
+        """Every folder an account or folder can be moved into, by path. Without ``leaving`` and
+        what is inside it: a folder cannot go into itself."""
+
+        skip = rel_key(self.rel_of(leaving)) if leaving is not None else None
         rows = self.connection.execute(
             "SELECT id, name, rel_path, parent_id FROM catalog_folders"
             " WHERE rel_path IS NOT NULL AND rel_path <> ''").fetchall()
         found = [Destination(int(r[0]), str(r[2]), str(r[1]), r[3]) for r in rows]
+        if skip:
+            found = [d for d in found if not (rel_key(d.rel) == skip or rel_key(d.rel).startswith(skip + "\\"))]
         return sorted(found, key=lambda d: rel_key(d.rel))
 
     # -- plans -----------------------------------------------------------------
@@ -121,9 +134,32 @@ class LibraryMover:
         if parent_id is None:
             raise MoveError(NOT_CATALOG, str(parent))
         try:
-            return Preview(self.fs.plan_mkdir(parent_id, name.strip()))
+            return self._preview(self.fs.plan_mkdir(parent_id, name.strip()))
         except FsOpsError as exc:
             raise MoveError("plan", str(exc)) from exc
+
+    def plan_move(self, path: Path, destination_id: int) -> Preview:
+        """An account or a folder of the catalog into another folder. A name that is already
+        there is a conflict: nothing is overwritten or renamed."""
+
+        self._guard()
+        try:
+            account_id = self.account_id(path)
+            if account_id is not None:
+                plan = self.fs.plan_move_account(account_id, destination_id)
+            elif (folder_id := self.folder_id(path)) is not None:
+                plan = self.fs.plan_move_folder(folder_id, destination_id)
+            else:
+                raise MoveError(NOT_CATALOG, str(path))
+            return self._preview(plan)
+        except FsOpsError as exc:
+            raise MoveError("plan", str(exc)) from exc
+
+    def _preview(self, plan: Plan) -> Preview:
+        moves = [s for s in plan.steps if s.op_type is OpType.MOVE_DIR and s.src_rel and s.dst_rel]
+        return Preview(plan, self._status(plan),
+                       [Path(to_abs(s.src_rel, str(self.root))) for s in moves],
+                       [Path(to_abs(s.dst_rel, str(self.root))) for s in moves])
 
     def _status(self, plan: Plan) -> list[tuple[str, str]]:
         return [("@" + name, kind) for _id, name, kind in self.lifecycle.preview_status_changes(plan)]
