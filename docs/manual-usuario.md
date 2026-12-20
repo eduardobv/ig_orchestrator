@@ -407,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0; borrar duplicados v5.34.0; contenido idéntico v5.35.0; nueva carpeta v5.36.0; mover a… v5.37.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0; duplicados v5.33.0; borrar duplicados v5.34.0; contenido idéntico v5.35.0; nueva carpeta v5.36.0; mover a… v5.37.0; mover varias v5.38.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
@@ -442,6 +442,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * Clic derecho en una **cuenta** o en una **carpeta** de la biblioteca → **Mover a…**. Se abre el árbol de carpetas del catálogo (con buscador y un botón **Nueva carpeta…** para crear el destino ahí mismo); la carpeta que mueves y lo que tiene dentro no se ofrecen.
 * La **vista previa** enseña el movimiento y, aparte, las cuentas que **cambian de estado**: al llevarlas a una carpeta `…-Inactive` pasan a *Inactiva*, a `…-Deleted` (o la de eliminadas) a *Eliminada*, y al sacarlas de ahí vuelven al estado que tenían. Solo se mueve al pulsar **Ejecutar**.
 * Nunca sobrescribe: si el destino ya tiene una carpeta con ese nombre, el plan sale con ✖ y no se puede ejecutar. Las categorías de primer nivel (`00.MODELS-A`…) no se mueven. Una cuenta en un lote en ejecución tampoco.
+* **Varias a la vez** (v5.38.0): selecciona cuentas o carpetas en el centro (casillas, `Ctrl`, `Mayús` o recuadro) y pulsa **📂 Mover…** de la barra, o clic derecho → **Mover a… (N)**. Todo va en una sola vista previa y se deshace con un solo `Ctrl+Z`. Mezclar cuentas y carpetas vale. Lo que va dentro de otra carpeta seleccionada viaja con ella; lo que no se puede mover (una categoría, algo que no está en el catálogo, un nombre que ya existe en el destino, una cuenta en un lote en ejecución) se **omite** con una nota en la vista previa y el resto se mueve. Si no queda nada, no se puede ejecutar.
 * Las carpetas contenedoras o de persona que se quedan sin cuentas **se conservan**; bórralas tú si quieres (con **Eliminar**, si están vacías).
 * **Ctrl+Z** lo deshace (y devuelve el estado). Los hashes de duplicados de lo movido se olvidan y se recalculan cuando haga falta.
 * No mueve mientras la app o un lote mueve carpetas de la biblioteca ni con `G:` desconectado. Antes de mover suelta la vista grande.

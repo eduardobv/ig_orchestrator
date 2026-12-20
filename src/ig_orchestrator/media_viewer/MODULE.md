@@ -10,7 +10,7 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `duplicates.py` | Grupos por media id o por tamaño y extensión y cuál se queda; solo crea `Entry` para lo agrupado (feat-uc2-39). `review` comprueba en disco qué se puede borrar (feat-uc2-40) |
 | `view.py` | Filtro, orden y formatos |
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes (Descargas) |
-| `library_move.py` | Crear carpetas y mover cuentas y carpetas (feat-uc2-42 y 43) con `FsOperationService` + `account_lifecycle`: plan, ejecutar, deshacer y guardas (feat-uc2-42) |
+| `library_move.py` | Crear carpetas y mover cuentas y carpetas, una o varias (feat-uc2-42, 43 y 44) con `FsOperationService` + `account_lifecycle`: plan, ejecutar, deshacer y guardas (feat-uc2-42) |
 | `library_trash.py` | Lo mismo en la biblioteca: papelera `.trash\files`, plan y vista previa; carpetas vacías y ficha con `library/prune.py` |
 | `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |

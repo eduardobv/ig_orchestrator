@@ -62,6 +62,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 79 ✅ | [`feat-uc2-39`](../tasks/done/v5/feat-uc2-39.md) · Duplicados por media id y tamaño (v5.33.0) | UC2 | F2b del visor | ⬤⬤○○ |
 | 80 ✅ | [`feat-uc2-40`](../tasks/done/v5/feat-uc2-40.md) · Marcar sobrantes y borrar duplicados (v5.34.0) | UC2 | F2b del visor | ⬤⬤⬤○ |
 | 81 ✅ | [`feat-uc2-41`](../tasks/done/v5/feat-uc2-41.md) · Duplicados por contenido idéntico (v5.35.0) | UC2 | F2b del visor | ⬤⬤⬤⬤ |
+| 84 ✅ | [`feat-uc2-44`](../tasks/done/v5/feat-uc2-44.md) · Mover varias cuentas o carpetas desde el visor (v5.38.0) | UC2 | F3 del visor | ⬤⬤⬤○ |
 | 83 ✅ | [`feat-uc2-43`](../tasks/done/v5/feat-uc2-43.md) · Mover a… una cuenta o carpeta desde el visor (v5.37.0) | UC2 | F3 del visor | ⬤⬤⬤○ |
 | 82 ✅ | [`feat-uc2-42`](../tasks/done/v5/feat-uc2-42.md) · Nueva carpeta en la biblioteca desde el visor (v5.36.0) | UC2 | F3 del visor | ⬤⬤○○ |
 | 34 ✅ | [`feat-uc2-34`](../tasks/done/v5/feat-uc2-34.md) · El estado de la cuenta sigue a la carpeta donde está (v5.23.0) | UC2 | F0 del visor: Eliminadas e Inactivas coherentes con el disco | ⬤⬤○○ | — | 0.5 d |

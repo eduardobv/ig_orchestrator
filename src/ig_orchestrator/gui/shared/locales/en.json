@@ -1933,5 +1933,9 @@
   "viewer.move.pick_title": "Move to…",
   "viewer.move.pick": "Choose the destination folder for “{what}”:",
   "viewer.move.pick_ok": "Choose",
-  "viewer.move.moved": "Moved: {name}"
+  "viewer.move.moved": "Moved: {name}",
+  "viewer.bar.move": "📂 Move…",
+  "viewer.bar.move_tip": "Move the selected library accounts or folders to another folder",
+  "viewer.move.items": "{count} items",
+  "viewer.menu.move_many": "Move to… ({count})"
 }

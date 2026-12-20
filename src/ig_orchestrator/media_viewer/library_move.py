@@ -16,7 +16,7 @@ from pathlib import Path
 from ig_orchestrator.library.account_lifecycle import AccountLifecycleService
 from ig_orchestrator.library.compat_lite import lite_path_from_settings, mirror_to_lite
 from ig_orchestrator.library.fsops import FsOperationService, FsOpsError
-from ig_orchestrator.library.fsops_plan import OpType, Plan
+from ig_orchestrator.library.fsops_plan import Conflict, OpType, Plan
 from ig_orchestrator.library.paths import rel_key, to_abs, to_rel
 
 BUSY, OFFLINE, OUTSIDE, NOT_CATALOG = "busy", "offline", "outside", "not_catalog"
@@ -114,17 +114,38 @@ class LibraryMover:
             return True
         return self.folder_id(path) is not None and "\\" in self.rel_of(path)
 
-    def destinations(self, leaving: Path | None = None) -> list[Destination]:
-        """Every folder an account or folder can be moved into, by path. Without ``leaving`` and
+    def resolve(self, paths: list[Path]) -> dict[str, tuple[str, int]]:
+        """What each path is in the catalog, read once: ``{key: ('account' | 'folder', id)}``.
+        What the catalog does not know (or a category, which does not move) is not there."""
+
+        wanted = {rel_key(self.rel_of(p)): rel_key(self.rel_of(p)) for p in paths}
+        found: dict[str, tuple[str, int]] = {}
+        for account_id, rel in self.connection.execute(
+                "SELECT id, rel_path FROM catalog_accounts WHERE rel_path IS NOT NULL AND rel_path <> ''"):
+            if (key := rel_key(str(rel))) in wanted:
+                found[key] = ("account", int(account_id))
+        for folder_id, rel in self.connection.execute(
+                "SELECT id, rel_path FROM catalog_folders WHERE rel_path IS NOT NULL AND rel_path <> ''"):
+            key = rel_key(str(rel))
+            if key in wanted and key not in found and "\\" in key:
+                found[key] = ("folder", int(folder_id))
+        return found
+
+    def can_move_all(self, paths: list[Path]) -> bool:
+        return bool(paths) and len(self.resolve(paths)) == len({rel_key(self.rel_of(p)) for p in paths})
+
+    def destinations(self, leaving: Path | list[Path] | None = None) -> list[Destination]:
+        """Every folder an account or folder can be moved into, by path. Without what is leaving and
         what is inside it: a folder cannot go into itself."""
 
-        skip = rel_key(self.rel_of(leaving)) if leaving is not None else None
+        gone = [leaving] if isinstance(leaving, Path) else list(leaving or [])
+        skips = [rel_key(self.rel_of(p)) for p in gone]
         rows = self.connection.execute(
             "SELECT id, name, rel_path, parent_id FROM catalog_folders"
             " WHERE rel_path IS NOT NULL AND rel_path <> ''").fetchall()
         found = [Destination(int(r[0]), str(r[2]), str(r[1]), r[3]) for r in rows]
-        if skip:
-            found = [d for d in found if not (rel_key(d.rel) == skip or rel_key(d.rel).startswith(skip + "\\"))]
+        found = [d for d in found
+                 if not any(rel_key(d.rel) == s or rel_key(d.rel).startswith(s + "\\") for s in skips)]
         return sorted(found, key=lambda d: rel_key(d.rel))
 
     # -- plans -----------------------------------------------------------------
@@ -151,6 +172,58 @@ class LibraryMover:
                 plan = self.fs.plan_move_folder(folder_id, destination_id)
             else:
                 raise MoveError(NOT_CATALOG, str(path))
+            return self._preview(plan)
+        except FsOpsError as exc:
+            raise MoveError("plan", str(exc)) from exc
+
+    def plan_move_many(self, paths: list[Path], destination_id: int) -> Preview:
+        """Accounts and folders together, in one plan and one undo. What cannot move is left out with
+        a note (it does not block the rest); what goes inside a selected folder travels with it."""
+
+        self._guard()
+        if len(paths) == 1:
+            return self.plan_move(paths[0], destination_id)
+        try:
+            known = self.resolve(paths)
+            dest = self.fs.folder(destination_id)
+            plan = Plan(f"Mover {len(paths)} elemento(s) -> '{dest.rel_path or 'raiz'}'")
+            folders, accounts = [], []
+            for path in dict.fromkeys(paths):
+                kind = known.get(rel_key(self.rel_of(path)))
+                if kind is None:
+                    plan.conflicts.append(Conflict("SKIPPED", f"'{path.name}' se omite: no se puede mover", False))
+                elif kind[0] == "folder":
+                    folders.append((path, kind[1]))
+                else:
+                    accounts.append((path, kind[1]))
+            inside = [rel_key(self.rel_of(p)) for p, _ in folders]
+            kept = []
+            for path, account_id in accounts:
+                key = rel_key(self.rel_of(path))
+                if any(key.startswith(f + "\\") for f in inside):
+                    plan.conflicts.append(
+                        Conflict("SKIPPED", f"'{path.name}' se omite: va dentro de una carpeta seleccionada", False))
+                else:
+                    kept.append(account_id)
+            parts = []
+            if folders:
+                parts.append(self.fs.plan_move_folders([i for _, i in folders], destination_id))
+            if kept:
+                parts.append(self.fs.plan_move_accounts(kept, destination_id))
+            taken: set[str] = set()
+            for part in parts:
+                plan.conflicts += [c for c in part.conflicts if c.code != "NOTHING_TO_DO"]
+                for step in part.steps:
+                    if rel_key(step.dst_rel) in taken:  # a folder and an account with the same name
+                        plan.conflicts.append(Conflict(
+                            "SKIPPED", f"'{step.src_rel}' se omite: otro elemento llega con el mismo nombre", False))
+                        continue
+                    taken.add(rel_key(step.dst_rel))
+                    plan.steps.append(step)
+                plan.affected_accounts += part.affected_accounts
+                plan.affected_folders += part.affected_folders
+            if not plan.steps:
+                plan.conflicts.append(Conflict("NOTHING_TO_DO", "Ninguno de los elementos seleccionados se puede mover"))
             return self._preview(plan)
         except FsOpsError as exc:
             raise MoveError("plan", str(exc)) from exc

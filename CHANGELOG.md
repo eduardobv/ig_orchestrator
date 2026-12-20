@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.38.0 - feat: mover varias cuentas o carpetas de la biblioteca desde el visor (feat-uc2-44)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F3 del visor
+
+### Añadido
+* Botón **📂 Mover…** en la barra de acciones y **Mover a… (N)** en el clic derecho de una selección de cuentas o carpetas de la biblioteca. Una sola vista previa, un solo `Ctrl+Z`.
+
+### Comportamiento
+* Cuentas y carpetas se pueden mezclar. Lo que va dentro de otra carpeta seleccionada viaja con ella. Lo que no se puede mover (categorías, lo que no está en el catálogo, un nombre ya existente en el destino, una cuenta en un lote en ejecución) se omite con una nota y no bloquea el resto; si no queda nada, no se ejecuta.
+* El selector de destino no ofrece ninguno de los elementos que se mueven ni lo que tienen dentro.
+* Mismas guardas, cambios de estado en la vista previa y olvido de hashes que en «Mover a…».
+
+### Archivos
+* Nuevo: `tasks/done/v5/feat-uc2-44.md`.
+* Modificados: `media_viewer/library_move.py`, `ui/window.py`, `MODULE.md`, `gui/shared/locales/`, `tests/media_viewer/test_viewer_library_move.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`); nuevos: plan de varios (mezcla, anidado, categoría), choques y «nada que mover», y la ventana con el botón y el menú.
+* Sin probar: mover en `G:` real y los diálogos con el ratón.
+
 ## v5.37.0 - feat: mover una cuenta o carpeta de la biblioteca desde el visor (feat-uc2-43)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F3 del visor

@@ -297,3 +297,102 @@ def test_folder_picker_filters_and_creates(connection, library) -> None:
     assert top[0].isHidden() and not top[1].isHidden()
     picker._new()  # «Nueva carpeta…» inside the chosen one; the tree is read again and selects the folder
     assert made == [library / "00.MODELS-Inactive"] and (library / "00.MODELS-Inactive" / "nueva").is_dir()
+
+
+def _two_groups(connection, library, mover):
+    """00.MODELS\\grp\\bea and 00.MODELS\\cai (accounts) plus the folder 00.MODELS\\grp."""
+
+    mover.execute(mover.plan_new_folder(library / "00.MODELS", "grp"))
+    for rel, user in (("00.MODELS\\grp\\bea", "bea"), ("00.MODELS\\cai", "cai")):
+        (library / rel).mkdir()
+        (library / rel / "x.jpg").write_bytes(b"y")
+        connection.execute("INSERT INTO catalog_accounts (username, rel_path, status_id, created_at, updated_at)"
+                           " VALUES (?, ?, 1, '', '')", (user, rel))
+    connection.commit()
+
+
+def test_move_many_accounts_and_folders_in_one_plan(connection, library) -> None:
+    mover = LibraryMover(connection, library)
+    _two_groups(connection, library, mover)
+    inactive = mover.fs.folder_id_for_rel("00.MODELS-Inactive")
+    ana, cai = library / "00.MODELS" / "ana", library / "00.MODELS" / "cai"
+    grp, bea = library / "00.MODELS" / "grp", library / "00.MODELS" / "grp" / "bea"
+    assert mover.can_move_all([ana, cai, grp]) and not mover.can_move_all([ana, library / "00.MODELS"])
+    assert set(mover.resolve([ana, grp, library / "00.MODELS"]).values()) == {
+        ("account", mover.account_id(ana)), ("folder", mover.folder_id(grp))}
+
+    # bea travels inside grp, so it is not moved apart; the category is left out with a note
+    preview = mover.plan_move_many([ana, cai, grp, bea, library / "00.MODELS"], inactive)
+    assert preview.plan.can_execute and len(preview.plan.steps) == 3
+    assert sorted(p.name for p in preview.sources) == ["ana", "cai", "grp"]
+    assert sorted(n for n, _ in preview.status) == ["@ana", "@bea", "@cai"]
+    assert sum(1 for c in preview.plan.conflicts if c.code == "SKIPPED") == 2 and not preview.plan.blocking
+
+    done = mover.execute(preview)
+    assert all((library / "00.MODELS-Inactive" / n).is_dir() for n in ("ana", "cai", "grp"))
+    assert not ana.exists() and not cai.exists() and not grp.exists()
+    assert _account_row(connection, "bea") is not None and _account_row(connection, "bea")[1] == "INACTIVE"
+
+    mover.undo(done.group)  # one undo brings the three back
+    assert ana.is_dir() and cai.is_dir() and bea.is_dir()
+    assert _account_row(connection, "bea")[0] == "00.MODELS\\grp\\bea" and _account_row(connection, "bea")[1] != "INACTIVE"
+
+
+def test_move_many_skips_clashes_and_blocks_when_nothing_moves(connection, library) -> None:
+    mover = LibraryMover(connection, library)
+    _two_groups(connection, library, mover)
+    inactive = mover.fs.folder_id_for_rel("00.MODELS-Inactive")
+    (library / "00.MODELS-Inactive" / "cai").mkdir()  # taken
+    ana, cai = library / "00.MODELS" / "ana", library / "00.MODELS" / "cai"
+    preview = mover.plan_move_many([ana, cai], inactive)
+    assert preview.plan.can_execute and [s.src_rel for s in preview.plan.steps] == ["00.MODELS\\ana"]
+    assert any("cai" in c.message and not c.blocking for c in preview.plan.conflicts)
+    nothing = mover.plan_move_many([cai, library / "00.MODELS"], inactive)
+    assert not nothing.plan.can_execute  # nothing to do is blocking
+    assert (library / "00.MODELS" / "cai" / "x.jpg").exists()
+    assert [d.rel for d in mover.destinations([ana, library / "00.MODELS" / "grp"])] == [
+        "00.MODELS", "00.MODELS-Inactive"]
+
+
+def test_window_move_selected_with_the_button(connection, library, tmp_path, monkeypatch) -> None:
+    import os
+    import time
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    from ig_orchestrator.media_viewer import texts
+    from ig_orchestrator.media_viewer.ui import window as window_module
+    from ig_orchestrator.media_viewer.ui.window import ViewerWindow
+
+    texts.load("es")
+    application = QApplication.instance() or QApplication([])
+    downloads = tmp_path / "Telegram_Desktop"
+    downloads.mkdir()
+    database = Path(connection.execute("PRAGMA database_list").fetchone()[2])
+    mover = LibraryMover(connection, library)
+    _two_groups(connection, library, mover)
+    window = ViewerWindow(downloads, tmp_path / "ui.ini", database)
+    try:
+        inactive = window.mover.fs.folder_id_for_rel("00.MODELS-Inactive")
+        monkeypatch.setattr(window_module, "pick_destination", lambda *a, **k: inactive)
+        monkeypatch.setattr(window_module, "confirm_plan", lambda preview, parent: True)
+        window.open_folder(library / "00.MODELS")
+        deadline = time.monotonic() + 10
+        while len(window.model.rows) < 3 and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.01)
+        assert not window.move_button.isEnabled()
+        window.grid.selectAll()
+        window._on_selection()
+        assert window.move_button.isEnabled()
+        entries = window.selected()
+        assert any(a.text().startswith("Mover a… (") for a in window.file_menu(entries).actions())
+
+        window.move_selected()
+        assert [p.name for p in sorted((library / "00.MODELS-Inactive").iterdir())] == ["ana", "cai", "grp"]
+        window.undo()
+        assert (library / "00.MODELS" / "ana").is_dir() and (library / "00.MODELS" / "grp" / "bea").is_dir()
+    finally:
+        window.close()

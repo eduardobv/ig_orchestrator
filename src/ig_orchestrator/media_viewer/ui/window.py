@@ -258,6 +258,12 @@ class ViewerWindow(QMainWindow):
         self.delete_button.clicked.connect(lambda _=False: self.delete_selected())
         self.delete_button.setEnabled(False)
         row.addWidget(self.delete_button)
+        self.move_button = QPushButton(t("viewer.bar.move"))
+        self.move_button.setToolTip(t("viewer.bar.move_tip"))
+        self.move_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.move_button.clicked.connect(lambda _=False: self.move_selected())
+        self.move_button.setEnabled(False)
+        row.addWidget(self.move_button)
         self.show_button = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
         self.show_button.setText(t("viewer.bar.show_only"))
         self.show_button.setToolTip(t("viewer.bar.show_only_tip"))
@@ -1062,6 +1068,7 @@ class ViewerWindow(QMainWindow):
             text = " · ".join(p for p in (text, self._summary) if p)
         self.status.setText(text)
         self.delete_button.setEnabled(self.deletable(chosen))
+        self.move_button.setEnabled(self.library_selection_movable(chosen))
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
         if self.preview.isHidden():
@@ -1510,31 +1517,43 @@ class ViewerWindow(QMainWindow):
             return False
 
     def move_to(self, path: Path) -> None:
+        self.move_many([Path(path)])
+
+    def move_selected(self) -> None:
+        self.move_many([e.path for e in self.selected()])
+
+    def library_selection_movable(self, entries: list[Entry]) -> bool:
+        """Cheap check for the button: folders of the library. ``move_many`` checks the catalog."""
+
+        return (self.mover is not None and bool(entries) and all(e.is_dir for e in entries)
+                and not self.in_downloads(entries[0].path) and not section_of(entries[0].path))
+
+    def move_many(self, paths: list[Path]) -> None:
         """Pick the destination, preview (with the change of status of the accounts) and move."""
 
-        path = Path(path)
-        if self.mover is None or not self.library_movable(path):
-            self.toast(t("viewer.move.reason.not_catalog"))
-            return
-        if reason := self.mover.blocked():
-            self._mover_error(MoveError(reason))
-            return
+        paths = [Path(p) for p in paths]
         try:
-            destination = pick_destination(path.name, lambda: self.mover.destinations(path), self.library,
+            movable = (self.mover is not None and bool(paths) and (
+                self.library_movable(paths[0]) if len(paths) == 1 else bool(self.mover.resolve(paths))))
+            if not movable:  # with several, what the catalog does not know is left out of the plan
+                self.toast(t("viewer.move.reason.not_catalog"))
+                return
+            if reason := self.mover.blocked():
+                self._mover_error(MoveError(reason))
+                return
+            what = paths[0].name if len(paths) == 1 else t("viewer.move.items", count=len(paths))
+            destination = pick_destination(what, lambda: self.mover.destinations(paths), self.library,
                                            self.new_folder, self)
-        except MoveError as exc:
-            self._mover_error(exc)
-            return
-        if destination is None:
-            return
-        try:
-            preview = self.mover.plan_move(path, destination)
+            if destination is None:
+                return
+            preview = self.mover.plan_move_many(paths, destination)
         except MoveError as exc:
             self._mover_error(exc)
             return
         if not self._run_operation(preview):
             return
-        self.toast(" · ".join((t("viewer.move.moved", name=path.name), t("viewer.delete.undo_hint"))))
+        name = paths[0].name if len(paths) == 1 else t("viewer.move.items", count=len(preview.sources))
+        self.toast(" · ".join((t("viewer.move.moved", name=name), t("viewer.delete.undo_hint"))))
         self._after_operation()
 
     def _after_operation(self) -> None:
@@ -1708,6 +1727,9 @@ class ViewerWindow(QMainWindow):
             if folders:
                 self._show_menu(menu.addMenu(t("viewer.menu.show_only")), folders)
                 self._duplicates_menu(menu.addMenu(t("viewer.menu.duplicates")), folders)
+            if self.library_selection_movable(entries):
+                menu.addSeparator()
+                menu.addAction(t("viewer.menu.move_many", count=len(entries)), self.move_selected)
             if self.deletable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
