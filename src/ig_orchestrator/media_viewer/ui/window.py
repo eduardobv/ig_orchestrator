@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import subprocess
 from dataclasses import replace
@@ -21,6 +22,7 @@ from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
                                                   section_of, section_path, section_tree, visible)
+from ig_orchestrator.library.prune import DELETE_CARD, SUBFOLDERS, is_residual
 from ig_orchestrator.media_viewer.library_trash import LibraryTrash
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
@@ -39,6 +41,7 @@ from ig_orchestrator.media_viewer.view import KIND_FILTERS, human_size
 
 SORTS = ("age", "name", "size")
 LIBRARY_REF = "lib:"  # marks the trash refs of the library
+FOLDER_REF = "dir:"  # an undo step: empty library folders removed
 
 
 class ViewerWindow(QMainWindow):
@@ -397,7 +400,22 @@ class ViewerWindow(QMainWindow):
             return False
         if self.in_downloads(entries[0].path):
             return True
-        return self.library_trash is not None and not entries[0].is_dir
+        if self.library_trash is None:
+            return False
+        return not entries[0].is_dir or self._account_folder(entries[0].path)  # ``delete`` checks all
+
+    def _account_folder(self, path: Path) -> bool:
+        """An account folder of the library, or one of its media sub-folders, with no file in it."""
+
+        self.library_trash.load_accounts()
+        account = self.library_trash.account_of(path / "_")
+        if account is None:
+            return False
+        folder = path_key(account[2])
+        if path_key(path) != folder and not (
+                path_key(path.parent) == folder and path.name.lower() in SUBFOLDERS):
+            return False
+        return not any(not is_residual(name) for _, _, names in os.walk(path) for name in names)
 
     def _set_read_only(self) -> None:
         """Without the catalog the library cannot be changed."""
@@ -840,12 +858,75 @@ class ViewerWindow(QMainWindow):
         if self.library_trash is None or any(self.in_downloads(e.path) for e in entries):
             self.toast(t("viewer.delete.read_only"))
             return
+        if all(e.is_dir for e in entries):
+            self._delete_library_folders(entries)
+            return
         if any(e.is_dir for e in entries):  # before reading anything
             self.toast(t("viewer.delete.library_folders"))
             return
         if allowed := self._confirm_library_delete(entries):
-            self._delete_with(self.library_trash, allowed, LIBRARY_REF)
+            result = self._delete_with(self.library_trash, allowed, LIBRARY_REF)
             self._reindex()
+            if result.pruned:
+                self._after_folders()
+
+    def _delete_library_folders(self, entries: list[Entry]) -> None:
+        """Empty folders: nothing goes to the trash, the operation is journaled and can be undone."""
+
+        prunes, skipped = self.library_trash.empty_folders(entries)
+        if not prunes:
+            name, reason = skipped[0]
+            self.toast(t("viewer.delete.skipped", name=name, reason=t(f"viewer.reason.{reason}")))
+            return
+        folders = [folder for prune in prunes for folder in prune.folders]
+        lines = [t("viewer.delete.folders", count=len(folders)), self._short([f"  {f}" for f in folders])]
+        lines += self._card_lines(prunes)
+        if skipped:
+            lines.append(t("viewer.delete.left", count=len(skipped)))
+        if not self.ask("\n\n".join(lines)):
+            return
+        removed, groups = self.library_trash.remove_folders(prunes)
+        if removed:
+            self._undo.append([FOLDER_REF + group for group in groups])
+            self._drop_from_view(removed, None)
+            self.toast(" · ".join((t("viewer.delete.pruned", count=len(removed)), t("viewer.delete.undo_hint"))))
+        self._show_warnings()
+        self._reindex()
+        self._after_folders()
+
+    @staticmethod
+    def _short(lines: list[str], limit: int = 8) -> str:
+        return "\n".join(lines[:limit]) + ("\n  …" if len(lines) > limit else "")
+
+    def _card_lines(self, prunes: list) -> list[str]:
+        lines = []
+        for card, key in ((DELETE_CARD, "viewer.delete.card_off"), ("keep", "viewer.delete.card_kept")):
+            if names := [f"  @{p.username}" for p in prunes if p.card == card]:
+                lines.append(t(key, count=len(names)) + "\n" + self._short(names))
+        return lines
+
+    def _show_warnings(self) -> None:
+        if warnings := self.library_trash.warnings:
+            self.toast(t("viewer.delete.folder_failed", error=warnings[0]))
+            warnings.clear()
+
+    def _after_folders(self) -> None:
+        """Library folders disappeared or came back: the tree, and the place we are standing on."""
+
+        self.reload_library()
+        if self.writable():
+            return
+        if self.category:
+            self.scope = [f for f in self.scope if section_of(f) or f.is_dir()]
+            return
+        if section_of(self.folder) or self.folder.is_dir():
+            return
+        folder = self.folder
+        while folder != self.library and not folder.is_dir() and folder.parent != folder:
+            folder = folder.parent
+        if self.pages.currentWidget() is self.large:
+            self.large.close_view()
+        self.open_folder(folder)
 
     def _confirm_library_delete(self, entries: list[Entry]) -> list[Entry]:
         """The preview of what will move and where; the files to delete, or none."""
@@ -865,10 +946,14 @@ class ViewerWindow(QMainWindow):
             lines.append(t("viewer.delete.no_id", count=len(unknown)))
         if skipped:
             lines.append(t("viewer.delete.left", count=len(skipped)))
+        if prunes := self.library_trash.preview_prunes(allowed):
+            folders = [f"  {folder}" for prune in prunes for folder in prune.folders]
+            lines.append(t("viewer.delete.will_prune", count=len(folders)) + "\n" + self._short(folders))
+            lines += self._card_lines(prunes)
         lines.append(t("viewer.delete.library_trash", path=self.library_trash.trash))
         return allowed if self.ask("\n\n".join(lines)) else []
 
-    def _delete_with(self, service: TrashService, entries: list[Entry], prefix: str) -> None:
+    def _delete_with(self, service: TrashService, entries: list[Entry], prefix: str):
         keys = {e.key for e in entries}
         rows = [r for r in (self.model.row_of(k) for k in keys) if r >= 0]
         large_open = self.pages.currentWidget() is self.large
@@ -877,10 +962,13 @@ class ViewerWindow(QMainWindow):
         result = service.delete(entries)
         if result.refs:
             self._undo.append([prefix + ref for ref in result.refs])
-            self._drop_from_view(result.deleted, min(rows) if rows else None)
+            self._drop_from_view(result.deleted + result.pruned, min(rows) if rows else None)
         elif large_open:
             self.large.show_row(self.large.row)
         self.toast(self._delete_message(result))
+        if service is self.library_trash:
+            self._show_warnings()
+        return result
 
     def _reindex(self) -> None:
         affected, self.library_trash.affected = self.library_trash.affected, set()
@@ -946,6 +1034,10 @@ class ViewerWindow(QMainWindow):
     def restore(self, refs: list[str]) -> None:
         downloads = [r for r in refs if not r.startswith(LIBRARY_REF)]
         library = [r.removeprefix(LIBRARY_REF) for r in refs if r.startswith(LIBRARY_REF)]
+        downloads = [r for r in downloads if not r.startswith(FOLDER_REF)]
+        if groups := [r.removeprefix(FOLDER_REF) for r in refs if r.startswith(FOLDER_REF)]:
+            self._restore_folders(groups)
+            return
         result = self.trash.restore(downloads)
         if library and self.library_trash is not None:
             if self.library_trash.running():
@@ -955,6 +1047,8 @@ class ViewerWindow(QMainWindow):
             result.restored += other.restored
             result.failed += other.failed
             self._reindex()
+            self._show_warnings()
+            self.reload_library()  # a restored file can bring its folder and card back
         for operation in self._undo:
             operation[:] = [r for r in operation if r not in refs]
         self._undo = [operation for operation in self._undo if operation]
@@ -969,6 +1063,21 @@ class ViewerWindow(QMainWindow):
                 self.open_folder(self.folder)
         else:
             self.refresh()
+
+    def _restore_folders(self, groups: list[str]) -> None:
+        if self.library_trash.running():
+            self.toast(t("viewer.reason.busy"))
+            return
+        done = sum(self.library_trash.undo_folders(group) for group in reversed(groups))
+        if done:
+            self.toast(t("viewer.restore.folders", count=done))
+        self._show_warnings()
+        self.reload_library()
+        if not self.writable():
+            if self.category:
+                self.show_only(self.category, self.scope)
+            else:
+                self.open_folder(self.folder)
 
     def trash_items(self) -> list:
         """Both trashes, newest first; the library ones keep their mark in the ref."""
@@ -1084,7 +1193,8 @@ class ViewerWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))
-        if downloads and path_key(path) != path_key(self.root):
+        if (downloads and path_key(path) != path_key(self.root)) or (
+                not downloads and self.library_trash is not None and self._account_folder(Path(path))):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"),
                            lambda: self.delete([Entry(Path(path), is_dir=True)]))

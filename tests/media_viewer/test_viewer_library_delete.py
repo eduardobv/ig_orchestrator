@@ -96,7 +96,7 @@ def test_delete_restore_index_and_discards(database, library) -> None:
         connection.close()
 
 
-def test_only_files_of_an_account_and_nothing_is_pruned(database, library) -> None:
+def test_only_files_of_an_account_and_emptied_folders_go(database, library) -> None:
     connection = connect(database)
     ana = library / "00.MODELS" / "ana"
     try:
@@ -111,11 +111,9 @@ def test_only_files_of_an_account_and_nothing_is_pruned(database, library) -> No
         busy = LibraryTrash(library, connection, running=lambda: True)
         assert busy.plan([Entry(ana / POST)])[1] == [(POST, BUSY)]
 
-        everything = [Entry(e.path) for folder in (ana, ana / "story") for e in scan_folder(folder) if not e.is_dir]
-        assert len(trash.delete(everything).refs) == 4
-        assert (ana / "story").is_dir() and scan_folder(ana / "story") == []
-        LibraryScanner(connection, root=str(library)).refresh_accounts([1])
-        assert _counts(connection) == (0, 0, None, 0)
+        stories = [Entry(e.path) for e in scan_folder(ana / "story")]
+        result = trash.delete(stories)
+        assert result.pruned == [ana / "story"] and not (ana / "story").exists() and ana.is_dir()
     finally:
         connection.close()
 
@@ -125,7 +123,11 @@ def test_restore_follows_a_moved_account_and_never_invents_its_folder(database, 
     ana = library / "00.MODELS" / "ana"
     try:
         trash = LibraryTrash(library, connection)
+        (ana / "extra.jpg").write_bytes(b"x")
+        _age(ana / "extra.jpg")
         first, second = (trash.delete([Entry(ana / name)]).refs for name in (POST, NEWER))
+
+        (ana / "keep").mkdir()  # an unknown folder: the account folder is never removed
 
         moved = library / "09.DELETED" / "ana"
         moved.parent.mkdir()
@@ -225,8 +227,131 @@ def test_window_deletes_in_the_library_after_confirming(database, library, tmp_p
 
         window.open_folder(library / "00.MODELS")
         wait(lambda: len(window.model.rows) == 1)
-        window.delete([window.model.rows[0]])  # a folder
+        window.delete([window.model.rows[0]])  # a folder with files
         assert (library / "00.MODELS" / "ana").is_dir() and len(asked) == 1
+
+        # every file: the folders go with them, and undoing brings files and folders back
+        ana = library / "00.MODELS" / "ana"
+        window.open_folder(ana / "story")
+        wait(lambda: len(window.model.rows) == 2)
+        window.delete(list(window.model.rows))
+        assert not (ana / "story").exists() and window.folder == ana
+        assert "quedan vacías" in asked[-1].lower()
+        window.undo()
+        assert len(scan_folder(ana / "story")) == 2
+        wait(lambda: _counts(connection)[1] == 2)
+
+        (ana / "reels").mkdir()
+        window.delete([Entry(ana / "reels", is_dir=True)])  # an empty folder, on its own
+        assert not (ana / "reels").exists()
+        window.undo()
+        assert (ana / "reels").is_dir()
         connection.close()
     finally:
         window.close()
+
+
+def _empty_account(connection, library, username: str) -> int:
+    folder = library / "00.MODELS" / username
+    for name in ("story", "tagged", ".thumb.stogram"):  # as 4K Stogram leaves them
+        (folder / name).mkdir(parents=True)
+    for name in (POST, "Thumbs.db", f"story/{STORY}"):
+        (folder / name).write_bytes(b"x")
+        _age(folder / name)
+    account_id = connection.execute(
+        "INSERT INTO catalog_accounts (username, rel_path, status_id, is_favorite, created_at, updated_at)"
+        " VALUES (?, ?, 1, 1, '', '')", (username, f"00.MODELS\\{username}")).lastrowid
+    connection.execute(
+        "INSERT INTO account_usernames (catalog_account_id, username, reason, created_at) VALUES (?, ?, 'INITIAL', '')",
+        (account_id, username))
+    connection.commit()
+    LibraryScanner(connection, root=str(library)).refresh_accounts([account_id])
+    return account_id
+
+
+def _card(connection, username: str):
+    return connection.execute("SELECT * FROM catalog_accounts WHERE username = ?", (username,)).fetchone()
+
+
+def _batch(connection, status: int) -> None:
+    connection.execute(
+        "INSERT INTO batches (id, name, schema_version, status_id, start_date, created_at, updated_at)"
+        " VALUES (1, 'b', '1', ?, '', '', '')", (status,))
+
+
+@pytest.mark.parametrize("in_batch", [False, True])
+def test_emptied_account_loses_folder_and_card_unless_in_a_batch(database, library, in_batch) -> None:
+    connection = connect(database)
+    try:
+        account_id = _empty_account(connection, library, "eva")
+        folder = library / "00.MODELS" / "eva"
+        if in_batch:
+            status = connection.execute("SELECT id FROM batch_statuses WHERE code = 'COMPLETED'").fetchone()[0]
+            row_status = connection.execute(
+                "SELECT id FROM batch_account_statuses WHERE code = 'COMPLETED'").fetchone()[0]
+            _batch(connection, status)
+            connection.execute(
+                "INSERT INTO batch_accounts (batch_id, catalog_account_id, status_id, sort_order, created_at,"
+                " updated_at) VALUES (1, ?, ?, 0, '', '')", (account_id, row_status))
+            connection.commit()
+        before = dict(_card(connection, "eva"))
+        trash = LibraryTrash(library, connection, DiscardedRepository(connection))
+        trash.load_accounts()
+        entries = [Entry(folder / POST), Entry(folder / "story" / STORY)]
+        preview = trash.preview_prunes(entries)
+        assert [p.card for p in preview] == ["keep" if in_batch else "delete"]
+        assert folder.is_dir()  # the preview touches nothing
+
+        result = trash.delete(entries)
+        assert not folder.exists() and not trash.warnings and folder in result.pruned
+        card = _card(connection, "eva")
+        if in_batch:
+            assert (card["rel_path"], card["posts_count"], card["previous_rel_path"]) == (
+                None, 0, before["rel_path"])
+        else:
+            assert card is None
+
+        assert len(trash.restore(result.refs).restored) == 2 and not trash.warnings
+        card = _card(connection, "eva")
+        assert card["id"] == account_id and card["rel_path"] == before["rel_path"] and card["is_favorite"] == 1
+        assert (folder / POST).is_file() and (folder / "story" / STORY).is_file()
+        assert connection.execute(
+            "SELECT COUNT(*) FROM account_usernames WHERE catalog_account_id = ?", (account_id,)).fetchone()[0] == 1
+    finally:
+        connection.close()
+
+
+def test_a_reused_card_id_never_receives_the_restored_files(database, library) -> None:
+    connection = connect(database)
+    try:
+        account_id = _empty_account(connection, library, "eva")
+        folder = library / "00.MODELS" / "eva"
+        trash = LibraryTrash(library, connection)
+        result = trash.delete([Entry(folder / POST), Entry(folder / "story" / STORY)])
+        other = _empty_account(connection, library, "lia")
+        assert other == account_id  # SQLite gave the id again
+
+        assert sorted(trash.restore(result.refs).failed) == sorted([POST, STORY])
+        assert not folder.exists() and trash.warnings and len(trash.items()) == 2
+    finally:
+        connection.close()
+
+
+def test_pending_batch_keeps_the_account_folder(database, library) -> None:
+    connection = connect(database)
+    try:
+        account_id = _empty_account(connection, library, "eva")
+        status = connection.execute("SELECT id FROM batch_statuses WHERE code = 'DRAFT'").fetchone()[0]
+        row_status = connection.execute("SELECT id FROM batch_account_statuses WHERE code = 'PENDING'").fetchone()[0]
+        _batch(connection, status)
+        connection.execute(
+            "INSERT INTO batch_accounts (batch_id, catalog_account_id, status_id, sort_order, created_at, updated_at)"
+            " VALUES (1, ?, ?, 0, '', '')", (account_id, row_status))
+        connection.commit()
+        folder = library / "00.MODELS" / "eva"
+        trash = LibraryTrash(library, connection)
+        trash.delete([Entry(folder / POST), Entry(folder / "story" / STORY)])
+        assert folder.is_dir() and not (folder / "story").exists()
+        assert _card(connection, "eva")["rel_path"]
+    finally:
+        connection.close()

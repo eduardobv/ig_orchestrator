@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.32.0 - feat: carpetas vacías y ficha en la biblioteca (feat-uc2-38)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Quinto y último feat de la fase F2 del visor
+
+### Añadido
+* Al borrar en la biblioteca se eliminan las carpetas que quedan vacías (`reels`, `story`, `highlights`, `tagged`, `.thumb.stogram` y la de la cuenta). La confirmación las lista antes.
+* **Eliminar** sobre una carpeta de cuenta o subcarpeta ya vacía (clic derecho, botón o `Supr`).
+* Si desaparece la carpeta de la cuenta, su **ficha se elimina**, salvo que la cuenta esté en algún lote: entonces se conserva, sin carpeta.
+* **Deshacer** y **Restaurar** recuperan carpetas y ficha.
+
+### Comportamiento
+* Pasa por `FsOperationService` (diario `fs_operations`, deshacer y recuperación). Tipos nuevos: `PRUNE_DIR`, `UNPRUNE_DIR`, `CARD_OFF`, `CARD_ON`.
+* `Thumbs.db`, `desktop.ini`, `.DS_Store` y `._*` no impiden que una carpeta cuente como vacía. Cualquier otra carpeta o fichero la mantiene.
+* La carpeta de la cuenta se conserva si tiene un lote sin terminar, datos en el almacén, cuarentena activa u otra cuenta dentro.
+* La ficha también se conserva si tiene registros de papelera de cuentas, almacén o cuarentena. Las carpetas contenedoras nunca se tocan.
+* No se restauran ficheros en una ficha distinta que haya reutilizado el número de la borrada.
+
+### Archivos
+Nuevos: `library/prune.py`, `tasks/done/v5/feat-uc2-38.md`. Modificados: `library/{fsops,fsops_plan}.py`, `media_viewer/{library_trash.py,ui/window.py}`, textos, tests, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1267 OK. Sobre una copia de dos cuentas reales y de la base: 230 ficheros borrados, una ficha conservada sin carpeta y otra eliminada; al restaurar, ficheros, carpetas y fichas iguales que al principio. No probado: `G:` real, el ratón ni carpetas abiertas en el Explorador.
+
 ## v5.31.0 - feat: borrar ficheros en la biblioteca desde el visor (feat-uc2-37)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto feat de la fase F2 del visor

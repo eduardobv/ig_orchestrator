@@ -14,6 +14,10 @@ class OpType(StrEnum):
     RMDIR = "RMDIR"  # only used to undo a MKDIR (empty folders only)
     MERGE_DIR = "MERGE_DIR"  # merge the files of src_rel into the folder dst_rel, then remove src_rel
     UNMERGE_DIR = "UNMERGE_DIR"  # undo of MERGE_DIR (uses the recorded payload)
+    PRUNE_DIR = "PRUNE_DIR"  # remove an empty account/media folder (not a catalog folder)
+    UNPRUNE_DIR = "UNPRUNE_DIR"  # undo of PRUNE_DIR
+    CARD_OFF = "CARD_OFF"  # the account folder is gone: delete or unfolder its card
+    CARD_ON = "CARD_ON"  # undo of CARD_OFF
 
 
 class OpStatus(StrEnum):

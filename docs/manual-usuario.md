@@ -407,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0; borrar en la biblioteca v5.31.0; carpetas y ficha v5.32.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia en cada disco); no mueve ni renombra.
 
@@ -425,11 +425,18 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 **Borrar en la biblioteca** (v5.31.0)
 
-* Igual que en Descargas (botón **Eliminar**, `Supr`, clic derecho), pero solo **ficheros** de carpetas de cuentas: las carpetas no se eliminan, aunque queden vacías.
+* Igual que en Descargas (botón **Eliminar**, `Supr`, clic derecho), sobre **ficheros** de carpetas de cuentas y sobre carpetas de cuenta **ya vacías**. No se borran carpetas con ficheros ni contenedoras.
 * Siempre confirma: ficheros, tamaño, cuentas y destino (`.trash\files` dentro de la biblioteca, en el mismo disco).
 * El índice, los contadores y el *último contenido* de la cuenta se actualizan solos. Lo borrado no se vuelve a descargar (si no queda otra copia).
 * **Deshacer** (`Ctrl+Z`) y **Papelera ▸ Restaurar** lo devuelven a la carpeta actual de la cuenta. **Vaciar** borra para siempre las dos papeleras.
 * No deja borrar mientras la app está moviendo carpetas de la biblioteca o renombrando.
+
+**Carpetas vacías y ficha** (v5.32.0)
+
+* Las carpetas que se quedan sin ficheros se eliminan (`reels`, `story`, `highlights`, `tagged`, `.thumb.stogram` y la de la cuenta). La confirmación las lista.
+* Sin carpeta de cuenta, la **ficha se elimina** del catálogo. Si la cuenta está en algún lote, se **conserva sin carpeta**; para volver a descargarla en un lote habrá que declararla como cuenta nueva.
+* La carpeta de la cuenta se conserva si tiene un lote sin terminar, datos en el almacén o cuarentena activa.
+* **Deshacer** y **Restaurar** recuperan carpetas y ficha. Recarga el catálogo en la app para verlo.
 
 **Abrirlo en una carpeta** (v5.30.0): desde el clic derecho de una cuenta (catálogo o lote) o de una carpeta del árbol del catálogo. Si ya está abierto, va a esa carpeta y pasa al frente; no se abre un segundo visor. Solo abre carpetas de Descargas o de la biblioteca.
 

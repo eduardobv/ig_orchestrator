@@ -27,6 +27,7 @@ from ig_orchestrator.library.fsops_plan import (
 from pathlib import Path
 
 from ig_orchestrator.library import merge as merge_module
+from ig_orchestrator.library import prune as prune_module
 from ig_orchestrator.library.paths import parent_rel, rel_key, to_abs, to_rel
 
 _LOCK = threading.Lock()  # one disk operation at a time inside the app
@@ -365,6 +366,11 @@ class FsOperationService:
         plan.affected_folders = len(directories)
         return plan
 
+    def plan_prune_account(self, account_id: int, gone: set[str] = frozenset()) -> prune_module.Prune:
+        """Emptied folders of one account and what happens to its card (feat-uc2-38)."""
+
+        return prune_module.plan_prune(self, account_id, gone)
+
     def plan_move_accounts(self, account_ids: list[int], dest_folder_id: int) -> Plan:
         """One plan for several accounts: the ones that cannot move are skipped (non-blocking notes)."""
 
@@ -436,12 +442,14 @@ class FsOperationService:
             self.conn.execute("UPDATE fs_operations SET payload = ? WHERE id = ?", (payload, op_id))
         self._set_status(op_id, OpStatus.DISK_DONE)
         self.conn.commit()
-        self._commit_db(op_id, step.op_type, step.src_rel, step.dst_rel)
+        self._commit_db(op_id, step.op_type, step.src_rel, step.dst_rel, step.payload)
         return op_id
 
-    def _commit_db(self, op_id: int, op_type: OpType, src: str | None, dst: str | None) -> None:
+    def _commit_db(
+        self, op_id: int, op_type: OpType, src: str | None, dst: str | None, payload: str | None = None
+    ) -> None:
         try:
-            self._apply_db(op_type, src, dst)
+            self._apply_db(op_type, src, dst, payload)
             self._set_status(op_id, OpStatus.COMMITTED)
             self.conn.commit()
         except Exception:
@@ -453,7 +461,18 @@ class FsOperationService:
     ) -> str | None:
         """Run the disk side of a step; returns the merge manifest for ``MERGE_DIR``."""
 
-        if op_type is OpType.MKDIR:
+        if op_type in (OpType.CARD_OFF, OpType.CARD_ON):
+            pass  # catalog only
+        elif op_type is OpType.PRUNE_DIR:
+            folder = self.abs(src)
+            with os.scandir(folder) as entries:
+                leftovers = [e.path for e in entries if not e.is_dir() and prune_module.is_residual(e.name)]
+            for leftover in leftovers:
+                os.remove(leftover)
+            os.rmdir(folder)  # fails unless it is really empty
+        elif op_type is OpType.UNPRUNE_DIR:
+            os.mkdir(self.abs(dst))
+        elif op_type is OpType.MKDIR:
             os.mkdir(self.abs(dst))
         elif op_type is OpType.RMDIR:
             os.rmdir(self.abs(src))
@@ -474,8 +493,15 @@ class FsOperationService:
         return None
 
     # -------------------------------------------------------------- DB effect
-    def _apply_db(self, op_type: OpType, src: str | None, dst: str | None) -> None:
-        if op_type is OpType.MKDIR:
+    def _apply_db(self, op_type: OpType, src: str | None, dst: str | None, payload: str | None = None) -> None:
+        if op_type in (OpType.PRUNE_DIR, OpType.UNPRUNE_DIR):
+            pass
+        elif op_type is OpType.CARD_OFF:
+            prune_module.card_off(self.conn, payload)
+        elif op_type is OpType.CARD_ON:
+            if prune_module.card_on_blocker(self.conn, payload) == "":  # idempotent on recovery
+                prune_module.card_on(self.conn, payload)
+        elif op_type is OpType.MKDIR:
             parent_id = self.ensure_folder_rows(parent_rel(dst))
             depth = len([p for p in dst.split("\\") if p])
             now = _now()
@@ -565,9 +591,11 @@ class FsOperationService:
             src, dst = row["src_rel"], row["dst_rel"]
             src_exists = bool(src) and os.path.exists(self.abs(src))
             dst_exists = bool(dst) and os.path.exists(self.abs(dst))
-            if op_type is OpType.RMDIR:
+            if op_type in (OpType.CARD_OFF, OpType.CARD_ON):
+                done = True
+            elif op_type in (OpType.RMDIR, OpType.PRUNE_DIR):
                 done = not src_exists
-            elif op_type is OpType.MKDIR:
+            elif op_type in (OpType.MKDIR, OpType.UNPRUNE_DIR):
                 done = dst_exists
             elif op_type is OpType.MERGE_DIR:
                 if src_exists and dst_exists:  # interrupted merge: finish it (it is resumable)
@@ -589,7 +617,7 @@ class FsOperationService:
                 done = dst_exists and not (src_exists and rel_key(src) != rel_key(dst))
             if done:
                 try:
-                    self._commit_db(int(row["id"]), op_type, src, dst)
+                    self._commit_db(int(row["id"]), op_type, src, dst, row["payload"])
                     messages.append(f"Completada operacion pendiente: {op_type.value} {src or ''} -> {dst or ''}")
                 except Exception as exc:  # noqa: BLE001 - reported to the user
                     self._set_status(int(row["id"]), OpStatus.FAILED, str(exc))
@@ -637,9 +665,18 @@ class FsOperationService:
                 )
                 if not ok:
                     return False, reason
-            elif op_type is OpType.RMDIR:
+            elif op_type in (OpType.RMDIR, OpType.PRUNE_DIR):
                 if os.path.exists(self.abs(row["src_rel"])):
                     return False, f"La carpeta ya existe de nuevo: {row['src_rel']}"
+                removed = {rel_key(r["src_rel"]) for r in rows if r["op_type"] == op_type.value}
+                parent = parent_rel(row["src_rel"])
+                if rel_key(parent) not in removed and not os.path.isdir(self.abs(parent)):
+                    return False, f"Ya no existe la carpeta que la contenia: {parent}"
+            elif op_type is OpType.CARD_OFF:
+                if reason := prune_module.card_on_blocker(self.conn, row["payload"]):
+                    return False, reason
+            elif op_type in (OpType.CARD_ON, OpType.UNPRUNE_DIR):
+                return False, "Deshacer una restauracion de carpeta no se puede deshacer"
             else:
                 if not os.path.exists(self.abs(row["dst_rel"])):
                     return False, f"El estado actual no coincide: falta {row['dst_rel']}"
@@ -663,6 +700,10 @@ class FsOperationService:
                     step = Step(OpType.RMDIR, row["dst_rel"], None)
                 elif op_type is OpType.RMDIR:
                     step = Step(OpType.MKDIR, None, row["src_rel"])
+                elif op_type is OpType.PRUNE_DIR:
+                    step = Step(OpType.UNPRUNE_DIR, None, row["src_rel"])
+                elif op_type is OpType.CARD_OFF:
+                    step = Step(OpType.CARD_ON, None, row["src_rel"], None, row["payload"])
                 elif op_type is OpType.MERGE_DIR:
                     step = Step(OpType.UNMERGE_DIR, row["dst_rel"], row["src_rel"], row["account_id"], row["payload"])
                 else:
