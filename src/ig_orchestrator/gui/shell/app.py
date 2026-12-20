@@ -147,6 +147,7 @@ from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
 from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.chrome_scan.scan_mode import ScanModeMixin
 from ig_orchestrator.gui.chrome.menubar import MenubarMixin
+from ig_orchestrator.gui.library.media_viewer_actions import MediaViewerMixin
 from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
 from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
 from ig_orchestrator.gui.editor.panel import EditorPanelMixin
@@ -212,6 +213,7 @@ class InstagramOrchestratorApp(
     BotCompleteMixin,
     ProblemUrlsMixin,
     MenubarMixin,
+    MediaViewerMixin,
     ToolbarMixin,
     StatusBarMixin,
     SettingsDialogMixin,
@@ -453,7 +455,15 @@ class InstagramOrchestratorApp(
             command=self._open_pull_dialog,
             tooltip=t("tooltip.pull"),
         )
-        self.pull_button.grid(row=0, column=7, padx=(0, 12))
+        self.pull_button.grid(row=0, column=7, padx=(0, 2))
+        self.media_viewer_button = icon_button(
+            top,
+            image=self.icons.get("viewer"),
+            command=self._open_media_viewer,
+            tooltip=t("tooltip.media_viewer"),
+        )
+        # Shares the column of the hidden manual-rename button.
+        self.media_viewer_button.grid(row=0, column=8, padx=(0, 12))
         ttk.Label(top, text=t("label.batch_name")).grid(row=0, column=9, sticky="w")
         self.batch_name_entry = ttk.Entry(
             top, textvariable=self.batch_name_var, width=38

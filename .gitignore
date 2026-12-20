@@ -91,3 +91,6 @@ src/ig_orchestrator/gui/static/icons/icons_black.zip
 
 # Respuestas HTML de ejemplo del bot/Instagram (ficheros de trabajo locales)
 docs/response-*.html
+
+# Disposicion guardada del visor multimedia
+data/media_viewer_ui.ini

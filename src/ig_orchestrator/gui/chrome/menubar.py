@@ -146,6 +146,9 @@ class MenubarMixin:
 
         view_menu = tk.Menu(menubar, tearoff=False)
         view_menu.add_command(label=t("menu.view.log"), command=self.log_window.toggle)
+        view_menu.add_command(
+            label=t("menu.view.media_viewer"), command=self._open_media_viewer
+        )
         view_menu.add_separator()
         view_menu.add_command(
             label=t("menu.view.catalog_list"),

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ig-orchestrator"
-version = "5.23.0"
+version = "5.24.0"
 description = "Instagram manual download orchestrator"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,6 +14,12 @@ dependencies = [
     "cryptg>=0.4.0",
     "pillow>=10.0.0",
     "opencv-python-headless>=4.8.0",
+]
+
+[project.optional-dependencies]
+viewer = [
+    "PySide6>=6.7",
+    "watchdog>=4.0.0",
 ]
 
 [tool.setuptools.packages.find]

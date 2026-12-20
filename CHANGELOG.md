@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.24.0 - feat: visor multimedia de la carpeta de descargas, solo lectura (feat-gui-70)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Primer feat de la fase F1 del visor
+
+### Añadido
+* **Ver → Visor multimedia…** y botón en la barra: abre en proceso propio (PySide6) una ventana sobre `Telegram_Desktop`: árbol con número de elementos, miniaturas o detalles, orden, filtro, búsqueda, *Ver todo junto*, vista previa, vista grande (foto con zoom, vídeo con sonido, tira) y refresco en vivo.
+* **Solo lectura**: no borra, mueve ni renombra. Lee cada fichero entero y lo cierra.
+* Dependencias **opcionales**: `requirements-viewer.txt` (extra `viewer` en `pyproject.toml`); `inst1` no necesita instalarlas. Si faltan, el menú dice cómo instalarlas.
+
+### Archivos
+Nuevos: `src/ig_orchestrator/media_viewer/`, `gui/library/media_viewer_actions.py`, `gui/shared/static/icons/viewer.png`, `requirements-viewer.txt`, `tests/media_viewer/`, `tasks/done/v5/feat-gui-70.md`. Modificados: `gui/chrome/menubar.py`, `gui/shell/app.py`, `gui/shared/icons.py`, `locales/es.json`/`en.json`, `pyproject.toml`, `.gitignore`, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1228 OK. Vista grande y miniaturas revisadas en capturas sobre una copia de parte de `Telegram_Desktop` (fotos y vídeos reales; los fotogramas llegan al reproductor) y arranque del proceso comprobado. No probado: uso a mano con ratón, sonido audible, imagen del vídeo en pantalla, pantalla completa, carpeta grande, y refresco durante un lote real.
+
 ## v5.23.0 - feat: el estado de la cuenta sigue a la carpeta donde está (feat-uc2-34)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Fase F0 del visor multimedia

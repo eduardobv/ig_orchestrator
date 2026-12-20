@@ -64,6 +64,7 @@ src/ig_orchestrator/
   orchestration/         Orquestadores y politica de reintentos.
   telegram/              Telethon (eventos + cryptg) y parser de respuestas del bot.
   filesystem/            Carpetas, watcher, clasificacion y movimiento.
+  media_viewer/          Visor multimedia (PySide6, proceso propio).
   reports/               Reporte Markdown desde SQLite.
 ```
 
@@ -275,6 +276,9 @@ La GUI local se abre con:
 ```bash
 python -m ig_orchestrator gui
 ```
+
+*Ver > Visor multimedia...* abre un visor de solo lectura de la carpeta de descargas
+(dependencias opcionales: `pip install -r requirements-viewer.txt`).
 
 El catalogo ordena primero las favoritas; despues las activas que tienen
 `account_history.field1`, agrupadas por esa ruta; a continuacion las activas

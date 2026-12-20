@@ -1,0 +1,275 @@
+"""Model of the open folder, thumbnail grid and details table."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette
+from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QListView, QStyle, QStyledItemDelegate,
+                               QTreeView)
+
+from ig_orchestrator.media_viewer.files import ROOT_ORIGIN, Entry
+from ig_orchestrator.media_viewer.texts import t
+from ig_orchestrator.media_viewer.ui.loading import Thumbnails
+from ig_orchestrator.media_viewer.ui.style import ACCENT, draw_badge, draw_folder, draw_play
+from ig_orchestrator.media_viewer.view import filter_entries, human_duration, human_size, sort_entries
+
+# (text key, sort field, width)
+COLUMNS = (
+    ("", None, 66),
+    ("viewer.col.name", "name", 260),
+    ("viewer.col.kind", "kind", 90),
+    ("viewer.col.name_date", "age", 135),
+    ("viewer.col.mtime", "mtime", 130),
+    ("viewer.col.size", "size", 75),
+    ("viewer.col.dims", "dims", 95),
+    ("viewer.col.origin", "origin", 80),
+)
+
+
+def name_date_text(entry: Entry) -> str:
+    if entry.name_date is not None:
+        return f"{entry.name_date:%Y-%m-%d %H:%M}"
+    return f"≈ {datetime.fromtimestamp(entry.age):%Y-%m-%d}" if entry.media_id else ""
+
+
+class EntryModel(QAbstractTableModel):
+    def __init__(self, thumbs: Thumbnails) -> None:
+        super().__init__()
+        self.thumbs = thumbs
+        self.entries: list[Entry] = []  # everything listed
+        self.rows: list[Entry] = []  # filtered and sorted
+        self.sort_field, self.descending = "age", True
+        self.kinds, self.text = "all", ""
+        self._row_by_key: dict[str, int] = {}
+        thumbs.changed.connect(self._on_thumbnail)
+
+    def set_entries(self, entries: list[Entry]) -> None:
+        self.entries = list(entries)
+        self.refresh()
+
+    def refresh(self) -> None:
+        self.beginResetModel()
+        self.rows = sort_entries(filter_entries(self.entries, self.kinds, self.text),
+                                 self.sort_field, self.descending,
+                                 lambda e: self.thumbs.dims.get(e.key))
+        self._row_by_key = {e.key: row for row, e in enumerate(self.rows)}
+        self.endResetModel()
+
+    def row_of(self, key: str) -> int:
+        return self._row_by_key.get(key, -1)
+
+    def rowCount(self, parent=QModelIndex()) -> int:
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()) -> int:
+        return len(COLUMNS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            key = COLUMNS[section][0]
+            return t(key) if key else ""
+        return None
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        entry = self.rows[index.row()]
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return entry.name if entry.is_dir else f"{entry.name}\n{human_size(entry.size)}"
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        column = index.column()
+        if column == 1:
+            return entry.name
+        if column == 2:
+            kind = t(f"viewer.kind.{entry.kind}")
+            return f"{kind} · {entry.extension}" if entry.extension else kind
+        if column == 3:
+            return name_date_text(entry)
+        if column == 4:
+            return f"{datetime.fromtimestamp(entry.mtime):%Y-%m-%d %H:%M}" if entry.mtime else ""
+        if column == 5:
+            return "" if entry.is_dir else human_size(entry.size)
+        if column == 6:
+            dims = self.thumbs.dims.get(entry.key)
+            return f"{dims[0]}×{dims[1]}" if dims else ""
+        if column == 7:
+            return entry.origin
+        return None
+
+    def _on_thumbnail(self, key: str) -> None:
+        row = self._row_by_key.get(key)
+        if row is not None and row < len(self.rows):
+            self.dataChanged.emit(self.index(row, 0), self.index(row, len(COLUMNS) - 1))
+
+
+class TileDelegate(QStyledItemDelegate):
+    def __init__(self, thumbs: Thumbnails, parent=None) -> None:
+        super().__init__(parent)
+        self.thumbs = thumbs
+        self.side = 220
+        self.show_names = True
+
+    def sizeHint(self, option, index) -> QSize:
+        return QSize(self.side + 8, self.side + 8 + (20 if self.show_names else 0))
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        entry = index.model().rows[index.row()]
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        cell = QRectF(option.rect).adjusted(2, 2, -2, -2)
+        area = QRectF(cell.center().x() - self.side / 2, cell.top() + 2, self.side, self.side)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(37, 99, 235, 60) if selected
+                         else option.palette.color(QPalette.ColorRole.AlternateBase))
+        painter.drawRoundedRect(cell, 6, 6)
+        self._paint_content(painter, option, area, entry)
+        if entry.origin and entry.origin != ROOT_ORIGIN:
+            draw_badge(painter, area, entry.origin, right=False)
+        if selected:
+            pen = painter.pen()
+            pen.setStyle(Qt.PenStyle.SolidLine)
+            pen.setColor(QColor(ACCENT))
+            pen.setWidth(3)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(cell, 6, 6)
+        if self.show_names:
+            painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+            name_area = QRectF(cell.left() + 4, area.bottom() + 1, cell.width() - 8, 18)
+            name = option.fontMetrics.elidedText(entry.name, Qt.TextElideMode.ElideMiddle,
+                                                 int(name_area.width()))
+            painter.drawText(name_area, Qt.AlignmentFlag.AlignCenter, name)
+        painter.restore()
+
+    def _paint_content(self, painter, option, area: QRectF, entry: Entry) -> None:
+        if entry.kind == "dir":
+            draw_folder(painter, area)
+            return
+        if entry.kind == "other":
+            self._note(painter, option, area, "📄\n" + (entry.extension.upper() or "?"))
+            return
+        pixmap = self.thumbs.get(entry, self.side)
+        if pixmap is None:
+            self._note(painter, option, area,
+                       t("viewer.no_preview") if entry.key in self.thumbs.failed else "…")
+        else:
+            size = pixmap.size().scaled(self.side, self.side, Qt.AspectRatioMode.KeepAspectRatio)
+            target = QRectF(area.center().x() - size.width() / 2, area.center().y() - size.height() / 2,
+                            size.width(), size.height())
+            painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
+        if entry.kind == "video":
+            draw_play(painter, area.center(), max(12, self.side * 0.11))
+            duration = human_duration(self.thumbs.durations.get(entry.key))
+            if duration:
+                draw_badge(painter, area, duration, right=True)
+
+    @staticmethod
+    def _note(painter, option, area: QRectF, text: str) -> None:
+        painter.setPen(option.palette.color(QPalette.ColorRole.Mid))
+        painter.drawText(area, Qt.AlignmentFlag.AlignCenter, text)
+
+
+class _DetailThumbnail(QStyledItemDelegate):
+    def __init__(self, thumbs: Thumbnails, parent=None) -> None:
+        super().__init__(parent)
+        self.thumbs = thumbs
+
+    def sizeHint(self, option, index) -> QSize:
+        return QSize(60, 56)
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        entry = index.model().rows[index.row()]
+        area = QRectF(option.rect).adjusted(3, 2, -3, -2)
+        painter.save()
+        if entry.is_dir:
+            draw_folder(painter, area)
+        elif entry.kind == "other":
+            painter.drawText(area, Qt.AlignmentFlag.AlignCenter, "📄")
+        else:
+            pixmap = self.thumbs.get(entry, 128)
+            if pixmap is not None:
+                size = pixmap.size().scaled(area.size().toSize(), Qt.AspectRatioMode.KeepAspectRatio)
+                target = QRectF(area.center().x() - size.width() / 2,
+                                area.center().y() - size.height() / 2, size.width(), size.height())
+                painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
+            if entry.kind == "video":
+                draw_play(painter, area.center(), 9)
+        painter.restore()
+
+
+class Grid(QListView):
+    zoom = Signal(int)
+
+    def __init__(self, model: EntryModel, delegate: TileDelegate) -> None:
+        super().__init__()
+        self.delegate = delegate
+        self.setModel(model)
+        self.setItemDelegate(delegate)
+        self.setViewMode(QListView.ViewMode.IconMode)
+        self.setMovement(QListView.Movement.Static)
+        self.setResizeMode(QListView.ResizeMode.Adjust)
+        self.setUniformItemSizes(True)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setSelectionRectVisible(True)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.apply_size()
+
+    def apply_size(self) -> None:
+        """Spread the columns over the whole width."""
+
+        hint = self.delegate.sizeHint(None, None)
+        width = hint.width() + 6
+        available = self.viewport().width() - 2
+        columns = max(1, available // width)
+        if self.model().rowCount() >= columns:
+            width = max(width, available // columns)
+        self.setGridSize(QSize(width, hint.height() + 6))
+        self.verticalScrollBar().setSingleStep(max(20, self.delegate.side // 3))
+
+    def resizeEvent(self, event) -> None:
+        self.apply_size()
+        super().resizeEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoom.emit(24 if event.angleDelta().y() > 0 else -24)
+            event.accept()
+        else:
+            super().wheelEvent(event)
+
+
+class Details(QTreeView):
+    def __init__(self, model: EntryModel, thumbs: Thumbnails) -> None:
+        super().__init__()
+        self.setModel(model)
+        self.setRootIsDecorated(False)
+        self.setUniformRowHeights(True)
+        self.setAlternatingRowColors(True)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setItemDelegateForColumn(0, _DetailThumbnail(thumbs, self))
+        header = self.header()
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(True)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column, (_, _, width) in enumerate(COLUMNS):
+            self.setColumnWidth(column, width)
+
+    def show_sort(self, field: str, descending: bool) -> None:
+        column = next((i for i, c in enumerate(COLUMNS) if c[1] == field), 0)
+        order = Qt.SortOrder.DescendingOrder if descending else Qt.SortOrder.AscendingOrder
+        self.header().setSortIndicator(column, order)
+
+
+def cancel_reads_on_scroll(view: QAbstractItemView, thumbs: Thumbnails) -> None:
+    """Forget pending reads while scrolling; repainting asks again for what is visible."""
+
+    timer = QTimer(view, singleShot=True, interval=60)
+    timer.timeout.connect(lambda: (thumbs.cancel(), view.viewport().update()))
+    view.verticalScrollBar().valueChanged.connect(lambda _: timer.isActive() or timer.start())

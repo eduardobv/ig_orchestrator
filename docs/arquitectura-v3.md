@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.23.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.24.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -53,6 +53,7 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | `renaming/` | Renombrado integrado (port de `sc2 --newRename`) y mover a biblioteca. | `service.py`, `planner.py`, `timeline.py`, `consult.py`, `mover.py`, `settings.py` |
 | `staging/` | Almacén y volcado verificado. | `service.py` |
 | `exchange/` | Intercambio entre instancias: manifiestos, publicar, traer, importar resultados, comparar con lote. | |
+| `media_viewer/` | Visor multimedia (v5.24.0, solo lectura). Sin Qt: `files`, `view`, `tree`, `texts`, `launch`; interfaz PySide6 en `ui/`, en **proceso propio** (`python -m ig_orchestrator.media_viewer --folder …`). No usa la base. Dependencias opcionales (`requirements-viewer.txt`). | `media_viewer/MODULE.md` |
 | `gui/` | Tkinter. `shell/app.py` compone **mixins** (la clase vive ahí; `gui/app.py` es solo un shim). Subpaquetes: `chrome` (menú/toolbar), `catalog`, `editor`, `batch_accounts`, `run` (ejecutar/renombrar), `library` (acciones de disco, escaneo, almacén, papelera…), `settings`, `shared` (i18n, helpers), `draft`. | |
 
 Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquete antes de tocarlo.
@@ -214,6 +215,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 
 | Tema | Estado |
 |---|---|
+| Visor multimedia (v5.24.0) | Solo lectura y solo la carpeta de descargas. Mientras lee un fichero (un instante), un lote no puede moverlo. Los vídeos se cargan enteros en memoria. Ordenar por dimensiones solo cuenta lo ya cargado. Pendiente: borrado y papelera, descartados en el escaneo, «Mostrar solo» y la biblioteca (`tasks/spikes/spike_media_viewer_funcional.md`). |
 | PR `v3/integration` → `master` | Abierto al cerrar la serie (v3.26.0). |
 | «Eliminar carpeta vacía» | Hecho en v3.16 (`plan_delete_empty_folder`). |
 | inst_sync (v4.18.0; dos partes desde v4.18.1) | `inst_sync/` (fuera del paquete). Parte 1 `empujar.bat` (en el PC principal, `sync.py --empujar`, destino en `destino.txt`): espeja por red `src`, `tools`, `inst_sync`, `pyproject.toml` y `requirements.txt` hacia la instancia y avisa si hace falta la parte 2 (sin tocar su Python ni su base). Parte 2 `sincronizar.bat` (en la instancia): `pip`, `sql/*.sql` y migraciones; los SQL no se ejecutan por red porque la base usa WAL. Nunca toca `.env`, `data`, `logs`, `reports`, `config`, `.venv` ni sesiones. El estado (hash de requirements, SQL aplicados, versión) vive en `inst_sync/estado.json` de la instancia. No probado en `inst1` real; el batch debe estar detenido (se pregunta, no se detecta). |

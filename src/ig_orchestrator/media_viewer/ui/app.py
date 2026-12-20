@@ -1,0 +1,21 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication
+
+from ig_orchestrator.media_viewer import texts
+from ig_orchestrator.media_viewer.ui.window import ViewerWindow
+
+
+def run(folder: Path, state_file: Path, language: str) -> int:
+    texts.load(language)
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    first_time = not state_file.exists()
+    window = ViewerWindow(folder, state_file)
+    if first_time:
+        window.showMaximized()
+    else:
+        window.show()
+    return app.exec()

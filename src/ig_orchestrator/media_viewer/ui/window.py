@@ -1,0 +1,580 @@
+"""Main window of the viewer: tree, thumbnails or details, preview and large view."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSettings, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QMenu, QPushButton, QSlider, QSplitter, QStackedWidget,
+                               QToolButton, QVBoxLayout, QWidget)
+
+from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
+from ig_orchestrator.media_viewer.texts import t
+from ig_orchestrator.media_viewer.tree import build_tree
+from ig_orchestrator.media_viewer.ui.center import (COLUMNS, Details, EntryModel, Grid, TileDelegate,
+                                                    cancel_reads_on_scroll)
+from ig_orchestrator.media_viewer.ui.large import LargeView
+from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
+from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
+from ig_orchestrator.media_viewer.ui.style import ACCENT, apply_theme
+from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
+from ig_orchestrator.media_viewer.view import KIND_FILTERS, human_size
+
+SORTS = ("age", "name", "size")
+
+
+class ViewerWindow(QMainWindow):
+    def __init__(self, root: Path, state_file: Path) -> None:
+        super().__init__()
+        self.root = Path(root)
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.state = QSettings(str(state_file), QSettings.Format.IniFormat)
+        self.dark = self._saved("dark", "0") == "1"
+        apply_theme(QApplication.instance(), self.dark)
+        self.setWindowTitle(t("viewer.title"))
+        self.resize(1400, 850)
+
+        self.folder = self.root
+        self._was_maximized = False
+        self._listing_token = 0
+        self._listing = False
+        self._changed_again = False
+        self.thumbs = Thumbnails()
+        self.model = EntryModel(self.thumbs)
+        self.lister = Loader()
+        self.lister.done.connect(self._on_listed)
+        self.tree_loader = Loader()
+        self.tree_loader.done.connect(self._on_tree)
+
+        self.tree_panel = FolderTree()
+        self.delegate = TileDelegate(self.thumbs, self)
+        self.grid = Grid(self.model, self.delegate)
+        self.details = Details(self.model, self.thumbs)
+        self.views = QStackedWidget()
+        for view in (self.grid, self.details):
+            self.views.addWidget(view)
+            cancel_reads_on_scroll(view, self.thumbs)
+        self.preview = Preview(self.thumbs)
+
+        self.crumbs = QHBoxLayout()
+        self.crumbs.setSpacing(0)
+        crumbs_holder = QWidget()
+        crumbs_holder.setLayout(self.crumbs)
+        middle = QWidget()
+        column = QVBoxLayout(middle)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.addWidget(crumbs_holder)
+        column.addWidget(self.views)
+
+        self.splitter = QSplitter()
+        for widget in (self.tree_panel, middle, self.preview):
+            self.splitter.addWidget(widget)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([300, 800, 300])
+        self.splitter.setChildrenCollapsible(False)
+
+        browser = QWidget()
+        layout = QVBoxLayout(browser)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.addLayout(self._build_bar())
+        layout.addWidget(self.splitter, 1)
+        layout.addWidget(QFrame(frameShape=QFrame.Shape.HLine))
+        layout.addLayout(self._build_status())
+
+        self.large = LargeView(self.thumbs, self.model)
+        self.pages = QStackedWidget()
+        self.pages.addWidget(browser)
+        self.pages.addWidget(self.large)
+        self.setCentralWidget(self.pages)
+
+        self._connect(browser)
+        self._restore()
+        self.watcher = FolderWatcher(self.root)
+        self.watcher.changed.connect(self.refresh)
+        self.open_folder(self.root)
+        self.reload_tree()
+
+    # -- bars --------------------------------------------------------------
+    def _build_bar(self) -> QHBoxLayout:
+        bar = QHBoxLayout()
+        bar.setSpacing(4)
+
+        def button(text, slot, checkable=False, tip=""):
+            widget = QPushButton(text)
+            widget.setCheckable(checkable)
+            widget.setToolTip(tip)
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            widget.clicked.connect(lambda checked=False: slot(checked) if checkable else slot())
+            bar.addWidget(widget)
+            return widget
+
+        def choice(options, current, slot):
+            widget = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(widget)
+            group = QActionGroup(menu)
+            for code, label in options:
+                action = QAction(label, menu, checkable=True)
+                action.setData(code)
+                action.setChecked(code == current)
+                group.addAction(action)
+                menu.addAction(action)
+            group.triggered.connect(lambda action: slot(action.data()))
+            widget.setMenu(menu)
+            bar.addWidget(widget)
+            return widget
+
+        button(t("viewer.bar.refresh"), self.reload, tip="F5")
+        self.grid_button = button(t("viewer.bar.grid"), lambda _: self.set_view(0), True)
+        self.details_button = button(t("viewer.bar.details"), lambda _: self.set_view(1), True)
+        bar.addWidget(QLabel("  " + t("viewer.bar.size")))
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(96, 512)
+        self.slider.setFixedWidth(120)
+        self.slider.setValue(int(self._saved("side", 220)))
+        bar.addWidget(self.slider)
+        self.names_box = QCheckBox(t("viewer.bar.names"))
+        self.names_box.setChecked(self._saved("names", "1") == "1")
+        bar.addWidget(self.names_box)
+
+        field = self._saved("sort", "age")
+        self.model.sort_field = field if field in SORTS else "age"
+        self.model.descending = self._saved("descending", "1") == "1"
+        self.sort_button = choice([(c, t(f"viewer.sort.{c}")) for c in SORTS],
+                                  self.model.sort_field, self.set_sort)
+        self.direction_button = button("", self.toggle_direction)
+        self.filter_button = choice([(c, t(f"viewer.filter.{c}")) for c in KIND_FILTERS],
+                                    "all", self.set_filter)
+        self.search = QLineEdit(placeholderText=t("viewer.bar.search"), clearButtonEnabled=True)
+        self.search.setMinimumWidth(170)
+        self.search.setMaximumWidth(300)
+        bar.addWidget(self.search, 1)
+        self.together_box = QCheckBox(t("viewer.bar.together"))
+        self.together_box.setToolTip(t("viewer.bar.together_tip"))
+        self.together_box.setChecked(self._saved("together", "0") == "1")
+        bar.addWidget(self.together_box)
+        bar.addStretch(1)
+        self.preview_button = button(t("viewer.preview.title"), self.set_preview, True)
+        self.dark_button = button("🌙", self.set_dark, True, t("viewer.bar.dark"))
+        self.dark_button.setChecked(self.dark)
+        self._update_bar_texts()
+        return bar
+
+    def _update_bar_texts(self) -> None:
+        field = self.model.sort_field
+        name = t(f"viewer.sort.{field}") if field in SORTS else t("viewer.sort.column")
+        self.sort_button.setText(t("viewer.bar.sort", value=name))
+        self.direction_button.setText("↓" if self.model.descending else "↑")
+        self.direction_button.setToolTip(
+            t("viewer.bar.descending" if self.model.descending else "viewer.bar.ascending"))
+        self.details.show_sort(field, self.model.descending)
+        self.filter_button.setText(t("viewer.bar.filter", value=t(f"viewer.filter.{self.model.kinds}")))
+
+    def _build_status(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        self.status = QLabel()
+        self.message = QLabel()
+        self.message.setStyleSheet(f"color:{ACCENT}; font-weight:600")
+        row.addWidget(self.status)
+        row.addWidget(self.message, 1, Qt.AlignmentFlag.AlignRight)
+        self.message_timer = QTimer(self, singleShot=True, interval=4000)
+        self.message_timer.timeout.connect(self.message.clear)
+        return row
+
+    def _connect(self, browser: QWidget) -> None:
+        self.tree_panel.folder_chosen.connect(self.open_folder)
+        self.tree_panel.tree.customContextMenuRequested.connect(self._tree_menu)
+        for view in (self.grid, self.details):
+            view.doubleClicked.connect(lambda index: self.activate(index.row()))
+            view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            view.customContextMenuRequested.connect(lambda pos, v=view: self._view_menu(v, pos))
+            view.selectionModel().selectionChanged.connect(lambda *_: self._on_selection())
+            view.selectionModel().currentChanged.connect(lambda *_: self._on_selection())
+            for keys, slot in ((Qt.Key.Key_Return, self.activate_current),
+                               (Qt.Key.Key_Enter, self.activate_current),
+                               (Qt.Key.Key_Backspace, self.go_up)):
+                QShortcut(QKeySequence(keys), view, activated=slot,
+                          context=Qt.ShortcutContext.WidgetShortcut)
+        for keys, slot in (("F5", self.reload), ("Ctrl+I", self.invert_selection)):
+            QShortcut(QKeySequence(keys), browser, activated=slot,
+                      context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.grid.zoom.connect(lambda delta: self.slider.setValue(self.slider.value() + delta))
+        self.slider.valueChanged.connect(self.set_side)
+        self.names_box.toggled.connect(self.set_names)
+        self.search.textChanged.connect(self.set_search)
+        self.together_box.toggled.connect(lambda _: self.open_folder(self.folder))
+        self.details.header().sectionClicked.connect(self.sort_by_column)
+        self.preview.open_requested.connect(self.activate_current)
+        self.large.closed.connect(self._close_large)
+        self.large.fullscreen_requested.connect(self.toggle_fullscreen)
+
+    # -- saved layout ------------------------------------------------------
+    def _saved(self, name: str, default) -> str:
+        return str(self.state.value(name, str(default)))
+
+    def _restore(self) -> None:
+        for name, restore in (("geometry", self.restoreGeometry), ("splitter", self.splitter.restoreState),
+                              ("header", self.details.header().restoreState)):
+            if (value := self.state.value(name)) is not None:
+                restore(value)
+        self.delegate.side = self.slider.value()
+        self.delegate.show_names = self.names_box.isChecked()
+        self.grid.apply_size()
+        visible = self._saved("preview", "1") == "1"
+        self.preview.setVisible(visible)
+        self.preview_button.setChecked(visible)
+        self.set_view(1 if self._saved("view", "0") == "1" else 0)
+        self._update_bar_texts()  # the saved header brings its own sort arrow
+
+    def closeEvent(self, event) -> None:
+        self.watcher.stop()
+        self.large.stop()
+        self.preview.stop()
+        self.lister.stop()
+        self.tree_loader.stop()
+        self.thumbs.stop()
+        if self.isFullScreen():
+            self.showMaximized()
+        for name, value in (("geometry", self.saveGeometry()), ("splitter", self.splitter.saveState()),
+                            ("header", self.details.header().saveState())):
+            self.state.setValue(name, value)
+        for name, value in (
+            ("side", self.slider.value()), ("names", int(self.names_box.isChecked())),
+            ("view", self.views.currentIndex()), ("preview", int(not self.preview.isHidden())),
+            ("dark", int(self.dark)), ("sort", self.model.sort_field),
+            ("descending", int(self.model.descending)), ("together", int(self.together_box.isChecked())),
+        ):
+            self.state.setValue(name, str(value))
+        self.state.sync()
+        super().closeEvent(event)
+
+    # -- listing -----------------------------------------------------------
+    def current_view(self):
+        return self.views.currentWidget()
+
+    def open_folder(self, path: Path) -> None:
+        self.thumbs.cancel()
+        self.folder = Path(path)
+        self.model.set_entries([])
+        self.tree_panel.select_path(self.folder)
+        self._update_crumbs()
+        self._list(keep=False)
+
+    def refresh(self) -> None:
+        """Something changed on disk: list again without losing the place."""
+
+        folder = self.folder
+        while folder != self.root and not folder.is_dir() and folder.parent != folder:
+            folder = folder.parent
+        if folder != self.folder:
+            if self.pages.currentWidget() is self.large:
+                self.large.close_view()
+            self.open_folder(folder)
+        elif self._listing:
+            self._changed_again = True
+        else:
+            self._list(keep=True)
+        self.reload_tree()
+
+    def reload(self) -> None:
+        self.thumbs.clear()
+        self.open_folder(self.folder)
+        self.reload_tree()
+
+    def reload_tree(self) -> None:
+        root, label = self.root, t("viewer.downloads")
+        self.tree_loader.cancel()
+        self.tree_loader.submit(None, lambda: build_tree(root, label))
+
+    def _on_tree(self, _tag, node, error) -> None:
+        if node is not None and not error:
+            self.tree_panel.fill(node)
+            self.tree_panel.select_path(self.folder)
+
+    def _list(self, keep: bool) -> None:
+        self._listing_token += 1
+        self._listing, self._changed_again = True, False
+        folder, together = self.folder, self.together_box.isChecked()
+        self.lister.cancel()
+        self.lister.submit((self._listing_token, keep), lambda: list_folder(folder, together))
+        if not keep:
+            self.status.setText(t("viewer.loading"))
+
+    def _on_listed(self, tag, entries, error) -> None:
+        token, keep = tag
+        if token != self._listing_token:
+            return
+        self._listing = False
+        if self._changed_again:
+            QTimer.singleShot(0, lambda: self._list(keep=True))
+        entries = entries or []
+        before = {e.key: e.signature for e in self.model.entries}
+        after = {e.key: e.signature for e in entries}
+        if keep and before == after:
+            return
+        for key, signature in before.items():
+            if after.get(key) != signature:
+                self.thumbs.forget(key)
+        if keep:
+            self._replace_keeping_place(entries)
+        else:
+            self.model.set_entries(entries)
+            self.grid.apply_size()
+            if not self.root.is_dir():
+                self.toast(t("viewer.missing_folder", path=self.root))
+        self._on_selection()
+        if self.pages.currentWidget() is self.large:
+            self.large.sync()
+
+    def _replace_keeping_place(self, entries: list[Entry]) -> None:
+        view = self.current_view()
+        selected = {e.key for e in self.selected()}
+        index = view.currentIndex()
+        current = self.model.rows[index.row()].key if index.isValid() else None
+        scroll = view.verticalScrollBar().value()
+        self.model.set_entries(entries)
+        self.grid.apply_size()
+        if current and (row := self.model.row_of(current)) >= 0:
+            view.selectionModel().setCurrentIndex(self.model.index(row, 0),
+                                                  QItemSelectionModel.SelectionFlag.NoUpdate)
+        self._select_keys(selected)
+        QTimer.singleShot(0, lambda: view.verticalScrollBar().setValue(scroll))
+
+    def _update_crumbs(self) -> None:
+        while self.crumbs.count():
+            widget = self.crumbs.takeAt(0).widget()
+            if widget:
+                widget.hide()
+                widget.deleteLater()
+        parts = [(t("viewer.downloads"), self.root)]
+        if self.folder.is_relative_to(self.root):
+            path = self.root
+            for name in self.folder.relative_to(self.root).parts:
+                path = path / name
+                parts.append((name, path))
+        for number, (label, path) in enumerate(parts):
+            if number:
+                self.crumbs.addWidget(QLabel("›"))
+            button = QPushButton(label, flat=True)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda _=False, p=path: self.open_folder(p))
+            self.crumbs.addWidget(button)
+        self.crumbs.addStretch(1)
+
+    # -- navigation --------------------------------------------------------
+    def go_up(self) -> None:
+        if path_key(self.folder) != path_key(self.root):
+            self.open_folder(self.folder.parent)
+
+    def activate(self, row: int) -> None:
+        if not 0 <= row < len(self.model.rows):
+            return
+        entry = self.model.rows[row]
+        if entry.is_dir:
+            self.search.clear()
+            self.open_folder(entry.path)
+            return
+        self.pages.setCurrentWidget(self.large)
+        self.large.show_row(row)
+        self.large.setFocus()
+
+    def activate_current(self) -> None:
+        self.activate(self.current_view().currentIndex().row())
+
+    def _close_large(self) -> None:
+        if self.isFullScreen():
+            self.toggle_fullscreen()
+        entry, self.large.entry = self.large.entry, None
+        self.pages.setCurrentIndex(0)
+        row = self.model.row_of(entry.key) if entry else -1
+        if row < 0:
+            row = min(self.large.row, len(self.model.rows) - 1)
+        if row >= 0:
+            index = self.model.index(row, 0)
+            self.current_view().setCurrentIndex(index)
+            self.current_view().scrollTo(index)
+        self.current_view().setFocus()
+
+    def toggle_fullscreen(self) -> None:
+        if self.isFullScreen():
+            self.showMaximized() if self._was_maximized else self.showNormal()
+        elif self.pages.currentWidget() is self.large:
+            self._was_maximized = self.isMaximized()
+            self.showFullScreen()
+
+    # -- selection ---------------------------------------------------------
+    def selected(self) -> list[Entry]:
+        rows: set[int] = set()
+        for span in self.current_view().selectionModel().selection():
+            rows.update(range(span.top(), span.bottom() + 1))
+        return [self.model.rows[r] for r in sorted(rows) if r < len(self.model.rows)]
+
+    def _select_keys(self, keys: set[str]) -> None:
+        """Select those entries, grouping contiguous rows (fast with thousands)."""
+
+        rows = sorted(r for r in (self.model.row_of(k) for k in keys) if r >= 0)
+        selection = QItemSelection()
+        start = 0
+        for i in range(1, len(rows) + 1):
+            if i == len(rows) or rows[i] != rows[i - 1] + 1:
+                selection.select(self.model.index(rows[start], 0), self.model.index(rows[i - 1], 0))
+                start = i
+        flags = QItemSelectionModel.SelectionFlag.ClearAndSelect
+        if self.current_view() is self.details:
+            flags |= QItemSelectionModel.SelectionFlag.Rows
+        self.current_view().selectionModel().select(selection, flags)
+
+    def invert_selection(self) -> None:
+        chosen = {e.key for e in self.selected()}
+        self._select_keys({e.key for e in self.model.rows} - chosen)
+        self._on_selection()
+
+    def _on_selection(self) -> None:
+        chosen = self.selected()
+        text = t("viewer.status.items", count=len(self.model.rows))
+        if chosen:
+            text += " · " + t("viewer.status.selected", count=len(chosen))
+        text += " · " + human_size(sum(e.size for e in (chosen or self.model.rows)))
+        self.status.setText(text)
+        index = self.current_view().currentIndex()
+        entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
+        if self.preview.isHidden():
+            entry = None
+        shown = self.preview.entry
+        if (entry is None) != (shown is None) or (
+                entry and (entry.key, entry.signature) != (shown.key, shown.signature)):
+            self.preview.show_entry(entry)
+
+    # -- options -----------------------------------------------------------
+    def set_view(self, number: int) -> None:
+        chosen = {e.key for e in self.selected()}
+        index = self.current_view().currentIndex()
+        self.views.setCurrentIndex(number)
+        self.grid_button.setChecked(number == 0)
+        self.details_button.setChecked(number == 1)
+        if index.isValid():
+            self.current_view().selectionModel().setCurrentIndex(
+                self.model.index(index.row(), 0), QItemSelectionModel.SelectionFlag.NoUpdate)
+        self._select_keys(chosen)
+        self._on_selection()
+
+    def set_side(self, side: int) -> None:
+        current = self.grid.currentIndex()
+        self.delegate.side = side
+        self.thumbs.cancel()
+        self.grid.apply_size()
+        self.grid.doItemsLayout()
+        if current.isValid():
+            self.grid.scrollTo(current)
+
+    def set_names(self, on: bool) -> None:
+        self.delegate.show_names = on
+        self.grid.apply_size()
+        self.grid.doItemsLayout()
+
+    def _reorder(self) -> None:
+        chosen = {e.key for e in self.selected()}
+        self.model.refresh()
+        self.grid.apply_size()
+        self._select_keys(chosen)
+        self._update_bar_texts()
+        self._on_selection()
+
+    def set_sort(self, field: str) -> None:
+        self.model.sort_field = field
+        self._reorder()
+
+    def toggle_direction(self) -> None:
+        self.model.descending = not self.model.descending
+        self._reorder()
+
+    def sort_by_column(self, column: int) -> None:
+        field = COLUMNS[column][1]
+        if field:
+            header = self.details.header()
+            self.model.sort_field = field
+            self.model.descending = header.sortIndicatorOrder() == Qt.SortOrder.DescendingOrder
+        self._reorder()
+
+    def set_filter(self, kinds: str) -> None:
+        self.model.kinds = kinds
+        self._reorder()
+
+    def set_search(self, text: str) -> None:
+        self.model.text = text
+        self._reorder()
+
+    def set_preview(self, visible: bool) -> None:
+        self.preview.setVisible(visible)
+        self.preview.entry = None
+        self._on_selection()
+
+    def set_dark(self, dark: bool) -> None:
+        self.dark = dark
+        apply_theme(QApplication.instance(), dark)
+
+    # -- context menus (read only) ------------------------------------------
+    def toast(self, text: str) -> None:
+        self.message.setText(text)
+        self.message_timer.start()
+
+    def copy(self, text: str) -> None:
+        QApplication.clipboard().setText(text)
+        self.toast(t("viewer.copied"))
+
+    def show_in_explorer(self, path: Path) -> None:
+        if not path.exists():
+            self.toast(t("viewer.gone"))
+            return
+        arguments = ["explorer", str(path)] if path.is_dir() else ["explorer", "/select,", str(path)]
+        subprocess.Popen(arguments)  # noqa: S603 - Windows only app
+
+    def folder_menu(self, path: Path) -> QMenu:
+        menu = QMenu(self)
+        menu.addAction(t("viewer.menu.open"), lambda: self.open_folder(path))
+        menu.addSeparator()
+        menu.addAction(t("viewer.menu.copy_path"), lambda: self.copy(str(path)))
+        menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(path))
+        return menu
+
+    def file_menu(self, entries: list[Entry]) -> QMenu:
+        menu = QMenu(self)
+        entry = entries[0]
+        if len(entries) > 1:
+            first = next((e for e in entries if not e.is_dir), entry)
+            menu.addAction(t("viewer.menu.view_many", count=len(entries)),
+                           lambda: self.activate(self.model.row_of(first.key)))
+            menu.addAction(t("viewer.menu.copy_paths"),
+                           lambda: self.copy("\n".join(str(e.path) for e in entries)))
+            return menu
+        menu.addAction(t("viewer.menu.view"), self.activate_current)
+        menu.addAction(t("viewer.menu.fullscreen"),
+                       lambda: (self.activate_current(), self.toggle_fullscreen()))
+        menu.addSeparator()
+        copy = menu.addMenu(t("viewer.menu.copy"))
+        copy.addAction(t("viewer.info.name"), lambda: self.copy(entry.name))
+        copy.addAction(t("viewer.info.path"), lambda: self.copy(str(entry.path)))
+        copy.addAction(t("viewer.info.media_id"), lambda: self.copy(entry.media_id)).setEnabled(
+            bool(entry.media_id))
+        menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(entry.path))
+        return menu
+
+    def _view_menu(self, view, position) -> None:
+        index = view.indexAt(position)
+        if not index.isValid():
+            return
+        entry = self.model.rows[index.row()]
+        if entry.key not in {e.key for e in self.selected()}:
+            view.setCurrentIndex(index)
+        entries = self.selected() or [entry]
+        menu = (self.folder_menu(entry.path) if len(entries) == 1 and entry.is_dir
+                else self.file_menu(entries))
+        menu.exec(view.viewport().mapToGlobal(position))
+
+    def _tree_menu(self, position) -> None:
+        item = self.tree_panel.tree.itemAt(position)
+        if item is not None:
+            self.folder_menu(item.data(0, PATH_ROLE)).exec(
+                self.tree_panel.tree.viewport().mapToGlobal(position))

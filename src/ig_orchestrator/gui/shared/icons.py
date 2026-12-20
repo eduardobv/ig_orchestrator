@@ -15,6 +15,7 @@ def _resource_root() -> Path:
 _ICON_DIR = _resource_root() / "static" / "icons"
 
 _ICON_FILES = {
+    "viewer": "viewer.png",
     "new": "new.png",
     "save": "save.png",
     "folder-open": "folder-open.png",

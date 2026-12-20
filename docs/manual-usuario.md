@@ -26,7 +26,7 @@ Estados de una cuenta: **Activa**, **Inactiva**, **Oculta (Disabled)**, **Cambia
 
 | Zona | Contenido |
 |---|---|
-| Barra de botones (iconos) | Nuevo lote, Registrar/actualizar, Lotes/ejecuciones, Ejecutar/Pausar/Reanudar (**un solo botón**: ▶ en reposo, ⏸ mientras corre el lote, ▶ al reanudar), Detener, Renombrar, Organizar stories y Traer carpetas de otra instancia (*pull*). *Renombrar manual* ya no está en la botonera: solo en *Lote → Renombrar manual*. Mismos atajos que los menús; cada icono tiene tooltip. |
+| Barra de botones (iconos) | Nuevo lote, Registrar/actualizar, Lotes/ejecuciones, Ejecutar/Pausar/Reanudar (**un solo botón**: ▶ en reposo, ⏸ mientras corre el lote, ▶ al reanudar), Detener, Renombrar, Organizar stories y Traer carpetas de otra instancia (*pull*) y Visor multimedia (v5.24.0). *Renombrar manual* ya no está en la botonera: solo en *Lote → Renombrar manual*. Mismos atajos que los menús; cada icono tiene tooltip. |
 | **Catálogo** (izquierda) | En vista árbol, botón de menú **Carpetas: …** (desde v4.34.0; sustituye a las casillas Deleted / Inactive). Modos: *Normal* (oculta `-Deleted` y `-Inactive`, por defecto), *+ Deleted*, *+ Inactive*, *+ Ambas*, y para repasar: *Solo Deleted*, *Solo Inactive*, *Solo Deleted + Inactive*. Si el modo no es Normal, el botón se resalta en rojo y negrita. Solo afecta al árbol: la búsqueda lo ignora y los selectores de carpeta siguen mostrándolo todo. También está como submenú «Carpetas» en el clic derecho de una carpeta. Se recuerda entre sesiones. Filtro de búsqueda, botón pegar, cambio lista/árbol. Al refrescarse, el árbol conserva las carpetas expandidas y el scroll. Clic derecho: ver §5. El campo del filtro solo admite caracteres de username (v4.47.0: no se pueden escribir ni pegar enlaces). El filtro busca por **username** (parte del nombre) o por **Owner ID**: pega el número (≥5 dígitos) de la página de Instagram y se muestra la cuenta cuyo Owner ID coincide exactamente, **entre todas las cuentas, también archivadas y eliminadas** aunque la vista no las muestre; el árbol abre su carpeta y la selecciona, y la barra de estado indica usuario y estado. Si no hay coincidencia, no pasa nada (los números no se toman como username). |
 | **Modo scan** (v5.5.0) | Casilla justo debajo de *Modo fácil*, apagada al arrancar. Activa: cada cuenta que selecciones en el catálogo (lista o árbol, con clic, Mayús/Ctrl+clic o teclado) se **añade a las cuentas preparadas** (fondo azul; el texto de la casilla muestra cuántas) y las selecciones se acumulan. Después *Escaneo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas (en vez de la selección actual). Ctrl+clic sobre una preparada la quita; el clic derecho del catálogo tiene **Añadir al scan** y **Quitar del scan** para las cuentas seleccionadas (v5.8.0). Se desactiva: al desmarcarla (avisa si hay cuentas preparadas, que se pierden), al cargar un lote (avisa; excepto el creado desde esa ventana) y al terminar de ejecutarse el lote creado con las cuentas preparadas. |
 | **Modo fácil** (v4.42.0) | Casilla a la derecha de la barra superior, apagada al arrancar (no se recuerda entre sesiones). Activa: pasar el cursor sobre ciertos botones y casillas **del editor** los activa; el resto de la aplicación (incluidos modales) no reacciona. Por defecto: botones *Pegar/Agregar* y *Agregar/Actualizar* y casilla *Stories*; se cambia en *Configuración → Modo fácil* (v4.43.0). En el catálogo, un clic abre la cuenta en el navegador o pliega/despliega la carpeta; el clic derecho no cambia; Ctrl/Shift+clic y arrastrar siguen igual. Los campos de texto solo reciben foco con clic. |
@@ -52,6 +52,7 @@ La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Bib
 | Ejecutar, parar, pausar o reiniciar el lote; ver stories e informe | **Lote** |
 | Renombrar descargas (manual, selectivo, pendientes) | **Lote ▸ Renombrar ▸** |
 | Traer/publicar descargas entre instancias, almacén de volcado | **Lote ▸ Intercambio y almacén ▸** |
+| Ver las descargas (fotos y vídeos) | **Ver ▸ Visor multimedia…** |
 | Abrir, marcar o cambiar de estado la cuenta seleccionada | **Catálogo** |
 | Marcar cuentas eliminadas de Instagram | **Catálogo ▸ Cuentas eliminadas de Instagram ▸** |
 | Sincronizar con el disco; escanear en Chrome; feed «Para ti» | **Escaneo** |
@@ -84,6 +85,7 @@ La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Bib
 | Opción | Qué hace |
 |---|---|
 | **Estado de ejecución…** | Abre/oculta la ventana de log. |
+| **Visor multimedia…** (v5.24.0) | Abre el visor de la carpeta de descargas (§7b). También con su botón de la barra. |
 | **Catálogo en lista / en árbol** | Cambia la vista del catálogo. El **árbol** es necesario para las acciones sobre carpetas, selección múltiple y arrastrar. |
 | **Mostrar biblioteca completa (archivadas)** | Incluye las cuentas archivadas (p. ej. importadas sin lote). Viene marcada por defecto y la app **recuerda** tu elección entre sesiones. |
 
@@ -400,6 +402,23 @@ Con G: conectada, mueve las carpetas que se renombraron mientras no estaba. Nunc
 Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*, *Falta*) y estado. **Actualizar**, **Volcar seleccionadas**, **Volcar todo**, **Quitar volcadas de la lista**. Copia, verifica el tamaño y solo entonces borra del almacén; reanudable.
 
 ---
+
+## 7b. Visor multimedia (v5.24.0)
+
+**Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`). Se puede usar mientras corre un lote o un escaneo. **Solo mira**: no borra, mueve ni renombra (el borrado y la papelera son el siguiente paso).
+
+| Zona | Qué hace |
+|---|---|
+| Árbol (izquierda) | *Descargas* y sus subcarpetas con el número de elementos; buscador. |
+| Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
+| Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
+| Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
+| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*. Carpeta: *Abrir*, *Copiar ruta*, *Abrir en el Explorador*. |
+| Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
+
+La lista se actualiza sola cuando llegan o se mueven ficheros, sin perder la posición. Recuerda tamaño de ventana y opciones (`data/media_viewer_ui.ini`).
+
+**Instalación** (solo donde se use): `.venv\Scripts\python -m pip install -r requirements-viewer.txt`. Si el visor no arranca, el detalle queda en `data/media_viewer.log`.
 
 ## 8. Sincronizar con el disco, índice, hallazgos y operaciones
 

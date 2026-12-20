@@ -1,0 +1,18 @@
+# Módulo: media_viewer
+
+Visor multimedia (feat-gui-70). **Solo lectura**: nada aquí escribe, mueve ni borra ficheros de descargas, ni abre la base.
+
+| Fichero | Contenido |
+|---|---|
+| `files.py` | `Entry`, tipos, media id, fechas, `list_folder` (con *Ver todo junto*). Ignora residuales del sistema |
+| `view.py` | Filtro, orden y formatos |
+| `tree.py` | Árbol de carpetas con contadores |
+| `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
+| `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
+| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `watch`, `style` |
+
+Reglas:
+* Los módulos fuera de `ui/` no importan Qt (se prueban sin PySide6).
+* Ficheros: leer entero y cerrar; los vídeos se reproducen desde memoria. Así un lote puede moverlos.
+* El disco no se lee en el hilo de la interfaz (`ui/loading.Loader`), salvo comprobar si una carpeta existe.
+* `ig_orchestrator.gui` no se importa aquí: su `__init__` carga toda la app Tk.

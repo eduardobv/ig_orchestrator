@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v5.23.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v5.24.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **Instancias:** PC1 (principal, único con `G:`) e `inst1` (servidor tipo «nube», sin `G:`): ejecuta lotes/procesos con el PC apagado o sin supervisión. Meta a largo plazo: que `inst1` también escanee y descargue, y que PC1 traiga archivos y lotes para verlos y depurarlos **antes** de renombrar o tratarlos. Diseña lo nuevo pensando en ese flujo.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
@@ -69,6 +69,7 @@ Cada `batch_name` se importa una sola vez; una ejecución interrumpida se retoma
 | `src/ig_orchestrator/staging/`, `library/`, `exchange/` | Almacén/volcado, biblioteca, intercambio entre instancias |
 | `src/ig_orchestrator/gui/` (+ subpaquetes) | Reglas de GUI, manual, reinicio de lote, informe de ejecución |
 | `userscript/` | Script de Tampermonkey (`tampermonkey-save-url.js`): mapa del código, runner de jobs, botones, historial y pruebas Node |
+| `src/ig_orchestrator/media_viewer/` | Visor multimedia (PySide6, proceso propio) |
 | `src/ig_orchestrator/chrome_scan/` | Escaneo desde Chrome: contrato job/resultado, reparto GUI/script, filtrado contra `media_index` |
 | `inst_sync/` | Replicar el código en otra instancia |
 
