@@ -108,6 +108,15 @@ Reglas de desempate:
 
 Al terminar un feat o fix: código + tests (`python -m pytest -q`) + documentación completa en el **mismo** commit + commit + tag. El checklist exacto (archivos de versión, documentos, formato de commit) está en la skill `cerrar-cambio` (`.claude/skills/cerrar-cambio/SKILL.md`); cárgala al empezar a cerrar. Resumen de documentación (revisar siempre, aunque no cambie): `CHANGELOG.md`, `docs/manual-usuario.md` (siempre que cambie un menú, modal, botón o ajuste de la GUI), `docs/tutorial-v5.md` (feats de la serie v5; `tutorial-v3.md` solo para v3/v4), `docs/arquitectura-v3.md`, `MODULE.md` / `CLAUDE.md` del paquete, `README.md` si cambia lo visible. `AGENTS.md`/`Agents.md` los mantiene el usuario (no editar salvo petición).
 
+**Avance de las fases (obligatorio):** si el trabajo tiene varias fases o feats (p. ej. F2b del visor), al terminar cada fase o feat el mensaje final incluye una tabla **completa de toda la serie** (todas las fases, F0, F1, F2, F2b… hasta la última, también las no empezadas y las sin partir en feats), con una fila por feat y una casilla por fase, además de actualizar el avance en el documento de la serie. Formato (✅ hecho, 🔶 en curso, ⬜ pendiente; las fases sin partir van en una sola fila):
+
+| | Fase | Feat | Qué entrega | Versión |
+|---|---|---|---|---|
+| ✅ | F0 | `feat-xxx-1` | … | v5.x.0 |
+| 🔶 | F1 | `feat-xxx-2` | … | v5.x.0 |
+| ⬜ | F1 | `feat-xxx-3` | … | pendiente |
+| ⬜ | F2 | (sin partir) | … | pendiente |
+
 Nombres: cada feat es `feat-<área>-<n>` (áreas: `uc1` renombrado, `uc2` catálogo/carpetas, `uc3` sincronización, `uc4` instancias, `uc5` sin G:, `uc6` almacén, `run` ejecución, `gui` interfaz; `problemN` para puntuales), con `n` = siguiente libre del área. Los fix no crean feat nuevo: anotan el cambio en el `feat-*.md` del feat que corrigen.
 
 ## Seguridad

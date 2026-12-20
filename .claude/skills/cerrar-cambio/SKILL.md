@@ -36,6 +36,10 @@ Siguiente versión: feat → minor (`v4.18.1` → `v4.19.0`); fix → patch (`v4
 
 `git status` y `git diff --stat`: nada de `.env`, `*.session*`, bases `data/*.sqlite*` ni secretos. No incluyas archivos ajenos al cambio (p. ej. `data/orchestrator_gui.sqlite.bak_*`).
 
+## 4b. Avance de la serie
+
+Si el feat es parte de varias fases o feats, en el mensaje final muestra la tabla de avance **completa de la serie** (todas las fases, también las no empezadas; ✅ hecho con versión, 🔶 en curso, ⬜ pendiente) y actualiza el avance en el documento de la serie (p. ej. apartado 12 del spike). Formato en `CLAUDE.md`, «Avance de las fases».
+
 ## 5. Commit y tag (solo si no se pidió revisar antes)
 
 ```bash
