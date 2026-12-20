@@ -243,50 +243,58 @@ class CatalogPanelMixin:
         menu.add_command(label="Abrir", command=self._open_catalog_account)
         menu.add_command(label=t("card.menu"), command=self._catalog_edit_card)
         menu.add_separator()
-        # 2. Marks (do not change the state)
-        menu.add_command(
+        # 2. Sub-menus by topic: marks, state, folder, scan
+        marks_menu = tk.Menu(menu, tearoff=False)
+        marks_menu.add_command(
             label="Favorito", command=lambda: self._set_catalog_account_favorite(True)
         )
-        menu.add_command(
+        marks_menu.add_command(
             label="Quitar favorito",
             command=lambda: self._set_catalog_account_favorite(False),
         )
-        menu.add_command(
+        marks_menu.add_separator()
+        marks_menu.add_command(
             label=t("private.mark"), command=lambda: self._set_catalog_account_private(True)
         )
-        menu.add_command(
+        marks_menu.add_command(
             label=t("private.unmark"), command=lambda: self._set_catalog_account_private(False)
         )
-        menu.add_separator()
-        # 3. State of the account
-        menu.add_command(label="Activar", command=self._enable_catalog_account)
-        menu.add_command(label="Inactivo", command=self._set_catalog_account_inactive)
-        menu.add_command(label=t("menu.catalog.delete"), command=self._disable_catalog_account)
-        menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
-        menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
-        menu.add_command(label=t("quar.menu.add"), command=self._catalog_quarantine_account)
-        menu.add_separator()
-        # 4. Its folder on disk
-        menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
-        menu.add_command(label=t("card.copy_path"), command=self._catalog_copy_path)
-        preview_menu = tk.Menu(menu, tearoff=False)
+        menu.add_cascade(label=t("ctx.catalog.marks"), menu=marks_menu)
+        state_menu = tk.Menu(menu, tearoff=False)
+        state_menu.add_command(label="Activar", command=self._enable_catalog_account)
+        state_menu.add_command(label="Inactivo", command=self._set_catalog_account_inactive)
+        state_menu.add_command(label=t("menu.catalog.delete"), command=self._disable_catalog_account)
+        state_menu.add_separator()
+        state_menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
+        state_menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
+        state_menu.add_separator()
+        state_menu.add_command(label=t("quar.menu.add"), command=self._catalog_quarantine_account)
+        menu.add_cascade(label=t("ctx.catalog.state"), menu=state_menu)
+        folder_menu = tk.Menu(menu, tearoff=False)
+        folder_menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
+        folder_menu.add_command(label=t("card.copy_path"), command=self._catalog_copy_path)
+        preview_menu = tk.Menu(folder_menu, tearoff=False)
         preview_menu.add_command(label=t("preview.last_post"), command=lambda: self._catalog_preview("post"))
         preview_menu.add_command(label=t("preview.last_reel"), command=lambda: self._catalog_preview("reel"))
-        menu.add_cascade(label=t("preview.menu"), menu=preview_menu)
-        menu.add_command(label=t("fsops.move_account"), command=self._catalog_move_selected)
-        self._catalog_move_menu_index = menu.index("end")
-        menu.add_separator()
-        # 5. Maintenance
-        menu.add_command(label=t("scan.account"), command=self._sync_account)
-        menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
-        menu.add_command(
+        folder_menu.add_cascade(label=t("preview.menu"), menu=preview_menu)
+        folder_menu.add_separator()
+        folder_menu.add_command(label=t("fsops.move_account"), command=self._catalog_move_selected)
+        # (menu, index) of the entry whose label says "all" with several accounts selected.
+        self._catalog_move_menu_entry = (folder_menu, folder_menu.index("end"))
+        menu.add_cascade(label=t("ctx.catalog.folder"), menu=folder_menu)
+        scan_menu = tk.Menu(menu, tearoff=False)
+        scan_menu.add_command(label=t("scan.account"), command=self._sync_account)
+        scan_menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        scan_menu.add_command(
             label=t("chrome.verify_recent"), command=lambda: self._chrome_scan_prepare(recent_check=48)
         )
-        menu.add_command(label=t("scan_mode.menu_add"), command=self._scan_mode_menu_add)  # feat-gui-55
-        menu.add_command(label=t("scan_mode.menu_remove"), command=self._scan_mode_menu_remove)
+        scan_menu.add_separator()
+        scan_menu.add_command(label=t("scan_mode.menu_add"), command=self._scan_mode_menu_add)  # feat-gui-55
+        scan_menu.add_command(label=t("scan_mode.menu_remove"), command=self._scan_mode_menu_remove)
+        menu.add_cascade(label=t("ctx.catalog.scan"), menu=scan_menu)
         menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
         menu.add_separator()
-        # 6. Destructive, on its own
+        # 3. Destructive, on its own
         menu.add_command(label=t("trash.delete"), command=self._catalog_delete_to_trash)
         menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
 
@@ -726,7 +734,8 @@ class CatalogPanelMixin:
 
         count = len(self._selected_catalog_usernames())
         label = t("fsops.move_all", count=count) if count > 1 else t("fsops.move_account")
-        self.catalog_menu.entryconfigure(self._catalog_move_menu_index, label=label)
+        move_menu, move_index = self._catalog_move_menu_entry
+        move_menu.entryconfigure(move_index, label=label)
 
     def _selected_catalog_username(self) -> str | None:
         if getattr(self, "catalog_view_mode", "list") == "tree":

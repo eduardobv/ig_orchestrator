@@ -52,7 +52,7 @@ def run_import_in_thread(
 
 
 class LibraryImportMixin:
-    """Mixin: Catálogo → Importar desde bdsc1…"""
+    """Mixin: Biblioteca → Importar desde bdsc1…"""
 
     def _open_library_import(self) -> None:
         existing = getattr(self, "_library_import_window", None)

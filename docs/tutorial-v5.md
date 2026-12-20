@@ -47,7 +47,7 @@ Tú solo eliges qué cuentas escanear, dejas Chrome trabajando y luego ejecutas 
 2. Crea un script nuevo y pega el contenido de `userscript/tampermonkey-save-url.js` (versión que figura en su cabecera `@version`; desde v5.3.0, **3.6.0**). Guarda.
 3. En Tampermonkey > Configuración, **Modo de descarga = «Browser API»** (para que las stories se guarden en subcarpetas).
 4. Abre instagram.com con tu sesión iniciada. Arriba a la derecha aparece el interruptor **Automatic**: actívalo. Verás cuatro botones: **▶ Escanear**, **🔌 Conectar**, **↻ Reanudar**, **🛑 Parar**.
-5. En la app, conviene que el índice de disco esté al día: **Catálogo > Sincronizar con el disco** (la app avisa si una cuenta lleva más de 7 días sin indexar).
+5. En la app, conviene que el índice de disco esté al día: **Escaneo > Sincronizar con el disco** (la app avisa si una cuenta lleva más de 7 días sin indexar).
 
 ### 1.2 Elegir qué cuentas escanear
 
@@ -57,7 +57,7 @@ Tienes tres formas de abrir el diálogo **Preparar escaneo en Chrome**:
 |---|---|
 | Una carpeta entera (con sus subcarpetas) | Catálogo en modo **árbol** > clic derecho en la carpeta > **Preparar escaneo en Chrome…** |
 | Una o varias cuentas (1, 2, 20…) | Selecciónalas en el catálogo, en **lista o árbol**, con Ctrl+clic / Mayús+clic > clic derecho > **Preparar escaneo en Chrome…** (la lista admite selección múltiple desde v5.3.0) |
-| **Todas mis favoritas** | Menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…** (sin seleccionar nada; ver [feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510)) |
+| **Todas mis favoritas** | Menú superior **Escaneo > Preparar escaneo en Chrome (favoritos)…** (sin seleccionar nada; ver [feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510)) |
 
 Solo entran cuentas **activas**, fuera de `07.QUARANTINE` y de carpetas `-Deleted`/`-Inactive`, y **con ficheros en disco** (sin ficheros no hay «corte» desde el que buscar lo nuevo; esas se listan como omitidas).
 
@@ -122,12 +122,12 @@ Si algo se interrumpe:
 
 **Para qué:** revisar de una vez todas las cuentas marcadas como **Favorito**, sin seleccionarlas una a una y sin el límite de 50 cuentas por job.
 
-**Dónde:** menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…**. Funciona igual con el catálogo en modo lista o árbol, y no depende de lo que tengas seleccionado.
+**Dónde:** menú superior **Escaneo > Preparar escaneo en Chrome (favoritos)…**. Funciona igual con el catálogo en modo lista o árbol, y no depende de lo que tengas seleccionado.
 
 **Paso a paso:**
 
 1. Marca tus cuentas como favoritas (clic derecho en la cuenta > **Favorito**, o en su ficha).
-2. **Catálogo > Preparar escaneo en Chrome (favoritos)…**.
+2. **Escaneo > Preparar escaneo en Chrome (favoritos)…**.
 3. El diálogo se abre con todas las favoritas escaneables. Arriba pone *«Origen: todas las cuentas favoritas (N); sin el tope de 50, el máximo es el número de favoritas.»* y debajo *«N cuentas candidatas · tope N por job»*.
 4. *Tope de cuentas (1–N)* viene con N: entran **todas**. Si quieres menos, bájalo (entran las primeras por carpeta y nombre; el resto sale en «quedan fuera por el tope»). No se puede subir por encima de N.
 5. Ajusta like, stories, verificar últimos y velocidad como en cualquier escaneo, y sigue con **Iniciar y esperar a Chrome** (o **Generar y copiar job**).
@@ -168,7 +168,7 @@ Si algo se interrumpe:
 | Estado | Qué significa | Qué hacer |
 |---|---|---|
 | **✔ Sincronización correcta** (verde) | Todas releídas. El aviso desaparece y la lista de candidatas se recalcula. | Seguir con *Iniciar y esperar a Chrome*. |
-| **⚠ Terminada con avisos** (naranja) | Alguna sigue desfasada: su carpeta no está en disco o no se pudo leer. Lista las cuentas. | Revisar *Catálogo > Sincronizar con el disco > Hallazgos de sincronización…* (carpeta movida o borrada), comprobar `G:` y volver a pulsar. O escanear igualmente. |
+| **⚠ Terminada con avisos** (naranja) | Alguna sigue desfasada: su carpeta no está en disco o no se pudo leer. Lista las cuentas. | Revisar *Escaneo > Sincronizar con el disco > Hallazgos de sincronización…* (carpeta movida o borrada), comprobar `G:` y volver a pulsar. O escanear igualmente. |
 | **✖ Falló** (rojo) | No se pudo sincronizar, con el motivo. | `G:` no disponible → conéctala y reintenta. Otra sincronización en marcha → espera a que acabe. Lote ejecutándose → espera o detenlo. Otro error → mira la consola y reintenta. |
 | **■ Detenida** (naranja) | La paraste: dice cuántas se releyeron. | Pulsa otra vez para terminar las que faltan. |
 
@@ -191,8 +191,8 @@ Si algo se interrumpe:
 |---|---|
 | Una carpeta contenedora | Catálogo en **árbol** > clic derecho en la carpeta > **Preparar escaneo en Chrome…** |
 | Cuentas sueltas (1, 2, 10, 20…) | Selecciónalas con **Ctrl+clic / Mayús+clic** en la **lista** o en el **árbol** > clic derecho > **Preparar escaneo en Chrome…** |
-| Todas las favoritas | **Catálogo > Preparar escaneo en Chrome (favoritos)…** |
-| Retomar un escaneo parado | **Catálogo > Escaneos de Chrome guardados…** > doble clic (o **Abrir**) |
+| Todas las favoritas | **Escaneo > Preparar escaneo en Chrome (favoritos)…** |
+| Retomar un escaneo parado | **Escaneo > Escaneos de Chrome guardados…** > doble clic (o **Abrir**) |
 
 ### La tabla
 
@@ -222,14 +222,14 @@ Todo (progreso, fallos, éxito, lote creado) sale en la **zona de estado de la p
 1. Durante el escaneo, en Chrome pulsa **🛑 Parar** (script **3.6.0**). Chrome envía a la app lo escaneado; la cuenta que estaba a medias vuelve a *Pendiente*.
 2. La tabla se actualiza: *■ Escaneo detenido (user_stop)…* y cuántas quedan pendientes.
 3. En **Lote con lo escaneado** pulsa **Crear lote** (el nombre se propone solo; la casilla *Guardar los owner id nuevos que vio Chrome* sustituye a la antigua pregunta). Las cuentas añadidas muestran el lote en la columna **Lote**. **Abrir lote** lo carga en la ventana principal.
-4. Cuando quieras seguir: en la misma ventana pulsa **Iniciar y esperar a Chrome**, o más tarde **Catálogo > Escaneos de Chrome guardados…** > **Abrir**: verás las escaneadas y las pendientes (marcadas) y el botón **Continuar con las marcadas**. Se genera un job nuevo (`<id>-r2`, `-r3`…) solo con las marcadas, con el corte recalculado.
+4. Cuando quieras seguir: en la misma ventana pulsa **Iniciar y esperar a Chrome**, o más tarde **Escaneo > Escaneos de Chrome guardados…** > **Abrir**: verás las escaneadas y las pendientes (marcadas) y el botón **Continuar con las marcadas**. Se genera un job nuevo (`<id>-r2`, `-r3`…) solo con las marcadas, con el corte recalculado.
 5. Al crear otro lote del mismo escaneo, solo entran las cuentas escaneadas que aún no tienen lote.
 
 Además: cada cuenta se guarda en la base **en cuanto Chrome la termina** (aunque la tabla solo se redibuja al final), así que si el puente se cae o pulsas **Detener el puente** en la app, lo escaneado no se pierde. Para que Chrome entregue también la cuenta en curso, para desde Chrome.
 
 ### Escaneos guardados
 
-**Catálogo > Escaneos de Chrome guardados…** lista cada escaneo con su origen, estado (*Preparado, En curso, Detenido, Terminado*), cuentas, escaneadas, pendientes y en lote. **Abrir** (o doble clic) lo muestra; **Borrar** elimina solo su tabla (no toca lotes ni stories). Un escaneo se guarda al pulsar *Iniciar y esperar a Chrome* o *Generar y copiar job*. Un resultado pegado con **Archivo > Importar resultado de Chrome…** también rellena su tabla y marca el lote.
+**Escaneo > Escaneos de Chrome guardados…** lista cada escaneo con su origen, estado (*Preparado, En curso, Detenido, Terminado*), cuentas, escaneadas, pendientes y en lote. **Abrir** (o doble clic) lo muestra; **Borrar** elimina solo su tabla (no toca lotes ni stories). Un escaneo se guarda al pulsar *Iniciar y esperar a Chrome* o *Generar y copiar job*. Un resultado pegado con **Archivo > Importar resultado de Chrome…** también rellena su tabla y marca el lote.
 
 ### Cuentas escaneadas en el catálogo
 
@@ -242,7 +242,7 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 1. Actualiza el script a **3.6.0** en Tampermonkey.
 2. En el catálogo en **lista**, selecciona 3 cuentas con Ctrl+clic > **Preparar escaneo en Chrome…**: la tabla muestra las 3 marcadas. Desmarca una con clic en ☑.
 3. **Iniciar y esperar a Chrome** > en Chrome **🔌 Conectar**. Tras la primera cuenta pulsa **🛑 Parar** en Chrome: la tabla muestra 1 *Procesada* y el resto *Pendiente*; **Crear lote** crea el lote con esa cuenta.
-4. Cierra la ventana. **Catálogo > Escaneos de Chrome guardados…** > **Abrir**: salen las pendientes marcadas; **Continuar con las marcadas** escanea solo esas.
+4. Cierra la ventana. **Escaneo > Escaneos de Chrome guardados…** > **Abrir**: salen las pendientes marcadas; **Continuar con las marcadas** escanea solo esas.
 5. En el catálogo, la cuenta escaneada aparece en azul; en *Configuración > Chrome* cambia el color o pon 0 horas y desaparece.
 6. Una carpeta con más de 50 cuentas: la tabla las lista todas y marca 50.
 7. Pruebas automáticas: `python -m pytest tests/chrome_scan -q` (`test_scan_jobs.py`: almacén, parada y continuación, lote desde lo guardado, recientes, filas de la tabla, ventana Tk real con puente) y `node userscript/tests/test_pure_core.js`.
@@ -275,13 +275,13 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 
 **Problema:** para escanear las cuentas que ves con stories en Instagram había que buscarlas con la vista en el árbol o la lista y seleccionarlas de golpe.
 
-**Qué hace:** casilla **Modo scan** justo debajo de *Modo fácil* (apagada al arrancar). Con ella activa, cada cuenta que pulses en el catálogo (lista o árbol; Mayús/Ctrl+clic para varias) se **suma** a las cuentas preparadas y se marca en azul; el texto de la casilla muestra cuántas hay. Busca otra en el filtro, púlsala, y así. Al terminar, *Catálogo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas. Ctrl+clic sobre una preparada la quita.
+**Qué hace:** casilla **Modo scan** justo debajo de *Modo fácil* (apagada al arrancar). Con ella activa, cada cuenta que pulses en el catálogo (lista o árbol; Mayús/Ctrl+clic para varias) se **suma** a las cuentas preparadas y se marca en azul; el texto de la casilla muestra cuántas hay. Busca otra en el filtro, púlsala, y así. Al terminar, *Escaneo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas. Ctrl+clic sobre una preparada la quita.
 
 **Cuándo se desactiva:** al desmarcarla (si hay cuentas preparadas, pregunta porque se pierden); al cargar un lote (avisa de que se pierden; el lote creado desde la ventana de escaneo no cuenta); y al terminar de ejecutarse el lote creado con esas cuentas.
 
 ### Cómo probarlo
 1. Marca *Modo scan*, pulsa 3 cuentas (una con Mayús+clic en rango): quedan en azul y la casilla dice «Modo scan (N)».
-2. *Catálogo > Preparar escaneo en Chrome…*: la tabla lista exactamente esas cuentas.
+2. *Escaneo > Preparar escaneo en Chrome…*: la tabla lista exactamente esas cuentas.
 3. Desmarca la casilla: avisa. Cancela y siguen preparadas.
 4. Pruebas automáticas: `python -m pytest tests/test_scan_mode.py -q`.
 
@@ -303,7 +303,7 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 
 **Ejemplo:** escaneas 20 cuentas y 2 salen *No existe*. Pulsa el botón: cada una trae su destino propuesto (`Modelo-Deleted` si existe; si no, `09.DELETED`). Selecciona una fila > **Cambiar destino…** para elegir o crear otra carpeta. **Ejecutar**.
 
-**Cómo probarlo:** reabre un escaneo con alguna cuenta *No existe* (*Catálogo > Escaneos de Chrome guardados…*), comprueba antes en Chrome que el perfil de verdad no existe, márcala y revisa que la carpeta se movió. Para deshacer: historial de operaciones de disco.
+**Cómo probarlo:** reabre un escaneo con alguna cuenta *No existe* (*Escaneo > Escaneos de Chrome guardados…*), comprueba antes en Chrome que el perfil de verdad no existe, márcala y revisa que la carpeta se movió. Para deshacer: historial de operaciones de disco.
 
 
 ---
@@ -408,18 +408,18 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 
 ## Feat gui-62 · Escaneo del feed «Para ti», fase 4 (v5.15.0)
 
-**Qué es:** la ventana **Catálogo > Escanear Para ti…** (límites, velocidad, puente y progreso) y el cierre: las cuentas nuevas van a `feed_candidate_accounts` y las cuentas de la app pasan a la ventana de escaneo normal (`apply_scan_result`) para crear el lote.
+**Qué es:** la ventana **Escaneo > Escanear Para ti…** (límites, velocidad, puente y progreso) y el cierre: las cuentas nuevas van a `feed_candidate_accounts` y las cuentas de la app pasan a la ventana de escaneo normal (`apply_scan_result`) para crear el lote.
 
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q` (ventana, puente HTTP real, flujo automático con `_start_batch` simulado).
-2. A mano: Catálogo > Escanear Para ti… > límites pequeños (p. ej. 3 / 5 / 2) > Iniciar; en Chrome, **▶ Feed** + código. Comprueba el progreso, que aparezca la ventana de escaneo con las cuentas, y `SELECT * FROM feed_candidate_accounts` en la base de la GUI.
+2. A mano: Escaneo > Escanear Para ti… > límites pequeños (p. ej. 3 / 5 / 2) > Iniciar; en Chrome, **▶ Feed** + código. Comprueba el progreso, que aparezca la ventana de escaneo con las cuentas, y `SELECT * FROM feed_candidate_accounts` en la base de la GUI.
 3. Repite con *Automático* y con 🛑 Parar en mitad del escaneo.
 
 ---
 
 ## Feat gui-63 · Escaneo del feed «Para ti», fase 5 (v5.16.0)
 
-**Qué es:** la ventana **Catálogo > Posibles cuentas a seguir…** para revisar `feed_candidate_accounts`: abrir el perfil en Chrome (doble clic), **Guardar** (`APPROVED`) o **Descartar** (`DISMISSED`). Cierra la serie del escaneo del feed (fases 1–5, feat-gui-59 a 63).
+**Qué es:** la ventana **Escaneo > Posibles cuentas a seguir…** para revisar `feed_candidate_accounts`: abrir el perfil en Chrome (doble clic), **Guardar** (`APPROVED`) o **Descartar** (`DISMISSED`). Cierra la serie del escaneo del feed (fases 1–5, feat-gui-59 a 63).
 
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_feed_gui.py -q`
@@ -427,7 +427,7 @@ En el catálogo (lista y árbol), las cuentas escaneadas en Chrome en las últim
 
 ## Feat gui-64 · Informe del feed «Para ti» (v5.17.0)
 
-**Qué es:** al terminar *Catálogo > Escanear Para ti…* se abre el **Informe del feed**: todo lo que el feed mostró (historias de la bandeja y posts) hasta el corte, qué se descargó, qué no y **por qué** (ya descargado, límite lleno, cuenta no controlada, cuenta que no está en la base de datos…). **Catálogo > Informes del feed…** reabre los guardados. Desde el informe, **Preparar lote…** abre la ventana de escaneo de siempre. Requiere el userscript **3.10.0** (vuelve a copiarlo en Tampermonkey).
+**Qué es:** al terminar *Escaneo > Escanear Para ti…* se abre el **Informe del feed**: todo lo que el feed mostró (historias de la bandeja y posts) hasta el corte, qué se descargó, qué no y **por qué** (ya descargado, límite lleno, cuenta no controlada, cuenta que no está en la base de datos…). **Escaneo > Informes del feed…** reabre los guardados. Desde el informe, **Preparar lote…** abre la ventana de escaneo de siempre. Requiere el userscript **3.10.0** (vuelve a copiarlo en Tampermonkey).
 
 Además, el script ya no recorre toda la bandeja de stories (solo avanza si faltan cuentas por tratar), el **límite de posts manda** (corta el escaneo al llegar a él) y `https://www.instagram.com/robots.txt` sirve de «pestaña en blanco» con los botones visibles (▶ Feed navega a instagram.com).
 
@@ -438,7 +438,7 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 
 ## Feat gui-65 · Posibles cuentas a seguir: «Renombrada» y avisos (v5.18.0)
 
-**Qué es:** en *Catálogo > Posibles cuentas a seguir…* (y en el *Informe del feed*) hay un botón **Renombrada** para las «nuevas» que en realidad cambiaron de usuario, y una columna **Aviso** que explica por qué una cuenta quizá no es nueva: ⚠ estaba en la app como borrada/inactiva/en cuarentena y ha vuelto a salir en el feed (puede estar activa: actualízala); antiguo nombre de otra cuenta; su post ya está en disco bajo otra cuenta; nombre casi igual a uno del catálogo. Todo con datos locales, sin consultar Instagram.
+**Qué es:** en *Escaneo > Posibles cuentas a seguir…* (y en el *Informe del feed*) hay un botón **Renombrada** para las «nuevas» que en realidad cambiaron de usuario, y una columna **Aviso** que explica por qué una cuenta quizá no es nueva: ⚠ estaba en la app como borrada/inactiva/en cuarentena y ha vuelto a salir en el feed (puede estar activa: actualízala); antiguo nombre de otra cuenta; su post ya está en disco bajo otra cuenta; nombre casi igual a uno del catálogo. Todo con datos locales, sin consultar Instagram.
 
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_feed_report.py tests/chrome_scan/test_feed_gui.py -q`.
@@ -446,7 +446,7 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 
 ## Feat gui-66 · Casillas y plan de «Escanear cuentas nuevas» (v5.19.0)
 
-**Qué es:** en *Catálogo > Posibles cuentas a seguir…* cada cuenta tiene una **casilla** (primera columna) para elegir qué cuentas escanear como nuevas. **Escanear cuentas nuevas…** arma el plan (`ig-newscan-job/1`: usuarios, ruta, velocidad) y lo guarda en `data/chrome_jobs/`. La ruta por defecto es `G:\4K Stogram\02.NEWS` (*Configuración > Chrome*).
+**Qué es:** en *Escaneo > Posibles cuentas a seguir…* cada cuenta tiene una **casilla** (primera columna) para elegir qué cuentas escanear como nuevas. **Escanear cuentas nuevas…** arma el plan (`ig-newscan-job/1`: usuarios, ruta, velocidad) y lo guarda en `data/chrome_jobs/`. La ruta por defecto es `G:\4K Stogram\02.NEWS` (*Configuración > Chrome*).
 
 ### Cómo probarlo
 1. `python -m pytest tests/chrome_scan/test_newaccounts.py -q`.

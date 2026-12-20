@@ -1,5 +1,20 @@
 # Changelog
 
+## v5.22.1 - fix: menús reorganizados por temas (barra y clic derecho)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript
+
+### Cambiado
+* Barra: *Catálogo* queda con las acciones de la cuenta (y *Cuentas eliminadas de Instagram ▸*); nuevos menús **Escaneo** (disco, Chrome, feed «Para ti») y **Biblioteca** (auditoría, índice, ids repetidos, importar, operaciones de disco, papelera). *Lote* agrupa en *Renombrar ▸* e *Intercambio y almacén ▸*.
+* Clic derecho del catálogo: submenús *Marcas ▸ / Estado ▸ / Carpeta ▸ / Escaneo ▸*. Clic derecho de cuentas del lote: *Completar cuenta ▸ / Sacar del lote ▸ / Ver URLs ▸ / Cuarentena ▸*; sus entradas se registran por clave, no por texto.
+* Textos y documentación que citaban las rutas antiguas, actualizados. Regla de organización de menús en `CLAUDE.md` y `gui/CLAUDE.md`.
+
+### Archivos
+Nuevo: `tests/gui/test_menu_structure.py`. Modificados: `gui/chrome/menubar.py`, `gui/catalog/panel.py`, `gui/batch_accounts/panel.py`, `progress.py`, `locales/es.json`/`en.json`, `docs/manual-usuario.md`, `docs/tutorial-v5.md`, `README.md`, versión.
+
+### Pruebas
+`python -m pytest -q` (1205 OK, incluido el test de estructura de menús). No probado a mano con el ratón en la ventana real.
+
 ## v5.22.0 - feat: crear el lote de cuentas nuevas desde el escaneo (feat-gui-69)
 
 Fecha: 2026-12-18 · Rama: `master` · Sin cambios en el userscript · Fase 4 (última) de `tasks/spikes/spike_new_accounts_scan.md`

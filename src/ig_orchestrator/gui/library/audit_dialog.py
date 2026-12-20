@@ -50,7 +50,7 @@ def run_audit_in_thread(
 
 
 class LibraryAuditMixin:
-    """Mixin: Catálogo → Auditar biblioteca…"""
+    """Mixin: Biblioteca → Auditar biblioteca…"""
 
     def _open_library_audit(self) -> None:
         existing = getattr(self, "_library_audit_window", None)

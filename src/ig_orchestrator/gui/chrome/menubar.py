@@ -165,6 +165,7 @@ class MenubarMixin:
         menubar.add_cascade(label=t("menu.view"), menu=view_menu)
 
         batch_menu = tk.Menu(menubar, tearoff=False)
+        # Run / follow up / sub-menus (rename, exchange): see docs/manual-usuario.md.
         batch_menu.add_command(label=t("menu.batch.execute"), command=self._execute)
         batch_menu.add_command(label=t("menu.batch.stop"), command=self._cancel_process)
         batch_menu.add_command(label=t("menu.batch.pause"), command=self._toggle_pause_resume)
@@ -175,19 +176,30 @@ class MenubarMixin:
             label=t("menu.batch.report"), command=self._open_current_execution_report
         )
         batch_menu.add_separator()
-        batch_menu.add_command(label=t("menu.batch.pull"), command=self._open_pull_dialog)
-        batch_menu.add_command(label=t("menu.batch.publish"), command=self._open_publish_dialog)
-        batch_menu.add_command(label=t("menu.batch.rename"), command=self._rename_manual_files)
-        batch_menu.add_command(label=t("menu.batch.rename_selective"), command=self._open_selective_rename)
-        batch_menu.add_command(label=t("pending.menu"), command=self._move_pending_renamed)
-        batch_menu.add_command(label=t("staging.menu"), command=self._open_staging_panel)
-        batch_menu.add_command(
+        rename_menu = tk.Menu(batch_menu, tearoff=False)
+        rename_menu.add_command(label=t("menu.batch.rename"), command=self._rename_manual_files)
+        rename_menu.add_command(
+            label=t("menu.batch.rename_selective"), command=self._open_selective_rename
+        )
+        rename_menu.add_command(label=t("pending.menu"), command=self._move_pending_renamed)
+        rename_menu.add_separator()
+        rename_menu.add_command(
             label=t("menu.batch.rename_manual"), command=self._show_manual_rename_command
         )
+        batch_menu.add_cascade(label=t("menu.batch.sub.rename"), menu=rename_menu)
+        exchange_menu = tk.Menu(batch_menu, tearoff=False)
+        exchange_menu.add_command(label=t("menu.batch.pull"), command=self._open_pull_dialog)
+        exchange_menu.add_command(label=t("menu.batch.publish"), command=self._open_publish_dialog)
+        exchange_menu.add_separator()
+        exchange_menu.add_command(label=t("staging.menu"), command=self._open_staging_panel)
+        batch_menu.add_cascade(label=t("menu.batch.sub.exchange"), menu=exchange_menu)
         menubar.add_cascade(label=t("menu.batch"), menu=batch_menu)
 
         catalog_menu = tk.Menu(menubar, tearoff=False)
+        # Selected account: look / marks / state; then the deleted-on-Instagram family.
         catalog_menu.add_command(label=t("menu.catalog.open"), command=self._open_catalog_account)
+        catalog_menu.add_command(label=t("card.menu"), command=self._catalog_edit_card)
+        catalog_menu.add_separator()
         catalog_menu.add_command(
             label=t("menu.catalog.favorite"),
             command=lambda: self._set_catalog_account_favorite(True),
@@ -196,51 +208,61 @@ class MenubarMixin:
             label=t("menu.catalog.unfavorite"),
             command=lambda: self._set_catalog_account_favorite(False),
         )
+        catalog_menu.add_separator()
+        catalog_menu.add_command(
+            label=t("menu.catalog.enable"), command=self._enable_catalog_account
+        )
         catalog_menu.add_command(
             label=t("menu.catalog.inactive"), command=self._set_catalog_account_inactive
         )
         catalog_menu.add_command(
             label=t("menu.catalog.delete"), command=self._disable_catalog_account
         )
-        catalog_menu.add_command(
-            label=t("menu.catalog.enable"), command=self._enable_catalog_account
-        )
         catalog_menu.add_separator()
-        sync_menu = tk.Menu(catalog_menu, tearoff=False)
+        deleted_menu = tk.Menu(catalog_menu, tearoff=False)
+        deleted_menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
+        deleted_menu.add_command(label=t("life.mark_many"), command=self._catalog_mark_many_deleted)
+        deleted_menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
+        deleted_menu.add_separator()
+        deleted_menu.add_command(label=t("life.suggest"), command=self._catalog_suggest_deleted)
+        deleted_menu.add_command(label=t("life.label"), command=self._catalog_label_deleted)
+        catalog_menu.add_cascade(label=t("menu.catalog.sub.deleted"), menu=deleted_menu)
+        catalog_menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
+        menubar.add_cascade(label=t("menu.catalog"), menu=catalog_menu)
+
+        scan_menu = tk.Menu(menubar, tearoff=False)
+        sync_menu = tk.Menu(scan_menu, tearoff=False)
         sync_menu.add_command(label=t("scan.quick"), command=self._sync_quick)
         sync_menu.add_command(label=t("scan.category"), command=self._sync_category)
         sync_menu.add_command(label=t("scan.account"), command=self._sync_account)
         sync_menu.add_command(label=t("scan.deep"), command=self._sync_deep)
         sync_menu.add_separator()
         sync_menu.add_command(label=t("scan.findings_menu"), command=self._open_scan_findings)
-        catalog_menu.add_cascade(label=t("scan.menu"), menu=sync_menu)
-        catalog_menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
-        catalog_menu.add_command(
+        scan_menu.add_cascade(label=t("scan.menu"), menu=sync_menu)
+        scan_menu.add_separator()
+        scan_menu.add_command(label=t("chrome.menu"), command=self._chrome_scan_prepare)
+        scan_menu.add_command(
             label=t("chrome.menu_favorites"), command=lambda: self._chrome_scan_prepare(favorites=True)
         )
-        catalog_menu.add_command(label=t("feed.menu"), command=self._chrome_feed_open)
-        catalog_menu.add_command(label=t("fr.menu"), command=self._chrome_feed_report_open)
-        catalog_menu.add_command(label=t("cand.menu"), command=self._chrome_candidates_open)
-        catalog_menu.add_command(label=t("chrome.saved_menu"), command=self._chrome_scan_saved)
-        catalog_menu.add_command(label=t("menu.catalog.audit"), command=self._open_library_audit)
-        catalog_menu.add_command(label=t("acs.review"), command=self._review_account_status)
-        catalog_menu.add_command(label=t("card.menu"), command=self._catalog_edit_card)
-        catalog_menu.add_command(label=t("trash.open"), command=self._open_trash_dialog)
-        catalog_menu.add_command(label=t("index.menu"), command=self._verify_account_index)
-        catalog_menu.add_separator()
-        catalog_menu.add_command(label=t("rename.menu"), command=self._catalog_username_changed)
-        catalog_menu.add_command(label=t("owners.menu"), command=self._open_owner_groups)
-        catalog_menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
-        catalog_menu.add_separator()
-        catalog_menu.add_command(label=t("life.mark_deleted"), command=self._catalog_mark_deleted)
-        catalog_menu.add_command(label=t("life.mark_many"), command=self._catalog_mark_many_deleted)
-        catalog_menu.add_command(label=t("life.restore"), command=self._catalog_restore_deleted)
-        catalog_menu.add_command(label=t("life.suggest"), command=self._catalog_suggest_deleted)
-        catalog_menu.add_command(label=t("life.label"), command=self._catalog_label_deleted)
-        catalog_menu.add_separator()
-        catalog_menu.add_command(label=t("menu.catalog.import"), command=self._open_library_import)
-        catalog_menu.add_command(label=t("menu.catalog.ops"), command=self._open_fsops_history)
-        menubar.add_cascade(label=t("menu.catalog"), menu=catalog_menu)
+        scan_menu.add_command(label=t("chrome.saved_menu"), command=self._chrome_scan_saved)
+        scan_menu.add_separator()
+        scan_menu.add_command(label=t("feed.menu"), command=self._chrome_feed_open)
+        scan_menu.add_command(label=t("fr.menu"), command=self._chrome_feed_report_open)
+        scan_menu.add_command(label=t("cand.menu"), command=self._chrome_candidates_open)
+        menubar.add_cascade(label=t("menu.scan"), menu=scan_menu)
+
+        library_menu = tk.Menu(menubar, tearoff=False)
+        library_menu.add_command(label=t("menu.catalog.audit"), command=self._open_library_audit)
+        library_menu.add_command(label=t("acs.review"), command=self._review_account_status)
+        library_menu.add_command(label=t("index.menu"), command=self._verify_account_index)
+        library_menu.add_separator()
+        library_menu.add_command(label=t("owners.menu"), command=self._open_owner_groups)
+        library_menu.add_command(label=t("leftover.menu"), command=self._catalog_remove_leftover)
+        library_menu.add_separator()
+        library_menu.add_command(label=t("menu.catalog.import"), command=self._open_library_import)
+        library_menu.add_command(label=t("menu.catalog.ops"), command=self._open_fsops_history)
+        library_menu.add_command(label=t("trash.open"), command=self._open_trash_dialog)
+        menubar.add_cascade(label=t("menu.library"), menu=library_menu)
 
         settings_menu = tk.Menu(menubar, tearoff=False)
         settings_menu.add_command(

@@ -518,14 +518,14 @@ python -m ig_orchestrator init-db --db-path data\orchestrator.db
 ### Publicación automática (instancia 24/7)
 
 En la instancia WORKER (laptop): `Ajustes > Instancias`, registra la instancia local como `WORKER` con su «Carpeta compartida: ruta en ELLA misma», activa
-**Publicar automáticamente** y elige MOVER/COPIAR. Al terminar un lote deja un paquete en la compartida; tambien `Lote > Publicar descargas...`.
-En la principal: `Lote > Traer descargas...` muestra los paquetes; **Importar paquetes** copia los ficheros y crea el lote con los estados reales (listo para Renombrar).
+**Publicar automáticamente** y elige MOVER/COPIAR. Al terminar un lote deja un paquete en la compartida; tambien `Lote > Intercambio y almacén > Publicar descargas...`.
+En la principal: `Lote > Intercambio y almacén > Traer descargas...` muestra los paquetes; **Importar paquetes** copia los ficheros y crea el lote con los estados reales (listo para Renombrar).
 Formato: `<instancia>_<lote>_<fecha>/{manifest.json, data/<cuenta>/...}`; el manifiesto se escribe el ultimo (`*.partial` = incompleto).
 
 ### Flujo de dos instancias (traer descargas)
 
 1. `Ajustes > Instancias`: registra la otra instancia (p. ej. `inst1`) con su carpeta compartida (`exchange_path`, UNC o unidad) y pulsa **Probar**.
-2. `Lote > Traer descargas…` (o el boton del dialogo de lotes): elige la instancia, escanea y pulsa **Traer todas las listas**.
+2. `Lote > Intercambio y almacén > Traer descargas…` (o el boton del dialogo de lotes): elige la instancia, escanea y pulsa **Traer todas las listas**.
    Copia verificada (`.part` + comprobacion de tamano), no sobrescribe (sufijo `_1` si el tamano difiere), no trae carpetas en uso y se puede cancelar.
 3. Opcional: «Comparar con lote» y marcar el lote como **Ejecutado en otra instancia**; despues **Renombrar**.
 
@@ -538,17 +538,17 @@ y `Ajustes > Catalogo` (mantener `accounts_lite` actualizado o no).
 ### Renombrar sin la unidad G:
 
 Si la biblioteca no está disponible, **Renombrar** usa el índice de la app y deja las carpetas renombradas en la carpeta de descargas como *pendientes de mover*.
-Cuando vuelvas a conectar `G:`: **Lote → Mover renombradas pendientes…**. **Catálogo → Verificar índice con el disco** compara el índice de una cuenta con sus carpetas.
+Cuando vuelvas a conectar `G:`: **Lote → Renombrar → Mover renombradas pendientes…**. **Biblioteca → Verificar índice con el disco** compara el índice de una cuenta con sus carpetas.
 
 ### Almacén y volcado
 
 `Ajustes > Catalogo` define una carpeta local de **almacén**. En *Renombrar* eliges el destino de las procesadas (Biblioteca o Almacén). Con el almacén, `G:` puede estar apagada:
-cuando la conectes, **Lote > Pendiente de volcar a G:...** fusiona lo almacenado en su sitio (sin sobrescribir, con comprobación de tamaño).
+cuando la conectes, **Lote > Intercambio y almacén > Pendiente de volcar a G:...** fusiona lo almacenado en su sitio (sin sobrescribir, con comprobación de tamaño).
 
 ### Catálogo avanzado
 
 Clic derecho en una cuenta: **Ficha de la cuenta…**, **Mover cuentas seleccionadas** (Ctrl/Mayús para varias), **Abrir carpeta**, **Copiar ruta**, **Eliminar (a la papelera)…**.
-También se puede arrastrar cuentas sobre una carpeta. **Catálogo → Papelera…** restaura o vacía (pide escribir `ELIMINAR`).
+También se puede arrastrar cuentas sobre una carpeta. **Biblioteca → Papelera…** restaura o vacía (pide escribir `ELIMINAR`).
 
 ### Eliminar carpeta vacía, papelera y almacén
 

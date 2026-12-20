@@ -28,7 +28,7 @@ Estados de una cuenta: **Activa**, **Inactiva**, **Oculta (Disabled)**, **Cambia
 |---|---|
 | Barra de botones (iconos) | Nuevo lote, Registrar/actualizar, Lotes/ejecuciones, Ejecutar/Pausar/Reanudar (**un solo botón**: ▶ en reposo, ⏸ mientras corre el lote, ▶ al reanudar), Detener, Renombrar, Organizar stories y Traer carpetas de otra instancia (*pull*). *Renombrar manual* ya no está en la botonera: solo en *Lote → Renombrar manual*. Mismos atajos que los menús; cada icono tiene tooltip. |
 | **Catálogo** (izquierda) | En vista árbol, botón de menú **Carpetas: …** (desde v4.34.0; sustituye a las casillas Deleted / Inactive). Modos: *Normal* (oculta `-Deleted` y `-Inactive`, por defecto), *+ Deleted*, *+ Inactive*, *+ Ambas*, y para repasar: *Solo Deleted*, *Solo Inactive*, *Solo Deleted + Inactive*. Si el modo no es Normal, el botón se resalta en rojo y negrita. Solo afecta al árbol: la búsqueda lo ignora y los selectores de carpeta siguen mostrándolo todo. También está como submenú «Carpetas» en el clic derecho de una carpeta. Se recuerda entre sesiones. Filtro de búsqueda, botón pegar, cambio lista/árbol. Al refrescarse, el árbol conserva las carpetas expandidas y el scroll. Clic derecho: ver §5. El campo del filtro solo admite caracteres de username (v4.47.0: no se pueden escribir ni pegar enlaces). El filtro busca por **username** (parte del nombre) o por **Owner ID**: pega el número (≥5 dígitos) de la página de Instagram y se muestra la cuenta cuyo Owner ID coincide exactamente, **entre todas las cuentas, también archivadas y eliminadas** aunque la vista no las muestre; el árbol abre su carpeta y la selecciona, y la barra de estado indica usuario y estado. Si no hay coincidencia, no pasa nada (los números no se toman como username). |
-| **Modo scan** (v5.5.0) | Casilla justo debajo de *Modo fácil*, apagada al arrancar. Activa: cada cuenta que selecciones en el catálogo (lista o árbol, con clic, Mayús/Ctrl+clic o teclado) se **añade a las cuentas preparadas** (fondo azul; el texto de la casilla muestra cuántas) y las selecciones se acumulan. Después *Catálogo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas (en vez de la selección actual). Ctrl+clic sobre una preparada la quita; el clic derecho del catálogo tiene **Añadir al scan** y **Quitar del scan** para las cuentas seleccionadas (v5.8.0). Se desactiva: al desmarcarla (avisa si hay cuentas preparadas, que se pierden), al cargar un lote (avisa; excepto el creado desde esa ventana) y al terminar de ejecutarse el lote creado con las cuentas preparadas. |
+| **Modo scan** (v5.5.0) | Casilla justo debajo de *Modo fácil*, apagada al arrancar. Activa: cada cuenta que selecciones en el catálogo (lista o árbol, con clic, Mayús/Ctrl+clic o teclado) se **añade a las cuentas preparadas** (fondo azul; el texto de la casilla muestra cuántas) y las selecciones se acumulan. Después *Escaneo > Preparar escaneo en Chrome…* abre la ventana con esas cuentas (en vez de la selección actual). Ctrl+clic sobre una preparada la quita; el clic derecho del catálogo tiene **Añadir al scan** y **Quitar del scan** para las cuentas seleccionadas (v5.8.0). Se desactiva: al desmarcarla (avisa si hay cuentas preparadas, que se pierden), al cargar un lote (avisa; excepto el creado desde esa ventana) y al terminar de ejecutarse el lote creado con las cuentas preparadas. |
 | **Modo fácil** (v4.42.0) | Casilla a la derecha de la barra superior, apagada al arrancar (no se recuerda entre sesiones). Activa: pasar el cursor sobre ciertos botones y casillas **del editor** los activa; el resto de la aplicación (incluidos modales) no reacciona. Por defecto: botones *Pegar/Agregar* y *Agregar/Actualizar* y casilla *Stories*; se cambia en *Configuración → Modo fácil* (v4.43.0). En el catálogo, un clic abre la cuenta en el navegador o pliega/despliega la carpeta; el clic derecho no cambia; Ctrl/Shift+clic y arrastrar siguen igual. Los campos de texto solo reciben foco con clic. |
 | **Editor** (derecha) | Datos de la cuenta que vas a añadir al lote (§4). |
 | **Cuentas del lote actual** | Tabla de cuentas del lote con estado por colores; clic derecho (§6). |
@@ -44,6 +44,18 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 ---
 
 ## 3. Menús de la barra superior
+
+La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Biblioteca · Configuración · Ayuda**. Las opciones relacionadas van juntas y separadas por líneas; los grupos de varias opciones (renombrar, intercambio, cuentas eliminadas, escaneo en disco) están en submenús **▸**. Dónde está cada cosa:
+
+| Quiero… | Menú |
+|---|---|
+| Ejecutar, parar, pausar o reiniciar el lote; ver stories e informe | **Lote** |
+| Renombrar descargas (manual, selectivo, pendientes) | **Lote ▸ Renombrar ▸** |
+| Traer/publicar descargas entre instancias, almacén de volcado | **Lote ▸ Intercambio y almacén ▸** |
+| Abrir, marcar o cambiar de estado la cuenta seleccionada | **Catálogo** |
+| Marcar cuentas eliminadas de Instagram | **Catálogo ▸ Cuentas eliminadas de Instagram ▸** |
+| Sincronizar con el disco; escanear en Chrome; feed «Para ti» | **Escaneo** |
+| Auditar, revisar estado, verificar índice, ids repetidos, importar, historial de disco, papelera | **Biblioteca** |
 
 ### Archivo
 
@@ -88,8 +100,8 @@ Colores del catálogo (configurables en Configuración → Interfaz): favorito, 
 | **Lotes guardados y ejecuciones…** | Modal para organizar los lotes (ver «Modal» más abajo). |
 | **Informe de ejecución…** | Abre el informe de tiempos del lote actual (o del último medido): resumen por fases, más lentos, tipos, errores, reintentos y recomendaciones; exporta a Markdown/CSV. |
 | **Organizar stories…** | Modal *Stories Inbox*: elige la carpeta de entrada, *Guardar rutas* y *Ejecutar* para mover stories sueltas a la carpeta `story` de cada cuenta; al terminar muestra un **informe**: total movido, solo los ficheros con problema (duplicado, carpeta inexistente, cuenta no encontrada…), los ficheros que siguen en la carpeta (con nombre) o «carpeta vacía». **Forzar mover (sobrescribir)** reintenta los duplicados reemplazando el existente (pide confirmación). |
-| **Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). Desde v4.39.0: **Renombrar** (tras importar un paquete carga el lote importado y lanza el renombrado; solo habilitado mientras ese lote siga *Por renombrar* y sin cuentas renombradas), casilla **Solo nuevos** (activa por defecto: oculta los paquetes ya importados) y **Limpiar importados…** (borra de la carpeta compartida, con confirmación, los paquetes ya importados y sin archivos). Desde v4.41.0 un paquete que la instancia de origen **actualizó** (se agregó una cuenta después de publicarlo) sale como **Actualizado (rev N)**, cuenta como «nuevo» aunque ya lo hubieras importado, no se limpia y *Importar paquetes* trae solo la diferencia; al terminar muestra «Actualizado el package X: cuenta(s) @Y agregada(s)…». |
-| **Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. Desde v4.31.0 la lista tiene la columna **Pendientes** (URLs aún por descargar) y, si eliges lotes con pendientes, pide confirmación antes de publicar. |
+| **Intercambio y almacén ▸ Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). Desde v4.39.0: **Renombrar** (tras importar un paquete carga el lote importado y lanza el renombrado; solo habilitado mientras ese lote siga *Por renombrar* y sin cuentas renombradas), casilla **Solo nuevos** (activa por defecto: oculta los paquetes ya importados) y **Limpiar importados…** (borra de la carpeta compartida, con confirmación, los paquetes ya importados y sin archivos). Desde v4.41.0 un paquete que la instancia de origen **actualizó** (se agregó una cuenta después de publicarlo) sale como **Actualizado (rev N)**, cuenta como «nuevo» aunque ya lo hubieras importado, no se limpia y *Importar paquetes* trae solo la diferencia; al terminar muestra «Actualizado el package X: cuenta(s) @Y agregada(s)…». |
+| **Intercambio y almacén ▸ Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. Desde v4.31.0 la lista tiene la columna **Pendientes** (URLs aún por descargar) y, si eliges lotes con pendientes, pide confirmación antes de publicar. |
 
 #### Modal «Lotes guardados y ejecuciones»
 
@@ -113,37 +125,47 @@ Pestañas **Activos** (GUARDADO, en ejecución, POR RENOMBRAR) e **Históricos**
 | **Finalizar sin renombrar** | Pasa el lote a COMPLETED sin renombrar. |
 | **Clic derecho > Informe de ejecución…** | En cualquier lote de la lista: abre su informe de telemetría (ver *Lote > Informe de ejecución…*). |
 | **Recuperar** (Históricos) | Devuelve a GUARDADO un lote del histórico **que nunca se inició**. Los que ya se ejecutaron solo se abren en lectura. |
-| **Renombrar** | Modal **Renombrar descargas** (§7.1). Con el motor externo, lanza `ManualRenameFiles`. |
-| **Mover renombradas pendientes…** | Mueve a G: las carpetas renombradas mientras G: no estaba disponible (§7.2). |
-| **Pendiente de volcar a G:…** | Panel del almacén (§7.3). |
-| **Renombrar manual** | Muestra el comando de renombrado externo para copiarlo (solo motor `sc2`). |
+| **Renombrar ▸ Renombrar** | Modal **Renombrar descargas** (§7.1). Con el motor externo, lanza `ManualRenameFiles`. |
+| **Renombrar ▸ Mover renombradas pendientes…** | Mueve a G: las carpetas renombradas mientras G: no estaba disponible (§7.2). |
+| **Intercambio y almacén ▸ Pendiente de volcar a G:…** | Panel del almacén (§7.3). |
+| **Renombrar ▸ Renombrar manual** | Muestra el comando de renombrado externo para copiarlo (solo motor `sc2`). |
 
 ### Catálogo
 
+Acciones sobre la cuenta seleccionada (las mismas que en su clic derecho, §5.1).
+
 | Opción | Qué hace / qué abre |
 |---|---|
-| **Preparar escaneo en Chrome…** / **(favoritos)…** | Abre la ventana de escaneo con la selección (carpetas o cuentas sueltas, en lista o árbol, varias con Ctrl/Mayús) o, con *(favoritos)*, con **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas». Ventana con **tabla de cuentas** (casillas para elegir cuáles entran, máximo 50; con favoritos, todas), opciones (like, stories, verificar últimos 0/24/48, velocidad), aviso de índice desfasado con *Sincronizar con disco* y el puente con Chrome en la misma ventana: ver «Ventana Preparar escaneo en Chrome: tabla de cuentas». Las cuentas sin ficheros en disco se omiten y se listan arriba. |
-| **Escanear Para ti…** (v5.15.0) | Ventana para escanear el feed «Para ti» de instagram.com: ver «Ventana Escanear Para ti». |
-| **Posibles cuentas a seguir…** (v5.16.0) | Ventana para revisar las cuentas que el escaneo del feed «Para ti» encontró y no están en la app: ver «Ventana Posibles cuentas a seguir». |
-| **Escaneos de Chrome guardados…** | Lista los escaneos guardados (origen, estado, cuentas, escaneadas, pendientes, en lote). **Abrir** (o doble clic) reabre la ventana de escaneo con lo ya escaneado y lo pendiente para **continuar con las marcadas**; **Borrar** elimina solo su tabla. |
 | **Abrir** | Carga la cuenta seleccionada en el editor. |
-| **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
-| **Inactivo** | Cambia el estado a Inactiva. |
-| **Ocultar** | Estado *Disabled*: deja de mostrarse como activa (no toca disco). |
-| **Activar** | Vuelve a Activa. |
-| **Sincronizar con el disco ▸** | **Rápida** (solo lo que cambió), **Verificar categoría seleccionada**, **Verificar cuenta seleccionada**, **Verificación completa…** (lee todas las carpetas; lento), **Hallazgos de sincronización…** (ver §8). |
-| **Auditar biblioteca…** | Modal de auditoría: compara `accounts_lite`/`accounts_complete` con el disco y la app, y revisa el índice de ficheros (`INDEX_MISSING`: hay ficheros según los contadores pero ninguno indexado; `INDEX_STALE`: un contador difiere del índice); exporta Markdown/CSV. |
 | **Ficha de la cuenta…** | Modal para editar id de Instagram, fecha del primer post, favorita, notas (§5.3). |
-| **Papelera…** | Modal de la papelera (§5.5). |
-| **Verificar índice con el disco** | Compara el índice de ficheros de la cuenta seleccionada con su carpeta (§8). |
+| **Favorito / Quitar favorito** | Marca o desmarca como favorita. |
+| **Activar** · **Inactivo** · **Delete** | Estado Activa / Inactiva / Disabled (*Delete* deja de mostrarla como activa; no toca disco). |
+| **Cuentas eliminadas de Instagram ▸** | Ciclo «eliminada en Instagram»: **Marcar como eliminada…** / **varias…** / **Restaurar cuenta eliminada…** (mueven la carpeta a su carpeta *-Deleted* o a la de eliminadas, con modal de destino editable, y cambian el estado), y **Sugerir eliminadas…** (cuentas que fallaron con «no encontrada» en ≥2 lotes) y **Etiquetar 09.DELETED…** (marca las que ya están en esa carpeta, sin mover nada). |
 | **Cambió de username…** | Renombra la cuenta (misma cuenta, nuevo username) o la fusiona con otra existente; renombra la carpeta. |
+
+### Escaneo
+
+| Opción | Qué hace / qué abre |
+|---|---|
+| **Sincronizar con el disco ▸** | **Rápida** (solo lo que cambió), **Verificar categoría seleccionada**, **Verificar cuenta seleccionada**, **Verificación completa…** (lee todas las carpetas; lento), **Hallazgos de sincronización…** (ver §8). |
+| **Preparar escaneo en Chrome…** / **(favoritos)…** | Abre la ventana de escaneo con la selección (carpetas o cuentas sueltas, en lista o árbol, varias con Ctrl/Mayús) o, con *(favoritos)*, con **todas las cuentas favoritas** sin seleccionar nada: ver «Escaneo de todas las favoritas». Ventana con **tabla de cuentas** (casillas para elegir cuáles entran, máximo 50; con favoritos, todas), opciones (like, stories, verificar últimos 0/24/48, velocidad), aviso de índice desfasado con *Sincronizar con disco* y el puente con Chrome en la misma ventana: ver «Ventana Preparar escaneo en Chrome: tabla de cuentas». Las cuentas sin ficheros en disco se omiten y se listan arriba. |
+| **Escaneos de Chrome guardados…** | Lista los escaneos guardados (origen, estado, cuentas, escaneadas, pendientes, en lote). **Abrir** (o doble clic) reabre la ventana de escaneo con lo ya escaneado y lo pendiente para **continuar con las marcadas**; **Borrar** elimina solo su tabla. |
+| **Escanear Para ti…** (v5.15.0) | Ventana para escanear el feed «Para ti» de instagram.com: ver «Ventana Escanear Para ti». |
+| **Informes del feed…** | Informes de los escaneos del feed (todo lo visto, con veredicto y motivo). |
+| **Posibles cuentas a seguir…** (v5.16.0) | Ventana para revisar las cuentas que el escaneo del feed «Para ti» encontró y no están en la app: ver «Ventana Posibles cuentas a seguir». |
+
+### Biblioteca
+
+| Opción | Qué hace / qué abre |
+|---|---|
+| **Auditar biblioteca…** | Modal de auditoría: compara `accounts_lite`/`accounts_complete` con el disco y la app, y revisa el índice de ficheros (`INDEX_MISSING`: hay ficheros según los contadores pero ninguno indexado; `INDEX_STALE`: un contador difiere del índice); exporta Markdown/CSV. |
+| **Revisar análisis de estado…** | Revisión del análisis de estado de cuentas. |
+| **Verificar índice con el disco** | Compara el índice de ficheros de la cuenta seleccionada con su carpeta (§8). |
 | **Revisar ids repetidos…** | Modal con cuentas distintas que comparten id de Instagram (probable cambio de username); *Resolver…* fusiona o *No es renombrado* las ignora. |
-| **Eliminar del catálogo (ya fusionada)…** | Quita del catálogo una cuenta que ya se fusionó en disco pero sigue listada (también en el clic derecho de la cuenta, §5.5). |
-| **Marcar como eliminada… / varias… / Restaurar cuenta eliminada…** | Ciclo «eliminada en Instagram»: mueve la carpeta a su carpeta *-Deleted* o a la de eliminadas (modal con destino editable) y cambia el estado; restaurar lo deshace. |
-| **Sugerir eliminadas…** | Lista cuentas que fallaron con «no encontrada» en ≥2 lotes. |
-| **Etiquetar 09.DELETED…** | Marca como eliminadas las cuentas que ya están en esa carpeta (sin mover nada). |
+| **Eliminar del catálogo (ya fusionada)…** | Quita del catálogo una cuenta que ya se fusionó en disco pero sigue listada (también en el clic derecho de la cuenta, §5.1). |
 | **Importar desde bdsc1…** | Modal de importación única desde `accounts_lite/complete` (*Simular* primero, luego *Importar*; hace copia de seguridad). |
 | **Operaciones de disco…** | Historial de movimientos/renombrados/fusiones con **Deshacer** (§8). |
+| **Papelera…** | Modal de la papelera (§5.5). |
 
 ### Configuración
 
@@ -179,7 +201,7 @@ Si pegas un username que está *Eliminada*, la app avisa y pregunta si añadirla
 
 | Opción | Qué hace |
 |---|---|
-El menú está dividido en seis grupos separados por líneas:
+El menú tiene **Abrir** y **Ficha** arriba, cuatro submenús por tema (**Marcas ▸**, **Estado ▸**, **Carpeta ▸**, **Escaneo ▸**), **Cambió de username…** y, al final y aparte, las acciones destructivas. La columna *Grupo* indica el submenú:
 
 | Grupo | Opción | Qué hace |
 |---|---|---|
@@ -187,14 +209,14 @@ El menú está dividido en seis grupos separados por líneas:
 | Ver | **Ficha de la cuenta…** | Editar y copiar los datos de la cuenta (§5.3). **Es la forma de corregir un ownerId.** |
 | Marcas | **Favorito / Quitar favorito** | Marca o desmarca favorita. |
 | Marcas | **Marcar como privada / Quitar privada** | Cuenta privada de Instagram (el bot no descarga sus publicaciones). Se ve con **texto morado** en el catálogo. |
-| Estado | **Activar** · **Inactivo** · **Ocultar** | Estado Activa / Inactive / Disabled. |
-| Estado | **Marcar como eliminada… / Restaurar cuenta eliminada…** | Ciclo de «eliminada en Instagram». |
+| Estado | **Activar** · **Inactivo** · **Delete** | Estado Activa / Inactive / Disabled. |
+| Estado | **Marcar como eliminada… / Restaurar cuenta eliminada…** · **Poner en cuarentena…** | Ciclo de «eliminada en Instagram». |
 | Carpeta | **Abrir carpeta** | Abre la carpeta de la cuenta en el Explorador. |
 | Carpeta | **Copiar ruta** | Copia la ruta completa (una por línea si hay varias). |
 | Carpeta | **Preview ▸ Preview last post / Preview last reel** | Abre una modal con la foto o el vídeo más reciente de la cuenta (v4.32.0): ver «Modal Preview» abajo. |
 | Carpeta | **Mover a otra carpeta…** / **Mover las N cuentas a otra carpeta…** | Abre el **selector de carpeta destino** (§5.1.1). Con varias cuentas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) el menú dice «Mover las N cuentas…». |
-| Mantenimiento | **Verificar cuenta seleccionada** | Sincroniza esa cuenta con el disco. |
-| Mantenimiento | **Cambió de username…** | Ver menú Catálogo. |
+| Escaneo | **Verificar cuenta seleccionada** · **Preparar escaneo en Chrome…** · **Verificar últimos 48 h** · **Añadir/Quitar del scan** | Sincroniza esa cuenta con el disco. |
+| (arriba) | **Cambió de username…** | Ver menú Catálogo. |
 | Papelera | **Eliminar (a la papelera)…** | Envía la carpeta a la papelera (§5.5). |
 
 **El estado sigue a la carpeta.** Al mover cuentas (o una carpeta con cuentas): si el destino es una carpeta `…-Deleted` (o la carpeta de eliminadas), las cuentas pasan a **Eliminada**; si es una carpeta `…-Inactive`, pasan a **Inactiva**; si salen de una de ellas hacia una carpeta normal, vuelven a su estado anterior (o Activa). La vista previa del plan lo avisa («Estado: @cuenta → Eliminada / Inactiva / Reactivada») y *Deshacer* lo revierte. Renombrar una carpeta no cambia estados.
@@ -240,7 +262,7 @@ Se abre con **Comprobar estado de las cuentas…** en una carpeta (por ejemplo `
 * **Clic derecho sobre una cuenta:** *Abrir en el navegador* (su perfil de Instagram) y *Abrir en el explorador* (su carpeta en la biblioteca).
 * Cerrar la modal con una comprobación en marcha pregunta si detenerla; el análisis no se pierde.
 
-Menú **Catálogo > Revisar análisis de estado…** abre esta misma modal con **todos** los análisis guardados de cualquier carpeta (para revisarlos o mover cuentas más tarde); desde ahí no se puede crear un análisis nuevo (eso se hace con clic derecho en la carpeta).
+Menú **Biblioteca > Revisar análisis de estado…** abre esta misma modal con **todos** los análisis guardados de cualquier carpeta (para revisarlos o mover cuentas más tarde); desde ahí no se puede crear un análisis nuevo (eso se hace con clic derecho en la carpeta).
 
 ### 5.3 Ficha de la cuenta (modal)
 
@@ -266,7 +288,7 @@ En el árbol, arrastra una o varias cuentas seleccionadas (o una carpeta) sobre 
 | Acción | Qué hace |
 |---|---|
 | **Eliminar (a la papelera)…** | Mueve la carpeta a `.trash\<fecha>__<usuario>` (instantáneo, mismo disco). La cuenta queda como *Eliminada* y sin carpeta. Bloqueada si está en un lote en ejecución, tiene datos pendientes en el almacén o G: no está disponible. |
-| **Catálogo → Papelera…** | Lista lo eliminado (ficheros, tamaño, fecha, **caducidad**, sitio original). **Restaurar** devuelve la carpeta si su sitio sigue libre. **Eliminar definitivamente / Vaciar papelera… / Vaciar caducadas…** borra de verdad y exige escribir `ELIMINAR`; después pregunta si quitar también las cuentas del **catálogo** (se conservan las que estén en algún lote). La caducidad se configura en Ajustes → Catálogo; la app **nunca borra sola**, solo avisa. |
+| **Biblioteca → Papelera…** | Lista lo eliminado (ficheros, tamaño, fecha, **caducidad**, sitio original). **Restaurar** devuelve la carpeta si su sitio sigue libre. **Eliminar definitivamente / Vaciar papelera… / Vaciar caducadas…** borra de verdad y exige escribir `ELIMINAR`; después pregunta si quitar también las cuentas del **catálogo** (se conservan las que estén en algún lote). La caducidad se configura en Ajustes → Catálogo; la app **nunca borra sola**, solo avisa. |
 | **Eliminar del catálogo (ya fusionada)…** | Para una cuenta que quedó listada tras fusionarla (*Revisar ids repetidos…* o *Cambió de username…*). Solo funciona si su carpeta **ya no está en disco** y hay una fusión suya en *Operaciones de disco*; si no, explica por qué. Pide confirmación, pasa sus lotes, URLs y nombre anterior a la cuenta destino y borra su fila. No toca archivos y no se puede deshacer. |
 
 Para quitar una cuenta del **catálogo y del disco**: *Eliminar (a la papelera)…* y después *Papelera… → Vaciar* (la carpeta se borra de G:). La fila de la cuenta queda en el catálogo como *Eliminada* (no se borra de la base de datos).
@@ -323,6 +345,8 @@ Clic derecho en **07.QUARANTINE**: **Verificar todas** (con la espera de *Estado
 ---
 
 ## 6. Tabla «Cuentas del lote actual»
+
+El clic derecho está agrupado: **Abrir en Chrome** y **Abrir carpeta**; **Ejecutar / Parar / Renombrar**; y cuatro submenús: **Completar cuenta ▸** (*Completar*, *Completar por bot…*, *Completar por http…*), **Sacar del lote ▸** (*Pausar…*, *Mover a nuevo lote guardado…*), **Ver URLs ▸** (pendientes, completadas, en reintento, fallidas) y **Cuarentena ▸** (*Poner en cuarentena…*, *Información de cuarentena*). Las filas de la tabla de abajo siguen describiendo cada opción por su nombre.
 
 | Elemento | Qué hace |
 |---|---|
@@ -462,7 +486,7 @@ Clic derecho sobre una cuenta del catálogo > **Preview** > *Preview last post* 
 
 **Doble clic y clic derecho (v5.8.0):** doble clic en una cuenta de la tabla (fuera de la casilla) abre su perfil en Chrome. Clic derecho: **Abrir en Chrome** y **Quitar del scan** (solo cuentas aún sin escanear: sale de la tabla, del escaneo guardado y de las cuentas del *Modo scan*).
 
-Se abre con clic derecho en una carpeta o en cuentas del catálogo (lista o árbol; varias con **Ctrl+clic / Mayús+clic**) > **Preparar escaneo en Chrome…**, con **Catálogo > Preparar escaneo en Chrome (favoritos)…** o reabriendo un escaneo con **Catálogo > Escaneos de Chrome guardados…**.
+Se abre con clic derecho en una carpeta o en cuentas del catálogo (lista o árbol; varias con **Ctrl+clic / Mayús+clic**) > **Preparar escaneo en Chrome…**, con **Escaneo > Preparar escaneo en Chrome (favoritos)…** o reabriendo un escaneo con **Escaneo > Escaneos de Chrome guardados…**.
 
 * **Arriba:** resumen (*N cuentas · escaneadas · pendientes · con fallo · URLs nuevas sin lote*; en un escaneo guardado, su id y estado) y las cuentas omitidas por no tener ficheros.
 * **Opciones:** Dar like, Descargar stories, Verificar los últimos N (0/24/48), Velocidad (como antes).
@@ -495,7 +519,7 @@ El bot no puede bajar los posts de una cuenta privada aunque tú la sigas. Ahora
 
 ## Escaneo de todas las favoritas (feat-gui-48, v5.1.0)
 
-Menú superior **Catálogo > Preparar escaneo en Chrome (favoritos)…**. No hace falta seleccionar nada en el catálogo (da igual que esté en modo lista o árbol): la app busca sola todas las cuentas marcadas como **Favorito** y abre el diálogo *Preparar escaneo en Chrome* con ellas.
+Menú superior **Escaneo > Preparar escaneo en Chrome (favoritos)…**. No hace falta seleccionar nada en el catálogo (da igual que esté en modo lista o árbol): la app busca sola todas las cuentas marcadas como **Favorito** y abre el diálogo *Preparar escaneo en Chrome* con ellas.
 
 * **Sin el tope de 50:** solo en esta opción, el máximo de cuentas del job es el **número de favoritas** que pueden escanearse. El campo se llama *Tope de cuentas (1–N)*, viene ya con N y puedes bajarlo si quieres escanear menos (entran las primeras por orden de carpeta y nombre).
 * La primera línea del diálogo lo indica: *«Origen: todas las cuentas favoritas (N); sin el tope de 50…»*.
@@ -512,7 +536,7 @@ Si alguna cuenta del escaneo lleva más de 7 días sin indexar, el diálogo avis
 * **Mientras sincroniza:** el diálogo **sigue abierto**, con una barra de progreso y *«Sincronizando… x/N»*. Las opciones y los botones (Iniciar, Generar, Cancelar) quedan deshabilitados y la ventana no se puede cerrar; **Detener sincronización** la para (lo ya releído se conserva).
 * **Al terminar** aparece el estado bajo las opciones:
   * **✔ Sincronización correcta:** el aviso de índice desfasado desaparece y los candidatos se recalculan (una cuenta que ya no tenga ficheros pasa a «omitidas»).
-  * **⚠ Terminada con avisos:** dice qué cuentas siguen desfasadas, cuántas carpetas no se pudieron leer o no existen, y qué hacer (revisar *Catálogo > Sincronizar con el disco > Hallazgos de sincronización…*, comprobar `G:` y reintentar). Se puede escanear igualmente.
+  * **⚠ Terminada con avisos:** dice qué cuentas siguen desfasadas, cuántas carpetas no se pudieron leer o no existen, y qué hacer (revisar *Escaneo > Sincronizar con el disco > Hallazgos de sincronización…*, comprobar `G:` y reintentar). Se puede escanear igualmente.
   * **✖ Falló:** el motivo y qué hacer: `G:` no disponible (conéctala y reintenta), otra sincronización en marcha (espera a que acabe), un lote ejecutándose (espera o detenlo) u otro error (mira la consola y reintenta).
   * **■ Detenida:** cuántas se releyeron; pulsa otra vez para terminar.
 * Al terminar se refresca el catálogo y se anota en la consola.
@@ -561,7 +585,7 @@ El script `userscript/tampermonkey-save-url.js` (instálalo en Tampermonkey copi
 
 ## Ventana «Escanear Para ti» (feat-gui-62, v5.15.0)
 
-**Catálogo > Escanear Para ti…** (necesita el script de Tampermonkey 3.10.0 y la sesión de Instagram iniciada en Chrome).
+**Escaneo > Escanear Para ti…** (necesita el script de Tampermonkey 3.10.0 y la sesión de Instagram iniciada en Chrome).
 
 1. Elige los **límites** (se recuerdan): **Stories** (cuentas de la app con stories nuevas que bajar; 0 = no bajar), **Posts/reels sin descargar** (solo de cuentas de la app) y **Cuentas nuevas** (usernames que no están en la app ni guardados antes; una cuenta cuenta una vez aunque salgan varios posts suyos y sus posts nunca entran al lote). *Saltar stories ya vistas* (marcada) ignora las cuentas cuya historia la bandeja marca como vista. Elige la **velocidad**.
 2. **Iniciar**: aparece el **código de enlace**. Abre una pestaña con `https://www.instagram.com/robots.txt` (página de texto de Instagram, sin feed: sirve de «pestaña en blanco»; ahí el modo *Automatic* va activado solo y se ven los botones), pulsa **▶ Feed** y pega el código. (También vale cualquier página de instagram.com con *Automatic* activado.) El script va a instagram.com, baja las stories de la bandeja (solo avanza la bandeja si no quedan cuentas por tratar entre las visibles). Recarga instagram.com, baja las stories (sin abrirlas, no se marcan como vistas) y recorre el feed con una pulsación de PageDown por paso. La ventana muestra el progreso.
@@ -572,7 +596,7 @@ Sin el puente conectado el modo no funciona: el script consulta a la app qué po
 
 ## Informe del feed (feat-gui-64, v5.17.0)
 
-Se abre solo al terminar un *Escanear Para ti…* y desde **Catálogo > Informes del feed…** (elige otro informe guardado en el desplegable de arriba). Responde a «¿qué había en mi feed y qué pasó con cada cosa?»: una fila por **historia de la bandeja** o **post/reel** visto, en el orden del feed, hasta donde se cortó el escaneo.
+Se abre solo al terminar un *Escanear Para ti…* y desde **Escaneo > Informes del feed…** (elige otro informe guardado en el desplegable de arriba). Responde a «¿qué había en mi feed y qué pasó con cada cosa?»: una fila por **historia de la bandeja** o **post/reel** visto, en el orden del feed, hasta donde se cortó el escaneo.
 
 * **Columnas:** #, tipo, cuenta, post, **resultado**, candidata (estado en *Posibles cuentas a seguir*) y **por qué**. Al seleccionar una fila, el texto completo sale debajo.
 * **Resultados:** *Descargada (n)* / *Añadido al lote*; *Ya descargado*, *Sin novedades* u *Omitida (vista)*; *No añadido (límite)* / *No tratada (límite)*; *Cuenta no controlada* (está en el catálogo, pero su estado no es ENABLED o está en cuarentena/-Deleted/-Inactive); *Cuenta nueva* (no está en la base de datos: guardada, ya candidata o sin guardar por el límite de cuentas nuevas).
@@ -584,7 +608,7 @@ Se abre solo al terminar un *Escanear Para ti…* y desde **Catálogo > Informes
 
 ## Ventana «Posibles cuentas a seguir» (feat-gui-63, v5.16.0)
 
-**Catálogo > Posibles cuentas a seguir…** (también desde un botón de la ventana *Escanear Para ti*). Lista las cuentas que el escaneo del feed encontró y que no están en la app, con las veces que han salido, si Instagram mostraba el botón «Seguir» y un post de ejemplo.
+**Escaneo > Posibles cuentas a seguir…** (también desde un botón de la ventana *Escanear Para ti*). Lista las cuentas que el escaneo del feed encontró y que no están en la app, con las veces que han salido, si Instagram mostraba el botón «Seguir» y un post de ejemplo.
 
 * **Filtro** arriba: *Pendientes* (por defecto), *Guardadas*, *Descartadas* o *Todas*, con su número. Pulsa una cabecera para ordenar.
 * **Doble clic** en una cuenta, o **Abrir en Chrome**, abre su perfil en Chrome (hasta 10 a la vez). Clic derecho > *Abrir post de ejemplo*.

@@ -162,71 +162,47 @@ class BatchProgressMixin:
         self.tree.focus(item_id)
         self.selected_index = int(item_id)
         runtime = self._selected_runtime_progress()
-        completed_state = (
-            "normal" if runtime is not None and runtime.completed_items else "disabled"
-        )
-        retry_state = "normal" if runtime is not None and runtime.retry_items else "disabled"
-        failed_state = (
-            "normal" if runtime is not None and runtime.failed_items else "disabled"
-        )
-        folder_state = (
-            "normal"
-            if runtime is not None and runtime.status == "COMPLETED"
-            else "disabled"
-        )
+        def _state(key: str, enabled: bool) -> None:
+            menu, index = self._batch_menu_entries[key]
+            menu.entryconfigure(index, state="normal" if enabled else "disabled")
+
         actions = self._account_action_states()
         for key, allowed in (
-            ("acct.menu.run", actions.run),
-            ("acct.menu.stop", actions.stop),
-            ("acct.menu.rename", actions.rename),
-            ("botc.menu", actions.bot_complete),
+            ("run", actions.run),
+            ("stop", actions.stop),
+            ("rename", actions.rename),
+            ("bot_complete", actions.bot_complete),
         ):
-            self.batch_menu.entryconfigure(t(key), state="normal" if allowed else "disabled")
-        complete_state = "disabled" if self.history_readonly else "normal"
-        self.batch_menu.entryconfigure("Completar", state=complete_state)
+            _state(key, allowed)
+        _state("complete", not self.history_readonly)
         missing = (
             runtime.total_items - runtime.completed_items if runtime is not None else 0
         )
-        self.batch_menu.entryconfigure(
-            "Completar por http…",
-            state="disabled" if self.history_readonly or missing <= 0 else "normal",
-        )
-        self.batch_menu.entryconfigure(
-            "Ver URLs pendientes…", state="normal" if missing > 0 else "disabled"
-        )
-        pause_state = "disabled"
+        _state("http_complete", not self.history_readonly and missing > 0)
+        _state("urls_pending", missing > 0)
+        pause_ok = False
         if not self.history_readonly and self.active_batch_id is not None:
             selected = self._selected_batch_usernames()
-            if selected and selected <= pausable_usernames(
+            pause_ok = bool(selected) and selected <= pausable_usernames(
                 self.connection, self.active_batch_id
-            ):
-                pause_state = "normal"
-        self.batch_menu.entryconfigure(
-            "Pausar (mover a lote guardado)…", state=pause_state
-        )
-        self.batch_menu.entryconfigure(
-            "Mover a nuevo lote guardado…", state=pause_state
-        )
-        self.batch_menu.entryconfigure("Ver URLs completadas…", state=completed_state)
-        self.batch_menu.entryconfigure("Ver URLs en reintento…", state=retry_state)
-        self.batch_menu.entryconfigure("Ver URLs fallidas…", state=failed_state)
-        self.batch_menu.entryconfigure("Abrir carpeta", state=folder_state)
+            )
+        _state("pause", pause_ok)
+        _state("move_new", pause_ok)
+        _state("urls_completed", runtime is not None and bool(runtime.completed_items))
+        _state("urls_retry", runtime is not None and bool(runtime.retry_items))
+        _state("urls_failed", runtime is not None and bool(runtime.failed_items))
+        _state("folder", runtime is not None and runtime.status == "COMPLETED")
         quarantined = runtime is not None and runtime.status == "QUARANTINED"
         entry = self._selected_batch_quarantine_entry()
         can_add = (
             runtime is not None and not quarantined and entry is None
             and not self.history_readonly and self.active_batch_id is not None
         )
-        self.batch_menu.entryconfigure(t("quar.menu.add"), state="normal" if can_add else "disabled")
-        self.batch_menu.entryconfigure(
-            t("quar.menu.batch_info"), state="normal" if entry is not None else "disabled"
-        )
+        _state("quar_add", can_add)
+        _state("quar_info", entry is not None)
         if quarantined:  # feat-uc2-33: nothing is downloaded or moved from the batch table
-            for label in (
-                "Completar", "Completar por http…", "Pausar (mover a lote guardado)…",
-                "Mover a nuevo lote guardado…",
-            ):
-                self.batch_menu.entryconfigure(label, state="disabled")
+            for key in ("complete", "http_complete", "pause", "move_new"):
+                _state(key, False)
         self.batch_menu.tk_popup(event.x_root, event.y_root)
 
 

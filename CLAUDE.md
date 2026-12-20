@@ -24,7 +24,7 @@ Orquestador para preparar, trazar y procesar descargas manuales de Instagram med
 
 ## Estado
 
-- Versión actual **v5.18.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
+- Versión actual **v5.22.x**, rama `master` (serie v5; sigue las reglas de este documento con `v5.x`). La serie v4 se cerró en `v4.53.0` (rama `v4/main`, conservada) y la v3 en `v3.26.0` (rama `v3/integration`). **v5 = automatización:** los batches se crean solos desde Chrome (`chrome_scan/`, `userscript/`). Detalle y limitaciones: `docs/arquitectura-v3.md`.
 - Desde v3 la app integra los procesos manuales (sincronización con el disco, renombrado, catálogo = disco, instancias, almacén/volcado, papelera). Python 3.11+.
 - **Instancias:** PC1 (principal, único con `G:`) e `inst1` (servidor tipo «nube», sin `G:`): ejecuta lotes/procesos con el PC apagado o sin supervisión. Meta a largo plazo: que `inst1` también escanee y descargue, y que PC1 traiga archivos y lotes para verlos y depurarlos **antes** de renombrar o tratarlos. Diseña lo nuevo pensando en ese flujo.
 - **SQLite v2 (`data/orchestrator_gui.sqlite`) es la única fuente de verdad en la GUI.** SQLite v1 (`data/orchestrator.sqlite`) es el rollback y lo usa la CLI; **la GUI nunca escribe en v1**.
@@ -46,6 +46,7 @@ Cada `batch_name` se importa una sola vez; una ejecución interrumpida se retoma
 - SQLite es la fuente de verdad tras importar; el JSON solo carga datos iniciales y la GUI debe poder escribir lo mismo que el importador.
 - **Regla de renombrado (v4.30.0):** ningún archivo descargado que solo tenga media id (`{id}.ext`) pasa al destino (`G:`/almacén) sin que el usuario lo haya aceptado o permitido. La app ofrece modales (fecha de inicio por carpeta, «solo mover» con confirmación) para decidir; si no hay decisión, la carpeta no se mueve (`NEEDS_DECISION`).
 - Toda operación sobre carpetas de la biblioteca pasa por `FsOperationService` (plan → vista previa → ejecutar, con diario y deshacer); nunca se sobrescribe (choque = conflicto o sufijo). Invariantes completos: `docs/arquitectura-v3.md` §4.
+- **Menús de la GUI (obligatorio):** toda opción, acción o ventana nueva se coloca en el menú que le corresponde por tema (barra: Archivo, Edición, Ver, Lote, Catálogo, Escaneo, Biblioteca, Configuración, Ayuda; o el submenú ▸ del grupo) o, si no encaja en ninguno, en un menú o submenú nuevo. Nunca se añade suelta al final de un menú existente ni se sobrecarga uno: máximo ~9 opciones directas por menú, agrupa el resto en submenús con separadores. Lo mismo vale para los clics derechos (catálogo y cuentas del lote). Detalle en `src/ig_orchestrator/gui/CLAUDE.md`.
 - `gui/app.py` es solo un shim; la clase vive en `gui/shell/app.py`. No introducir event-bus.
 - Implementar una tarea cada vez; sin refactors grandes mezclados; no cambiar APIs sin actualizar tests y documentación; no añadir comportamiento futuro no pedido.
 - Si un feat necesita un paso manual en las instancias, añade entrada a `inst_sync/CAMBIOS.md` (un cambio de datos va en `inst_sync/sql/NNN_*.sql`): ver `inst_sync/CLAUDE.md`.

@@ -194,67 +194,49 @@ class BatchAccountsPanelMixin:
         self.tree.bind("<Button-3>", self._show_batch_menu)
         self.tree.bind("<Double-Button-1>", self._on_batch_double_click)
         self.batch_menu = tk.Menu(self.root, tearoff=False)
-        self.batch_menu.add_command(
-            label="Abrir en Chrome", command=self._open_selected_account_in_chrome
-        )
-        self.batch_menu.add_separator()
+        # key -> (menu, index): the entries live in sub-menus, so they are not found by label.
+        self._batch_menu_entries: dict[str, tuple[tk.Menu, int]] = {}
+
+        def _add(menu: tk.Menu, key: str, label: str, command) -> None:
+            menu.add_command(label=label, command=command)
+            self._batch_menu_entries[key] = (menu, menu.index("end"))
+
+        bm = self.batch_menu
+        _add(bm, "chrome", "Abrir en Chrome", self._open_selected_account_in_chrome)
+        _add(bm, "folder", "Abrir carpeta", self._open_selected_account_folder)
+        bm.add_separator()
         # feat-run-40: Run / Stop / Rename together (MAIN instance only).
-        self.batch_menu.add_command(
-            label=t("acct.menu.run"), command=self._run_selected_accounts
+        _add(bm, "run", t("acct.menu.run"), self._run_selected_accounts)
+        _add(bm, "stop", t("acct.menu.stop"), self._stop_selected_accounts_run)
+        _add(bm, "rename", t("acct.menu.rename"), self._rename_selected_accounts)
+        bm.add_separator()
+        complete_menu = tk.Menu(bm, tearoff=False)
+        _add(complete_menu, "complete", "Completar", self._complete_selected_account)
+        _add(complete_menu, "bot_complete", t("botc.menu"), self._complete_selected_by_bot)
+        _add(complete_menu, "http_complete", "Completar por http…", self._complete_selected_by_http)
+        bm.add_cascade(label=t("ctx.batch.complete"), menu=complete_menu)
+        move_menu = tk.Menu(bm, tearoff=False)
+        _add(
+            move_menu, "pause", "Pausar (mover a lote guardado)…", self._pause_selected_accounts
         )
-        self.batch_menu.add_command(
-            label=t("acct.menu.stop"), command=self._stop_selected_accounts_run
+        _add(
+            move_menu, "move_new", "Mover a nuevo lote guardado…",
+            self._move_selected_accounts_to_new_batch,
         )
-        self.batch_menu.add_command(
-            label=t("acct.menu.rename"), command=self._rename_selected_accounts
-        )
-        self.batch_menu.add_separator()
-        self.batch_menu.add_command(
-            label="Completar", command=self._complete_selected_account
-        )
-        self.batch_menu.add_command(
-            label=t("botc.menu"), command=self._complete_selected_by_bot
-        )
-        self.batch_menu.add_command(
-            label="Completar por http…", command=self._complete_selected_by_http
-        )
-        self.batch_menu.add_command(
-            label="Pausar (mover a lote guardado)…",
-            command=self._pause_selected_accounts,
-        )
-        self.batch_menu.add_command(
-            label="Mover a nuevo lote guardado…",
-            command=self._move_selected_accounts_to_new_batch,
-        )
-        self.batch_menu.add_separator()
-        self.batch_menu.add_command(
-            label="Ver URLs pendientes…",
-            command=lambda: self._open_account_problem_urls("pending"),
-        )
-        self.batch_menu.add_command(
-            label="Ver URLs completadas…",
-            command=lambda: self._open_account_problem_urls("completed"),
-        )
-        self.batch_menu.add_command(
-            label="Ver URLs en reintento…",
-            command=lambda: self._open_account_problem_urls("retry"),
-        )
-        self.batch_menu.add_command(
-            label="Ver URLs fallidas…",
-            command=lambda: self._open_account_problem_urls("failed"),
-        )
-        self.batch_menu.add_separator()
-        self.batch_menu.add_command(
-            label=t("quar.menu.add"), command=self._quarantine_selected_account_manually
-        )
-        self.batch_menu.add_command(
-            label=t("quar.menu.batch_info"), command=self._open_batch_quarantine_info
-        )
-        self.batch_menu.add_separator()
-        self.batch_menu.add_command(
-            label="Abrir carpeta",
-            command=self._open_selected_account_folder,
-        )
+        bm.add_cascade(label=t("ctx.batch.move"), menu=move_menu)
+        urls_menu = tk.Menu(bm, tearoff=False)
+        for key, label, kind in (
+            ("urls_pending", "Ver URLs pendientes…", "pending"),
+            ("urls_completed", "Ver URLs completadas…", "completed"),
+            ("urls_retry", "Ver URLs en reintento…", "retry"),
+            ("urls_failed", "Ver URLs fallidas…", "failed"),
+        ):
+            _add(urls_menu, key, label, lambda kind=kind: self._open_account_problem_urls(kind))
+        bm.add_cascade(label=t("ctx.batch.urls"), menu=urls_menu)
+        quarantine_menu = tk.Menu(bm, tearoff=False)
+        _add(quarantine_menu, "quar_add", t("quar.menu.add"), self._quarantine_selected_account_manually)
+        _add(quarantine_menu, "quar_info", t("quar.menu.batch_info"), self._open_batch_quarantine_info)
+        bm.add_cascade(label=t("ctx.batch.quarantine"), menu=quarantine_menu)
         self.tree.tag_configure("completed", foreground="#238636")
         self.tree.tag_configure("retry", foreground="#b76e00")
         self.tree.tag_configure("processing", foreground="#0969da")
