@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QListView, QStyle
 
 from ig_orchestrator.media_viewer.files import ROOT_ORIGIN, Entry
 from ig_orchestrator.media_viewer.texts import t
+from ig_orchestrator.media_viewer.ui.dragdrop import MIME, encode
 from ig_orchestrator.media_viewer.ui.loading import Thumbnails
 from ig_orchestrator.media_viewer.ui.style import ACCENT, draw_badge, draw_folder, draw_play
 from ig_orchestrator.media_viewer.view import (filter_entries, human_duration, human_size, sort_entries,
@@ -126,6 +127,21 @@ class EntryModel(QAbstractTableModel):
 
     def row_of(self, key: str) -> int:
         return self._row_by_key.get(key, -1)
+
+    def flags(self, index):
+        """Only folders (accounts and groups) are dragged, to be dropped on the tree."""
+
+        flags = super().flags(index) & ~Qt.ItemFlag.ItemIsDropEnabled
+        if index.isValid() and index.row() < len(self.rows) and self.rows[index.row()].is_dir:
+            return flags | Qt.ItemFlag.ItemIsDragEnabled
+        return flags & ~Qt.ItemFlag.ItemIsDragEnabled
+
+    def mimeTypes(self) -> list[str]:
+        return [MIME]
+
+    def mimeData(self, indexes):
+        rows = sorted({i.row() for i in indexes if i.isValid() and i.row() < len(self.rows)})
+        return encode([self.rows[r].path for r in rows if self.rows[r].is_dir])
 
     def rowCount(self, parent=QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self.rows)
@@ -319,6 +335,9 @@ class Grid(QListView):
         self.setBatchSize(5000)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setSelectionRectVisible(True)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        self.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.apply_size()
 
@@ -355,6 +374,9 @@ class Details(QTreeView):
         self.setAlternatingRowColors(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
+        self.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.setItemDelegateForColumn(0, _DetailThumbnail(thumbs, self))
         header = self.header()
         header.setSectionsClickable(True)

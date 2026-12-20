@@ -1,5 +1,24 @@
 # Changelog
 
+## v5.39.0 - feat: arrastrar y soltar cuentas y carpetas sobre el árbol del visor (feat-gui-75)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Cuarto y último feat de la fase F3 del visor
+
+### Añadido
+* Se pueden arrastrar cuentas y carpetas (desde el centro o desde el árbol) y soltarlas sobre una carpeta de la biblioteca en el árbol. Soltar abre la misma vista previa que «Mover a…»: nada se mueve hasta pulsar **Ejecutar**; `Ctrl+Z` lo deshace.
+
+### Comportamiento
+* Solo las carpetas se arrastran (no los ficheros). El árbol solo acepta soltar sobre carpetas del catálogo: no sobre cuentas, *Favs* / *Inactivas* / *Deleted*, Descargas, la propia carpeta ni sus subcarpetas.
+* Mismo plan, guardas (marca `.ig_biblioteca`, `G:` desconectado), cambios de estado y olvido de hashes que «Mover a…» y «Mover varias». La acción se ejecuta cuando termina el arrastre.
+
+### Archivos
+* Nuevos: `media_viewer/ui/dragdrop.py`, `tasks/done/v5/feat-gui-75.md`.
+* Modificados: `media_viewer/library_move.py`, `ui/window.py`, `ui/center.py`, `ui/panels.py`, `MODULE.md`, `tests/media_viewer/test_viewer_library_move.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`); nuevo: arrastre y soltar con los eventos de Qt enviados al árbol (qué se arrastra, dónde se acepta, vista previa, cancelar, ejecutar y deshacer).
+* Sin probar: el arrastre con el ratón real, y mover en `G:` real.
+
 ## v5.38.0 - feat: mover varias cuentas o carpetas de la biblioteca desde el visor (feat-uc2-44)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F3 del visor

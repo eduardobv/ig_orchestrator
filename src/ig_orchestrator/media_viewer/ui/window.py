@@ -318,6 +318,9 @@ class ViewerWindow(QMainWindow):
         self.tree_panel.folder_chosen.connect(self.open_folder)
         self.tree_panel.mode_changed.connect(self.set_folder_mode)
         self.tree_panel.tree.customContextMenuRequested.connect(self._tree_menu)
+        self.tree_panel.tree.accepts = self.drop_target_ok
+        self.tree_panel.tree.dropped.connect(  # after the drag ends, not inside it
+            lambda paths, target: QTimer.singleShot(0, lambda: self.drop_on(paths, target)))
         for view in (self.grid, self.details):
             view.doubleClicked.connect(lambda index: self.activate(index.row()))
             view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -1544,8 +1547,16 @@ class ViewerWindow(QMainWindow):
             what = paths[0].name if len(paths) == 1 else t("viewer.move.items", count=len(paths))
             destination = pick_destination(what, lambda: self.mover.destinations(paths), self.library,
                                            self.new_folder, self)
-            if destination is None:
-                return
+        except MoveError as exc:
+            self._mover_error(exc)
+            return
+        if destination is not None:
+            self._move_into(paths, destination)
+
+    def _move_into(self, paths: list[Path], destination: int) -> None:
+        """Preview, confirmation and the move itself; the destination is already chosen."""
+
+        try:
             preview = self.mover.plan_move_many(paths, destination)
         except MoveError as exc:
             self._mover_error(exc)
@@ -1555,6 +1566,28 @@ class ViewerWindow(QMainWindow):
         name = paths[0].name if len(paths) == 1 else t("viewer.move.items", count=len(preview.sources))
         self.toast(" · ".join((t("viewer.move.moved", name=name), t("viewer.delete.undo_hint"))))
         self._after_operation()
+
+    def drop_target_ok(self, path: Path) -> bool:
+        """Can something be dropped on this folder of the tree? (library folders of the catalog)"""
+
+        return (self.mover is not None and not section_of(path) and not self.in_downloads(path)
+                and self.mover.is_destination(Path(path)))
+
+    def drop_on(self, paths: list[Path], target: Path) -> None:
+        """Something was dropped on a folder of the tree. It is always previewed and confirmed."""
+
+        if self.mover is None or not paths:
+            return
+        try:
+            if reason := self.mover.blocked():
+                raise MoveError(reason)
+            destination = self.mover.folder_id(Path(target))
+            if destination is None or not self.mover.resolve(paths):
+                raise MoveError("not_catalog")
+        except MoveError as exc:
+            self._mover_error(exc)
+            return
+        self._move_into(paths, destination)
 
     def _after_operation(self) -> None:
         """The tree from the catalog and the folder on screen listed again."""

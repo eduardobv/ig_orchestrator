@@ -10,14 +10,14 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `duplicates.py` | Grupos por media id o por tamaño y extensión y cuál se queda; solo crea `Entry` para lo agrupado (feat-uc2-39). `review` comprueba en disco qué se puede borrar (feat-uc2-40) |
 | `view.py` | Filtro, orden y formatos |
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes (Descargas) |
-| `library_move.py` | Crear carpetas y mover cuentas y carpetas, una o varias (feat-uc2-42, 43 y 44) con `FsOperationService` + `account_lifecycle`: plan, ejecutar, deshacer y guardas (feat-uc2-42) |
+| `library_move.py` | Crear carpetas y mover cuentas y carpetas, una o varias (feat-uc2-42, 43 y 44; soltar sobre el árbol, feat-gui-75) con `FsOperationService` + `account_lifecycle`: plan, ejecutar, deshacer y guardas (feat-uc2-42) |
 | `library_trash.py` | Lo mismo en la biblioteca: papelera `.trash\files`, plan y vista previa; carpetas vacías y ficha con `library/prune.py` |
 | `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |
 | `library.py` | Índice de la biblioteca desde el catálogo (con `deleted_at`): árbol, Favs / Inactivas / Deleted, filtro «Carpetas» y qué lee «Mostrar solo». Las agrupaciones son rutas ficticias `?nombre` |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
-| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas y búsqueda de duplicados, en dos fases para el contenido), `reindex` (índice tras borrar), `trash_dialog`, `plan_dialog` (vista previa de operaciones de la biblioteca), `folder_picker` (destino de «Mover a…»), `watch`, `style` |
+| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas y búsqueda de duplicados, en dos fases para el contenido), `reindex` (índice tras borrar), `trash_dialog`, `plan_dialog` (vista previa de operaciones de la biblioteca), `folder_picker` (destino de «Mover a…»), `dragdrop` (arrastrar carpetas sobre el árbol), `watch`, `style` |
 
 Reglas:
 * En Descargas escribe `TrashService`; en la biblioteca, solo `LibraryTrash` (ficheros) y `FsOperationService` (carpetas vacías y ficha). `window.writable` significa «es Descargas» (carpeta vigilada); la biblioteca no se vigila.

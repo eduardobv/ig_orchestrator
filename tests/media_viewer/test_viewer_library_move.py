@@ -396,3 +396,101 @@ def test_window_move_selected_with_the_button(connection, library, tmp_path, mon
         assert (library / "00.MODELS" / "ana").is_dir() and (library / "00.MODELS" / "grp" / "bea").is_dir()
     finally:
         window.close()
+
+
+def _drop_events(tree, item, paths, *, drop: bool):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+
+    from ig_orchestrator.media_viewer.ui.dragdrop import encode
+
+    data = encode(paths)
+    point = tree.visualItemRect(item).center()
+    where = QPointF(point)
+    actions, buttons, keys = Qt.DropAction.CopyAction, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    enter = QDragEnterEvent(point, actions, data, buttons, keys)
+    tree.dragEnterEvent(enter)
+    move = QDragMoveEvent(point, actions, data, buttons, keys)
+    tree.dragMoveEvent(move)
+    result = [enter.isAccepted(), move.isAccepted()]
+    if drop:
+        event = QDropEvent(where, actions, data, buttons, keys)
+        tree.dropEvent(event)
+        result.append(event.isAccepted())
+    return result
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")  # Qt: the QPoint form of the drag events
+def test_drag_and_drop_on_the_tree(connection, library, tmp_path, monkeypatch) -> None:
+    import os
+    import time
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QMimeData, Qt
+    from PySide6.QtWidgets import QApplication
+
+    from ig_orchestrator.media_viewer import texts
+    from ig_orchestrator.media_viewer.ui import window as window_module
+    from ig_orchestrator.media_viewer.ui.dragdrop import MIME, PATH_ROLE, decode
+    from ig_orchestrator.media_viewer.ui.window import ViewerWindow
+
+    texts.load("es")
+    application = QApplication.instance() or QApplication([])
+    downloads = tmp_path / "Telegram_Desktop"
+    downloads.mkdir()
+    database = Path(connection.execute("PRAGMA database_list").fetchone()[2])
+    mover = LibraryMover(connection, library)
+    _two_groups(connection, library, mover)
+    window = ViewerWindow(downloads, tmp_path / "ui.ini", database)
+    try:
+        window.show()
+        window.open_folder(library / "00.MODELS")
+        deadline = time.monotonic() + 10
+        while len(window.model.rows) < 3 and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.01)
+        tree = window.tree_panel.tree
+        for item in window.tree_panel.items():
+            item.setExpanded(True)
+        application.processEvents()
+        by_path = {Path(i.data(0, PATH_ROLE)): i for i in window.tree_panel.items()
+                   if not str(i.data(0, PATH_ROLE)).startswith("?")}
+        ana, grp = library / "00.MODELS" / "ana", library / "00.MODELS" / "grp"
+        inactive = library / "00.MODELS-Inactive"
+
+        # what the centre offers to drag: only folders, and the paths travel in the mime data
+        window.grid.selectAll()
+        rows = window.grid.selectionModel().selectedIndexes()
+        assert all(window.model.flags(i) & Qt.ItemFlag.ItemIsDragEnabled for i in rows)
+        assert {p.name for p in decode(window.model.mimeData(rows))} == {"ana", "cai", "grp"}
+        assert not (window.model.flags(rows[0]) & Qt.ItemFlag.ItemIsDropEnabled)
+        assert decode(QMimeData()) == []
+
+        # hovering: a catalog folder accepts, an account, a section, Downloads and itself do not
+        assert _drop_events(tree, by_path[inactive], [ana], drop=False) == [True, True]
+        assert _drop_events(tree, by_path[ana], [grp], drop=False)[1] is False  # an account
+        assert _drop_events(tree, by_path[grp], [grp], drop=False)[1] is False  # into itself
+        assert _drop_events(tree, by_path[grp / "bea"], [grp], drop=False)[1] is False  # inside itself
+        assert not window.drop_target_ok(downloads) and not window.drop_target_ok(library)
+
+        # the drop opens the preview; saying no leaves everything where it was
+        seen = []
+        answer = {"ok": False}
+        monkeypatch.setattr(window_module, "confirm_plan", lambda p, parent: seen.append(p) or answer["ok"])
+        assert _drop_events(tree, by_path[inactive], [ana, library / "00.MODELS" / "cai"], drop=True)[-1] is True
+        for _ in range(5):
+            application.processEvents()
+        assert len(seen) == 1 and seen[0].status and ana.is_dir()  # previewed, not moved
+        assert seen[0].plan.can_execute and len(seen[0].plan.steps) == 2
+
+        answer["ok"] = True
+        _drop_events(tree, by_path[inactive], [ana, library / "00.MODELS" / "cai"], drop=True)
+        for _ in range(5):
+            application.processEvents()
+        assert (inactive / "ana").is_dir() and (inactive / "cai").is_dir() and not ana.exists()
+        window.undo()
+        assert ana.is_dir() and (library / "00.MODELS" / "cai").is_dir()
+        assert MIME  # the format is public for other widgets
+    finally:
+        window.close()

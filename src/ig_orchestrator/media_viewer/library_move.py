@@ -134,6 +134,21 @@ class LibraryMover:
     def can_move_all(self, paths: list[Path]) -> bool:
         return bool(paths) and len(self.resolve(paths)) == len({rel_key(self.rel_of(p)) for p in paths})
 
+    def is_destination(self, path: Path) -> bool:
+        """A folder of the catalog (not an account, not the library itself). Reads only: it is asked
+        while the pointer goes over the tree."""
+
+        try:
+            rel = self.rel_of(path)
+        except MoveError:
+            return False
+        key = rel_key(rel)
+        if not key or not self.root.is_dir():
+            return False
+        known = (rel_key(str(r[0])) for r in self.connection.execute(
+            "SELECT rel_path FROM catalog_folders WHERE rel_path IS NOT NULL"))
+        return key in set(known)
+
     def destinations(self, leaving: Path | list[Path] | None = None) -> list[Destination]:
         """Every folder an account or folder can be moved into, by path. Without what is leaving and
         what is inside it: a folder cannot go into itself."""

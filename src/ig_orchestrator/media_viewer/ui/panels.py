@@ -8,12 +8,13 @@ from html import escape
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPixmap, QTextOption
 from PySide6.QtWidgets import (QComboBox, QHeaderView, QLabel, QLineEdit, QPushButton, QSizePolicy,
-                               QTextBrowser, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QTextBrowser, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ig_orchestrator.media_viewer.files import Entry, path_key
 from ig_orchestrator.media_viewer.library import ALL, MODES
 from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.tree import FolderNode
+from ig_orchestrator.media_viewer.ui.dragdrop import DropTree
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails, decode_image
 from ig_orchestrator.media_viewer.ui.style import MUTED
 from ig_orchestrator.media_viewer.view import human_duration, human_size
@@ -30,7 +31,7 @@ class FolderTree(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.search = QLineEdit(placeholderText=t("viewer.tree.search"), clearButtonEnabled=True)
-        self.tree = QTreeWidget()
+        self.tree = DropTree()
         self.tree.setHeaderLabels([t("viewer.tree.folder"), t("viewer.tree.count")])
         header = self.tree.header()
         header.setStretchLastSection(False)

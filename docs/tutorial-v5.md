@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| gui-75 · Arrastrar y soltar sobre el árbol del visor | v5.39.0 | [Feat gui-75](#feat-gui-75--arrastrar-y-soltar-v5390) |
 | uc2-44 · Mover varias cuentas o carpetas desde el visor | v5.38.0 | [Feat uc2-44](#feat-uc2-44--mover-varias-v5380) |
 | uc2-43 · Mover a… una cuenta o carpeta desde el visor | v5.37.0 | [Feat uc2-43](#feat-uc2-43--mover-a-v5370) |
 | uc2-42 · Nueva carpeta en la biblioteca desde el visor | v5.36.0 | [Feat uc2-42](#feat-uc2-42--nueva-carpeta-v5360) |
@@ -694,3 +695,15 @@ No borra nada.
 4. Elige un destino donde ya existe una de ellas: se omite con nota y el resto se mueve.
 5. `Ctrl+Z`: vuelven todas, con su estado.
 6. Selecciona solo una categoría de primer nivel: no hay nada que mover y **Ejecutar** queda desactivado.
+
+## Feat gui-75 · Arrastrar y soltar (v5.39.0)
+
+**Dónde:** visor → arrastra cuentas o carpetas de la biblioteca (del centro o del árbol) sobre una carpeta del árbol de la izquierda.
+
+**Cómo probarlo** (solo sobre una copia de la biblioteca; es lo único que no se ha podido probar con el ratón real):
+1. Abre una carpeta de grupo, selecciona 2 cuentas y arrástralas sobre una carpeta `…-Inactive` del árbol. Solo se resalta si se puede soltar ahí.
+2. Al soltar sale la vista previa de siempre (con «Estado: Inactiva»). **Cancelar**: no pasa nada.
+3. Repite y **Ejecutar**; `Ctrl+Z` lo devuelve.
+4. Intenta soltar sobre una cuenta, sobre *Favs*, sobre Descargas, sobre la propia carpeta o sobre una de sus subcarpetas: no deja.
+5. Arrastra una carpeta del propio árbol sobre otra.
+6. Arrastra ficheros (no carpetas): no se arrastran.
