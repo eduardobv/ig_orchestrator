@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.30.0 - feat: abrir el visor en una carpeta desde la app (feat-gui-74)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer feat de la fase F2 del visor
+
+### Añadido
+* Clic derecho de una cuenta del catálogo, **Carpeta ▸ Ver en el visor: biblioteca / descargas**.
+* Clic derecho de una cuenta del lote, **Carpeta ▸ Ver en el visor: descargas / biblioteca** (no exige que la cuenta esté Completada).
+* Clic derecho de una carpeta del árbol del catálogo, **Ver / copiar ▸ Ver en el visor: biblioteca**.
+* Con el visor ya abierto, va a esa carpeta y pasa al frente.
+
+### Comportamiento
+* *Abrir carpeta* de las cuentas del lote y *Copiar ruta* de las carpetas pasan a esos submenús.
+* *Ver ▸ Visor multimedia…* con el visor abierto lo trae al frente en vez de avisar.
+
+### Archivos
+Nuevos: `tasks/done/v5/feat-gui-74.md`. Modificados: `gui/library/media_viewer_actions.py`, `gui/library/fsops_actions.py`, `gui/catalog/panel.py`, `gui/batch_accounts/panel.py`, `media_viewer/{launch,__main__}.py`, `media_viewer/ui/{app,window}.py`, textos, tests, docs y versión.
+
+### Pruebas
+`python -m pytest -q` con el `.venv`: 1256 OK, 1 omitida (una prueba de menús que se salta cuando Tk no arranca; ejecutada aparte, pasa). No probado: los menús con el ratón ni que Windows traiga la ventana al frente.
+
 ## v5.29.0 - feat: Favs, Inactivas, Deleted y «Mostrar solo» en la biblioteca del visor (feat-gui-73)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F2 del visor

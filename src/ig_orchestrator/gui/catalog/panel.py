@@ -272,6 +272,8 @@ class CatalogPanelMixin:
         menu.add_cascade(label=t("ctx.catalog.state"), menu=state_menu)
         folder_menu = tk.Menu(menu, tearoff=False)
         folder_menu.add_command(label=t("card.open_folder"), command=self._catalog_open_folder)
+        folder_menu.add_command(label=t("viewer.menu_library"), command=self._viewer_catalog_library)
+        folder_menu.add_command(label=t("viewer.menu_downloads"), command=self._viewer_catalog_downloads)
         folder_menu.add_command(label=t("card.copy_path"), command=self._catalog_copy_path)
         preview_menu = tk.Menu(folder_menu, tearoff=False)
         preview_menu.add_command(label=t("preview.last_post"), command=lambda: self._catalog_preview("post"))

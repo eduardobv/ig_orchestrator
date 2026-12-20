@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.29.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.30.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -53,7 +53,7 @@ Objetivo de v3 (todo hecho, falta validar en uso real): la app, con su única ba
 | `renaming/` | Renombrado integrado (port de `sc2 --newRename`) y mover a biblioteca. | `service.py`, `planner.py`, `timeline.py`, `consult.py`, `mover.py`, `settings.py` |
 | `staging/` | Almacén y volcado verificado. | `service.py` |
 | `exchange/` | Intercambio entre instancias: manifiestos, publicar, traer, importar resultados, comparar con lote. | |
-| `media_viewer/` | Visor multimedia (v5.24.0; borrado y papelera v5.25.0, `trash.py`; descartados v5.26.0, `arrivals.py`; «Mostrar solo» v5.27.0, `collect.py`; biblioteca de solo lectura v5.28.0, agrupaciones y «Mostrar solo» v5.29.0, `library.py`). Sin Qt: `files`, `view`, `tree`, `texts`, `launch`, `trash`, `library`; interfaz PySide6 en `ui/`, en **proceso propio** (`python -m ig_orchestrator.media_viewer --folder …`). En la base solo escribe `media_discarded`. Dependencias opcionales (`requirements-viewer.txt`). | `media_viewer/MODULE.md` |
+| `media_viewer/` | Visor multimedia (v5.24.0; borrado y papelera v5.25.0, `trash.py`; descartados v5.26.0, `arrivals.py`; «Mostrar solo» v5.27.0, `collect.py`; biblioteca de solo lectura v5.28.0, agrupaciones y «Mostrar solo» v5.29.0, `library.py`; abrir en una carpeta v5.30.0: `--open` y, con el visor abierto, la GUI escribe `data/media_viewer_open.txt` y él lo lee). Sin Qt: `files`, `view`, `tree`, `texts`, `launch`, `trash`, `library`; interfaz PySide6 en `ui/`, en **proceso propio** (`python -m ig_orchestrator.media_viewer --folder …`). En la base solo escribe `media_discarded`. Dependencias opcionales (`requirements-viewer.txt`). | `media_viewer/MODULE.md` |
 | `gui/` | Tkinter. `shell/app.py` compone **mixins** (la clase vive ahí; `gui/app.py` es solo un shim). Subpaquetes: `chrome` (menú/toolbar), `catalog`, `editor`, `batch_accounts`, `run` (ejecutar/renombrar), `library` (acciones de disco, escaneo, almacén, papelera…), `settings`, `shared` (i18n, helpers), `draft`. | |
 
 Cada paquete importante tiene `MODULE.md` con sus interfaces. Leer el del paquete antes de tocarlo.

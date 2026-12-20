@@ -203,7 +203,12 @@ class BatchAccountsPanelMixin:
 
         bm = self.batch_menu
         _add(bm, "chrome", "Abrir en Chrome", self._open_selected_account_in_chrome)
-        _add(bm, "folder", "Abrir carpeta", self._open_selected_account_folder)
+        folder_menu = tk.Menu(bm, tearoff=False)
+        _add(folder_menu, "folder", "Abrir carpeta", self._open_selected_account_folder)
+        folder_menu.add_separator()
+        _add(folder_menu, "viewer_downloads", t("viewer.menu_downloads"), self._viewer_batch_downloads)
+        _add(folder_menu, "viewer_library", t("viewer.menu_library"), self._viewer_batch_library)
+        bm.add_cascade(label=t("ctx.catalog.folder"), menu=folder_menu)
         bm.add_separator()
         # feat-run-40: Run / Stop / Rename together (MAIN instance only).
         _add(bm, "run", t("acct.menu.run"), self._run_selected_accounts)

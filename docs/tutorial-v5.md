@@ -11,6 +11,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | gui-71 · Mostrar solo storys, reels, posts o highlights | v5.27.0 | [Feat gui-71](#feat-gui-71--mostrar-solo-v5270) |
 | gui-72 · La biblioteca en el visor, solo lectura | v5.28.0 | [Feat gui-72](#feat-gui-72--la-biblioteca-en-el-visor-v5280) |
 | gui-73 · Favs, Inactivas, Deleted y Mostrar solo en la biblioteca | v5.29.0 | [Feat gui-73](#feat-gui-73--agrupaciones-y-mostrar-solo-en-la-biblioteca-v5290) |
+| gui-74 · Abrir el visor en una carpeta desde la app | v5.30.0 | [Feat gui-74](#feat-gui-74--abrir-el-visor-en-una-carpeta-v5300) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
 | gui-48 · Escanear todas las favoritas sin tope de 50 | v5.1.0 | [Feat gui-48](#feat-gui-48--escanear-todas-las-favoritas-sin-tope-de-50-v510) |
@@ -581,3 +582,15 @@ Además, el script ya no recorre toda la bandeja de stories (solo avanza si falt
 2. Clic derecho en *★ Favs* → **Mostrar solo → Solo storys**: se puede revisar mientras carga.
 3. Cambia **Carpetas** a *Normal*: el árbol y la lista dejan de mostrar eliminadas e inactivas.
 4. En una categoría, marca dos carpetas y elige **Mostrar solo → Solo reels**.
+
+---
+
+## Feat gui-74 · Abrir el visor en una carpeta (v5.30.0)
+
+**Dónde:** clic derecho de una cuenta del catálogo o del lote ▸ **Carpeta**; clic derecho de una carpeta del árbol del catálogo ▸ **Ver / copiar**.
+
+**Cómo probarlo**
+1. En el catálogo, clic derecho en una cuenta ▸ **Carpeta ▸ Ver en el visor: biblioteca**.
+2. Sin cerrar el visor, repite con otra cuenta: el mismo visor cambia de carpeta y pasa al frente.
+3. En las cuentas del lote, **Carpeta ▸ Ver en el visor: descargas**.
+4. Prueba una cuenta sin descargas: avisa y no abre nada.

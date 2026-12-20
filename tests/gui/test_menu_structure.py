@@ -92,3 +92,15 @@ def test_catalog_context_menu_move_label_updates(app) -> None:
     app._update_catalog_menu_labels()
     menu, index = app._catalog_move_menu_entry
     assert menu.type(index) == "command"
+
+
+def test_media_viewer_in_the_context_menus(app) -> None:
+    """feat-gui-74: account of the batch and account of the catalog, both inside «Carpeta»."""
+
+    for key in ("viewer_downloads", "viewer_library"):
+        menu, index = app._batch_menu_entries[key]
+        assert menu is not app.batch_menu
+        assert "visor" in menu.entrycget(index, "label")
+    labels = [e[3] for e in _walk(app.catalog_menu)]
+    assert [label for label in labels if "visor" in label] == [
+        "Ver en el visor: biblioteca", "Ver en el visor: descargas"]

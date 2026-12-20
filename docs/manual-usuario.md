@@ -53,6 +53,7 @@ La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Bib
 | Renombrar descargas (manual, selectivo, pendientes) | **Lote ▸ Renombrar ▸** |
 | Traer/publicar descargas entre instancias, almacén de volcado | **Lote ▸ Intercambio y almacén ▸** |
 | Ver las descargas (fotos y vídeos) | **Ver ▸ Visor multimedia…** |
+| Ver en el visor una cuenta o carpeta concreta | Clic derecho ▸ **Carpeta** (cuentas) o **Ver / copiar** (carpetas) |
 | Abrir, marcar o cambiar de estado la cuenta seleccionada | **Catálogo** |
 | Marcar cuentas eliminadas de Instagram | **Catálogo ▸ Cuentas eliminadas de Instagram ▸** |
 | Sincronizar con el disco; escanear en Chrome; feed «Para ti» | **Escaneo** |
@@ -214,6 +215,7 @@ El menú tiene **Abrir** y **Ficha** arriba, cuatro submenús por tema (**Marcas
 | Estado | **Activar** · **Inactivo** · **Delete** | Estado Activa / Inactive / Disabled. |
 | Estado | **Marcar como eliminada… / Restaurar cuenta eliminada…** · **Poner en cuarentena…** | Ciclo de «eliminada en Instagram». |
 | Carpeta | **Abrir carpeta** | Abre la carpeta de la cuenta en el Explorador. |
+| Carpeta | **Ver en el visor: biblioteca** / **descargas** | Abre el visor multimedia en la carpeta de la cuenta (v5.30.0). Con varias seleccionadas, la primera. |
 | Carpeta | **Copiar ruta** | Copia la ruta completa (una por línea si hay varias). |
 | Carpeta | **Preview ▸ Preview last post / Preview last reel** | Abre una modal con la foto o el vídeo más reciente de la cuenta (v4.32.0): ver «Modal Preview» abajo. |
 | Carpeta | **Mover a otra carpeta…** / **Mover las N cuentas a otra carpeta…** | Abre el **selector de carpeta destino** (§5.1.1). Con varias cuentas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) el menú dice «Mover las N cuentas…». |
@@ -240,7 +242,8 @@ El menú tiene **Abrir** y **Ficha** arriba, cuatro submenús por tema (**Marcas
 | **Renombrar carpeta…** | Renombra en disco y actualiza las rutas de todas sus cuentas. |
 | **Mover a…** / **Mover las N carpetas a…** | Mueve la carpeta (con sus cuentas) a otra. Con varias carpetas seleccionadas (Ctrl/Mayús; el clic derecho conserva la selección) las mueve todas en una sola operación con una vista previa y un *Deshacer*; las que no se puedan mover (ya están allí, nombre repetido…) se omiten con aviso, y una carpeta seleccionada dentro de otra seleccionada viaja con ella. Con varias seleccionadas, las demás opciones del menú se desactivan. También se pueden arrastrar varias carpetas. |
 | **Eliminar carpeta vacía…** | Borra la carpeta (y sus subcarpetas) en disco y en el catálogo. **Solo** si no hay ficheros ni cuentas dentro; si no, el plan se bloquea y dice por qué. Con vista previa y *Deshacer*. |
-| **Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
+| **Ver / copiar ▸ Ver en el visor: biblioteca** | Abre el visor multimedia en esa carpeta (v5.30.0). |
+| **Ver / copiar ▸ Copiar ruta** | Copia al portapapeles la ruta completa de la carpeta en el disco. |
 | **Preparar escaneo en Chrome…** | Igual que en el menú Catálogo, con todas las cuentas activas de la carpeta (recursivo): la tabla las lista todas y marca hasta 50. |
 | **Verificar categoría seleccionada** | Sincroniza con el disco todas las cuentas de esa carpeta. |
 | **Comprobar estado de las cuentas…** | Abre la modal *Estado de las cuentas* (ver 5.2b). Si el catálogo está en *Folders: Only Deleted / Only Inactive / Only both*, solo analiza las cuentas de las carpetas con ese sufijo (`-Deleted`, `-Inactive`), no todas las de la carpeta elegida. |
@@ -348,7 +351,7 @@ Clic derecho en **07.QUARANTINE**: **Verificar todas** (con la espera de *Estado
 
 ## 6. Tabla «Cuentas del lote actual»
 
-El clic derecho está agrupado: **Abrir en Chrome** y **Abrir carpeta**; **Ejecutar / Parar / Renombrar**; y cuatro submenús: **Completar cuenta ▸** (*Completar*, *Completar por bot…*, *Completar por http…*), **Sacar del lote ▸** (*Pausar…*, *Mover a nuevo lote guardado…*), **Ver URLs ▸** (pendientes, completadas, en reintento, fallidas) y **Cuarentena ▸** (*Poner en cuarentena…*, *Información de cuarentena*). Las filas de la tabla de abajo siguen describiendo cada opción por su nombre.
+El clic derecho está agrupado: **Abrir en Chrome**; **Carpeta ▸** (*Abrir carpeta*, *Ver en el visor: descargas*, *Ver en el visor: biblioteca*); **Ejecutar / Parar / Renombrar**; y cuatro submenús: **Completar cuenta ▸** (*Completar*, *Completar por bot…*, *Completar por http…*), **Sacar del lote ▸** (*Pausar…*, *Mover a nuevo lote guardado…*), **Ver URLs ▸** (pendientes, completadas, en reintento, fallidas) y **Cuarentena ▸** (*Poner en cuarentena…*, *Información de cuarentena*). Las filas de la tabla de abajo siguen describiendo cada opción por su nombre.
 
 | Elemento | Qué hace |
 |---|---|
@@ -366,6 +369,7 @@ El clic derecho está agrupado: **Abrir en Chrome** y **Abrir carpeta**; **Ejecu
 | **Ver URLs pendientes…** (v4.21.0) | Igual que las siguientes, pero con todas las URLs que no están completadas, sea cual sea su estado (450 URLs y 200 completadas → 250). Incluye **Descargar por HTTP**. |
 | **Ver URLs completadas / en reintento / fallidas…** | Modal con las URLs de ese estado; clic derecho en una URL: **Copiar**, **Abrir en Chrome**, **Copiar todas**. En *completadas*, *en reintento* y *pendientes* hay además selección múltiple y el botón **Descargar por HTTP** (v4.20.0): descarga las URLs elegidas (solo posts y reels) con la sesión de *Configuración > Ejecución > Sesión HTTP*, una cada 30 s (la franja nocturna usa su pausa), mostrando el avance; **Detener HTTP** la corta. La tabla se refresca sola y las URLs que se completan desaparecen de *en reintento*. En *completadas* pide confirmación (se vuelven a descargar; los archivos existentes se conservan). |
 | **Abrir carpeta** | Abre la carpeta de descargas de la cuenta. |
+| **Ver en el visor: descargas** / **biblioteca** | Abre el visor en la carpeta de la cuenta, también a media descarga (v5.30.0). |
 | Botón **Eliminar** | Quita la cuenta del lote. |
 | Colores | Verde = completada, ámbar = reintento, azul = procesando, gris = pendiente, rojo = fallida. |
 
@@ -403,7 +407,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 ---
 
-## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0)
+## 7b. Visor multimedia (v5.24.0; borrado v5.25.0; descartados v5.26.0; «Mostrar solo» v5.27.0; biblioteca v5.28.0; agrupaciones v5.29.0; abrir desde la app v5.30.0)
 
 **Ver → Visor multimedia…** o el botón con el icono de una foto. Es una ventana aparte, sobre la carpeta de descargas de Telegram (`TELEGRAM_DESKTOP_DOWNLOAD_FOLDER`) y, para mirar, sobre la biblioteca (`G:`). Se puede usar mientras corre un lote o un escaneo. Permite borrar (a una papelera propia); no mueve ni renombra.
 
@@ -418,6 +422,8 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
 | 🗑 Papelera | Lista lo borrado (nombre, dónde estaba, tamaño, fecha). **Restaurar** uno o varios; **Vaciar…** borra para siempre, con confirmación. Nunca se vacía sola. |
+
+**Abrirlo en una carpeta** (v5.30.0): desde el clic derecho de una cuenta (catálogo o lote) o de una carpeta del árbol del catálogo. Si ya está abierto, va a esa carpeta y pasa al frente; no se abre un segundo visor. Solo abre carpetas de Descargas o de la biblioteca.
 
 **Biblioteca (G:)** (v5.28.0)
 

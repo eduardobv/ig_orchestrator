@@ -178,3 +178,27 @@ def test_show_only_mixes_accounts_deletes_and_goes_back(application, downloads, 
         _wait(application, lambda: len(window.model.rows) == 4)
     finally:
         window.close()
+
+
+def test_the_app_can_send_it_to_a_folder(application, downloads, tmp_path) -> None:
+    from ig_orchestrator.media_viewer import launch
+
+    requests = tmp_path / "open.txt"
+    window = ViewerWindow(downloads, tmp_path / "ui.ini")
+    try:
+        window.show()
+        window.listen(requests)
+        window.activate(_row_of_first_file(application, window))
+        launch.request_folder(requests, downloads / "cuenta")
+        _wait(application, lambda: window.folder == downloads / "cuenta" and not requests.exists())
+        assert window.pages.currentIndex() == 0
+        launch.request_folder(requests, None)  # only come to the front
+        _wait(application, lambda: not requests.exists())
+        assert window.folder == downloads / "cuenta"
+    finally:
+        window.close()
+
+
+def _row_of_first_file(application, window) -> int:
+    _wait(application, lambda: any(not e.is_dir for e in window.model.rows))
+    return next(i for i, e in enumerate(window.model.rows) if not e.is_dir)

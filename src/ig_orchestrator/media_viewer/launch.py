@@ -16,18 +16,37 @@ def missing_dependencies() -> list[str]:
     return [name for name in REQUIRED_MODULES if find_spec(name) is None]
 
 
-def build_command(folder: Path, state_file: Path, language: str, database: Path) -> list[str]:
-    return [
+def request_folder(requests: Path, folder: Path | None) -> None:
+    """Ask the viewer that is already open to come to the front, on ``folder`` if given."""
+
+    if sys.platform == "win32":  # or Windows only lets it blink in the taskbar
+        import ctypes
+
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)
+    partial = requests.with_suffix(".tmp")
+    partial.write_text(str(folder or ""), encoding="utf-8")
+    os.replace(partial, requests)
+
+
+def build_command(folder: Path, state_file: Path, language: str, database: Path,
+                  open_folder: Path | None = None, requests: Path | None = None) -> list[str]:
+    command = [
         sys.executable, "-m", "ig_orchestrator.media_viewer",
         "--folder", str(folder),
         "--state", str(state_file),
         "--language", language,
         "--database", str(database),
     ]
+    if open_folder:
+        command += ["--open", str(open_folder)]
+    if requests:
+        command += ["--requests", str(requests)]
+    return command
 
 
 def launch(
-    folder: Path, state_file: Path, language: str, log_file: Path, database: Path
+    folder: Path, state_file: Path, language: str, log_file: Path, database: Path,
+    open_folder: Path | None = None, requests: Path | None = None,
 ) -> subprocess.Popen:
     """Popen the viewer; its output (and any crash) goes to ``log_file``."""
 
@@ -38,7 +57,7 @@ def launch(
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with log_file.open("w", encoding="utf-8") as log:
         return subprocess.Popen(
-            build_command(folder, state_file, language, database),
+            build_command(folder, state_file, language, database, open_folder, requests),
             stdout=log,
             stderr=subprocess.STDOUT,
             env=env,

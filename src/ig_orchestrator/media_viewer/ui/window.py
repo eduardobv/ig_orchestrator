@@ -385,6 +385,37 @@ class ViewerWindow(QMainWindow):
         if not writable:
             self.delete_button.setEnabled(False)
 
+    # -- requests from the app ----------------------------------------------
+    def show_folder(self, path: Path) -> None:
+        """Go to ``path``, leaving the large view."""
+
+        if not path.is_dir():
+            self.toast(t("viewer.gone"))
+            return
+        if self.pages.currentWidget() is self.large:
+            self.large.close_view()
+        self.search.clear()
+        self.open_folder(path)
+
+    def listen(self, requests: Path) -> None:
+        self._requests = Path(requests)
+        self._request_timer = QTimer(self, interval=400)
+        self._request_timer.timeout.connect(self._read_request)
+        self._request_timer.start()
+
+    def _read_request(self) -> None:
+        try:
+            wanted = self._requests.read_text(encoding="utf-8").strip()
+            self._requests.unlink()
+        except OSError:
+            return
+        self.setWindowState((self.windowState() & ~Qt.WindowState.WindowMinimized)
+                            | Qt.WindowState.WindowActive)
+        self.raise_()
+        self.activateWindow()
+        if wanted:
+            self.show_folder(Path(wanted))
+
     # -- listing -----------------------------------------------------------
     def current_view(self):
         return self.views.currentWidget()
