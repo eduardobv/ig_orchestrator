@@ -1909,5 +1909,10 @@
   "viewer.reason.changed": "el fichero ha cambiado desde la búsqueda",
   "viewer.reason.same_file": "es el mismo fichero que la copia que se queda",
   "viewer.restore.working": "Restaurando {count} elementos…",
-  "viewer.delete.working": "Eliminando {count} ficheros…"
+  "viewer.delete.working": "Eliminando {count} ficheros…",
+  "viewer.duplicates.by_content": "Contenido idéntico",
+  "viewer.duplicates.plan": "Para comparar el contenido hay que leer ficheros.\\n\\n{files} fotos y vídeos comparten tamaño con otro; de {cached} ya se conocen los hashes.\\nSe leerán {to_read} ficheros: entre {least} y {most}.\\n\\nPuede tardar mucho en un disco lento. Lo calculado se guarda: si cancelas, no se pierde.\\n\\n¿Continuar?",
+  "viewer.duplicates.comparing": "Comparando contenido…",
+  "viewer.duplicates.hashing": "Comparando contenido · etapa {stage} de 2 · {done} de {total} ficheros · {size} leídos",
+  "viewer.duplicates.unread": "{count} no se han podido leer o se están escribiendo"
 }

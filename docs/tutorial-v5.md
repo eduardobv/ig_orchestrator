@@ -15,6 +15,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-38 · Carpetas vacías y ficha en la biblioteca | v5.32.0 | [Feat uc2-38](#feat-uc2-38--carpetas-vacías-y-ficha-v5320) |
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
+| uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
 | uc2-37 · Borrar ficheros en la biblioteca desde el visor | v5.31.0 | [Feat uc2-37](#feat-uc2-37--borrar-en-la-biblioteca-v5310) |
 | uc2-36 · Lo descartado no se vuelve a descargar | v5.26.0 | [Feat uc2-36](#feat-uc2-36--lo-descartado-no-se-vuelve-a-descargar-v5260) |
 | uc2-34 · El estado sigue a la carpeta (eliminadas / inactivas) | v5.23.0 | [Feat uc2-34](#feat-uc2-34--el-estado-sigue-a-la-carpeta-v5230) |
@@ -644,3 +645,14 @@ No borra nada.
 1. **Duplicados ▾ → Mismo media id** sobre una cuenta con pocos grupos.
 2. **☑ Marcar sobrantes**, revisa las marcas y pulsa `Supr`. La confirmación lista cuántos, de qué cuentas y adónde van.
 3. Comprueba que queda una copia de cada grupo y pulsa `Ctrl+Z`: vuelven todos.
+
+## Feat uc2-41 · Contenido idéntico (v5.35.0)
+
+**Dónde:** visor → **Duplicados ▾ → Contenido idéntico**, o clic derecho en una carpeta → **Duplicados ▸**.
+
+**Cómo probarlo** (empieza por una cuenta):
+1. Abre una cuenta con muchos ficheros y lanza **Contenido idéntico**. Mira el avance (etapa 1 de 2, ficheros y GB leídos).
+2. Repite la búsqueda: tarda una fracción, porque los hashes están en `data/media_hashes.sqlite`.
+3. Prueba **Cancelar búsqueda** a medias y vuelve a lanzarla: continúa donde iba.
+4. **☑ Marcar sobrantes**, revisa y `Supr`; `Ctrl+Z` lo devuelve.
+5. Con una agrupación grande o la biblioteca, comprueba la pregunta previa (ficheros y GB) y responde que no.

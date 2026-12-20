@@ -1909,5 +1909,10 @@
   "viewer.reason.changed": "the file has changed since the search",
   "viewer.reason.same_file": "it is the same file as the copy that stays",
   "viewer.restore.working": "Restoring {count} items…",
-  "viewer.delete.working": "Deleting {count} files…"
+  "viewer.delete.working": "Deleting {count} files…",
+  "viewer.duplicates.by_content": "Identical content",
+  "viewer.duplicates.plan": "Comparing the content means reading files.\\n\\n{files} photos and videos share their size with another; the hashes of {cached} are already known.\\n{to_read} files will be read: between {least} and {most}.\\n\\nIt can take long on a slow disk. What is computed is saved: cancelling loses nothing.\\n\\nContinue?",
+  "viewer.duplicates.comparing": "Comparing content…",
+  "viewer.duplicates.hashing": "Comparing content · stage {stage} of 2 · {done} of {total} files · {size} read",
+  "viewer.duplicates.unread": "{count} could not be read or are being written"
 }

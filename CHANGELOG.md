@@ -1,5 +1,31 @@
 # Changelog
 
+## v5.35.0 - feat: duplicados por contenido idéntico con hashes guardados (feat-uc2-41)
+
+Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Tercer y último feat de la fase F2b del visor
+
+### Añadido
+* **Duplicados ▾ → Contenido idéntico** (y clic derecho → Duplicados ▸). Compara por etapas: tamaño, hash de los primeros 64 KB y hash del fichero entero (solo si coinciden los dos anteriores).
+* Los hashes (ruta, tamaño, fecha, hash) se guardan en `data/media_hashes.sqlite`: un fichero sin cambios no se vuelve a leer, y una búsqueda cancelada conserva lo calculado.
+* Antes de leer, si pueden ser más de 256 MB, se pregunta cuántos ficheros y cuántos GB (mínimo y máximo) se leerán.
+* Avance visible (etapa, ficheros y GB leídos) y cancelable; **☑ Marcar sobrantes** también sirve aquí.
+
+### Comportamiento
+* No se leen los ficheros modificados en los últimos 30 s (pueden estar descargándose); salen contados como «no leídos».
+* Antes de borrar se comprueba además la fecha (no solo el tamaño), porque un hash solo vale para esa fecha. Al borrar, se olvidan los hashes de lo eliminado.
+* Si lo borrado tiene otro media id que el que se queda, sí se anota como descartado.
+* Una caché corrupta se aparta como `.bad` y se empieza otra. Nunca bloquea la búsqueda.
+* Lectura con 2 hilos: en disco duro más hilos solo añaden desplazamientos.
+
+### Archivos
+* Nuevos: `media_viewer/content.py`, `tests/media_viewer/test_viewer_content.py`, `tasks/done/v5/feat-uc2-41.md`.
+* Modificados: `media_viewer/` (`duplicates.py`, `ui/collector.py`, `ui/window.py`, `MODULE.md`), `gui/shared/locales/`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q` (con `.venv`).
+* `G:` real, solo lectura y con la caché fuera del proyecto: una cuenta de 6.657 ficheros (223 con tamaño repetido) tardó 7 s (63 grupos, 72 sobrantes); la segunda pasada, 0,1 s. Biblioteca entera, solo el plan: 574.750 ficheros con tamaño repetido, entre 35 GB y 278 GB por leer.
+* Sin probar: la biblioteca entera por contenido (horas) y el borrado real en `G:`.
+
 ## v5.34.0 - feat: marcar sobrantes y borrar duplicados en el visor (feat-uc2-40)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript · Segundo feat de la fase F2b del visor

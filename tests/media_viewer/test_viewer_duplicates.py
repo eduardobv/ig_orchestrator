@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from ig_orchestrator.media_viewer.collect import Unit, collect, collect_units
-from ig_orchestrator.media_viewer.duplicates import (CHANGED, KEEPER_GONE, MEDIA_ID, SAME_FILE, SIZE,
+from ig_orchestrator.media_viewer import content
+from ig_orchestrator.media_viewer.duplicates import (CHANGED, CONTENT, KEEPER_GONE, MEDIA_ID, SAME_FILE, SIZE,
                                                   Finder, review)
 
 ID = "3701122334455660001"

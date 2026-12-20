@@ -19,7 +19,8 @@ from ig_orchestrator.db.connection import connect
 from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_schema
 from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_folder, lock_folder_for
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
-from ig_orchestrator.media_viewer.duplicates import CRITERIA, MEDIA_ID, Finder, review
+from ig_orchestrator.media_viewer.content import HashStore
+from ig_orchestrator.media_viewer.duplicates import CONTENT, CRITERIA, MARKABLE, Finder, review
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
@@ -42,6 +43,7 @@ from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
 from ig_orchestrator.media_viewer.view import KIND_FILTERS, human_size
 
 SORTS = ("age", "name", "size")
+CONFIRM_BYTES = 256 * 1024 * 1024  # reading more than this to compare the content is asked first
 LIBRARY_REF = "lib:"  # marks the trash refs of the library
 FOLDER_REF = "dir:"  # an undo step: empty library folders removed
 
@@ -94,10 +96,14 @@ class ViewerWindow(QMainWindow):
         self._searched: str | None = None  # kind it was narrowed to by «Mostrar solo»
         self._summary = ""
         self._found = None  # duplicates.Result of the last search
+        self._finder = None
+        self._hash_path = Path(state_file).parent / "media_hashes.sqlite"
         self._dup_gone: set[str] = set()  # keys deleted from those results
         self._marked_mode = False  # «Seleccionar» was turned on by «Marcar sobrantes»
         self.search_thread = DuplicateSearch()
         self.search_thread.progress.connect(self._on_search_progress)
+        self.search_thread.planned.connect(self._on_planned)
+        self.search_thread.hashing.connect(self._on_hashing)
         self.search_thread.finished.connect(self._on_searched)
         self._was_maximized = False
         self._listing_token = 0
@@ -719,12 +725,34 @@ class ViewerWindow(QMainWindow):
             base = self.library
             units = library_units(self.index, folders, self.tree_panel.mode()) if self.index else []
             source = lambda cancelled: collect_units(units, kind, cancelled)  # noqa: E731
-        self.search_thread.start(self._listing_token, source, Finder(criterion, base))
+        self._finder = Finder(criterion, base)
+        self.search_thread.start(self._listing_token, source, self._finder, self._hash_path)
 
     def _on_search_progress(self, token: int, number: int, total: int, files: int) -> None:
         if token == self._listing_token and self.criterion:
             key = "viewer.duplicates.progress" if total else "viewer.duplicates.grouping"
             self.status.setText(t(key, number=number, total=total, files=files))
+
+    def _on_planned(self, token: int, plan, error: str) -> None:
+        """The folders are read; the content is compared only if it is not too much, or if agreed."""
+
+        if token != self._listing_token or not self.criterion:
+            return
+        if plan is None:
+            self._on_searched(token, None, error)
+            return
+        if plan.bytes_max > CONFIRM_BYTES and not self.ask(t(
+                "viewer.duplicates.plan", files=plan.files, cached=plan.cached, to_read=plan.to_read,
+                least=human_size(plan.bytes_min), most=human_size(plan.bytes_max))):
+            self.cancel_search()
+            return
+        self.status.setText(t("viewer.duplicates.comparing"))
+        self.search_thread.compare(token, self._finder, self._hash_path)
+
+    def _on_hashing(self, token: int, stage: int, done: int, total: int, read: int) -> None:
+        if token == self._listing_token and self.criterion:
+            self.status.setText(t("viewer.duplicates.hashing", stage=stage, done=done, total=total,
+                                  size=human_size(read)))
 
     def _on_searched(self, token: int, result, error: str) -> None:
         if token != self._listing_token or not self.criterion:
@@ -748,7 +776,7 @@ class ViewerWindow(QMainWindow):
         self._summary = self._summary_of(shown)
         self.model.set_entries(shown.entries)
         self.grid.apply_size()
-        self.mark_button.setVisible(self.criterion == MEDIA_ID and bool(shown.spare))
+        self.mark_button.setVisible(self.criterion in MARKABLE and bool(shown.spare))
 
     def _results_changed(self) -> None:
         """After deleting from the results: take off the files that are alone now."""
@@ -757,7 +785,7 @@ class ViewerWindow(QMainWindow):
         left = {e.key for e in shown.entries}
         self.model.remove({e.key for e in self.model.entries if e.key not in left})
         self._summary = self._summary_of(shown)
-        self.mark_button.setVisible(self.criterion == MEDIA_ID and bool(shown.spare))
+        self.mark_button.setVisible(self.criterion in MARKABLE and bool(shown.spare))
         self.grid.apply_size()
         self.grid.viewport().update()
         self._on_selection()
@@ -767,7 +795,7 @@ class ViewerWindow(QMainWindow):
     def mark_spare(self) -> None:
         """Select what is left over; nothing is deleted."""
 
-        if self.criterion != MEDIA_ID or self._found is None:
+        if self.criterion not in MARKABLE or self._found is None:
             return
         keys = {e.key for e in self._current_results().spare}
         if not self.select_box.isChecked():  # a click must not lose the marks
@@ -792,8 +820,10 @@ class ViewerWindow(QMainWindow):
                    size=human_size(sum(e.size for e in spare)))]
         if result.cross_groups:
             parts.append(t("viewer.duplicates.cross_groups", count=result.cross_groups))
-        if self.criterion == MEDIA_ID and result.without_id:
+        if self.criterion == "media_id" and result.without_id:
             parts.append(t("viewer.duplicates.without_id", count=result.without_id))
+        if result.unread:
+            parts.append(t("viewer.duplicates.unread", count=result.unread))
         return " · ".join(parts)
 
     def cancel_search(self) -> None:
@@ -805,6 +835,7 @@ class ViewerWindow(QMainWindow):
             return
         self.search_thread.cancel()
         self.cancel_button.hide()
+        self._finder = None
         self._forget_results()
         self.criterion, self.scope, self._summary, self._searched = "", [], "", None
         self.delegate.groups = False
@@ -1129,11 +1160,26 @@ class ViewerWindow(QMainWindow):
         with self._busy(t("viewer.delete.working", count=len(allowed))):
             result = self._delete_with(service, allowed, LIBRARY_REF if library else "", checked.kept)
         self._dup_gone |= {path_key(p) for p in result.deleted}
+        self._forget_hashes(result.deleted)
         self._results_changed()
         if library:
             self._reindex()
             if result.pruned:
                 self._after_folders()
+
+    def _forget_hashes(self, paths: list[Path]) -> None:
+        """They are in the trash now: their hashes are of no use."""
+
+        if self.criterion != CONTENT or not self._hash_path.exists():
+            return
+        try:
+            store = HashStore(self._hash_path)
+            try:
+                store.forget([path_key(p) for p in paths])
+            finally:
+                store.close()
+        except sqlite3.Error:  # only a cache
+            pass
 
     @contextmanager
     def _busy(self, text: str):

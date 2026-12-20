@@ -61,6 +61,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 78 ✅ | [`feat-uc2-38`](../tasks/done/v5/feat-uc2-38.md) · Carpetas vacías y ficha en la biblioteca (v5.32.0) | UC2 | F2 del visor | ⬤⬤⬤○ |
 | 79 ✅ | [`feat-uc2-39`](../tasks/done/v5/feat-uc2-39.md) · Duplicados por media id y tamaño (v5.33.0) | UC2 | F2b del visor | ⬤⬤○○ |
 | 80 ✅ | [`feat-uc2-40`](../tasks/done/v5/feat-uc2-40.md) · Marcar sobrantes y borrar duplicados (v5.34.0) | UC2 | F2b del visor | ⬤⬤⬤○ |
+| 81 ✅ | [`feat-uc2-41`](../tasks/done/v5/feat-uc2-41.md) · Duplicados por contenido idéntico (v5.35.0) | UC2 | F2b del visor | ⬤⬤⬤⬤ |
 | 34 ✅ | [`feat-uc2-34`](../tasks/done/v5/feat-uc2-34.md) · El estado de la cuenta sigue a la carpeta donde está (v5.23.0) | UC2 | F0 del visor: Eliminadas e Inactivas coherentes con el disco | ⬤⬤○○ | — | 0.5 d |
 | 69 ✅ | [`feat-gui-69`](../tasks/done/v5/feat-gui-69.md) · Escaneo de cuentas nuevas, fase 4: crear el lote de cuentas nuevas y marcar las candidatas (v5.22.0) | GUI | Catálogo > Posibles cuentas a seguir… > Escanear cuentas nuevas… | ⬤⬤⬤○ | — |
 | 68 ✅ | [`feat-gui-68`](../tasks/done/v5/feat-gui-68.md) · Escaneo de cuentas nuevas, fase 3: ventana de escaneo y verificación (v5.21.0) | GUI | Catálogo > Posibles cuentas a seguir… > Escanear cuentas nuevas… | ⬤⬤⬤○ | — |
