@@ -1,4 +1,4 @@
-"""Rename single files (feat-uc2-45), with preview, journal and undo. No Qt.
+"""Rename files, one (feat-uc2-45) or several by a pattern (feat-uc2-46), with preview, journal and undo. No Qt.
 
 Folders are not handled here: every change of a library folder goes through ``FsOperationService``.
 Each operation writes ``<journal>/<operation>/manifest.json`` **before** touching the disk, with the
@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -34,6 +35,11 @@ INVALID, NO_CHANGE, EXISTS, GONE = "invalid", "no_change", "exists", "gone"
 SUFFIXED, UNGATED, GATED, NOT_ID = "suffixed", "ungated", "gated", "not_id"
 NOT_LIBRARY, MEDIA_ID, NOT_RENAMER, NOT_INDEXED = "not_library", "media_id", "not_renamer", "not_indexed"
 CONTENT = "content"
+# why a pattern gives no name
+PATTERN, NO_ID = "pattern", "no_id"
+
+_TOKEN = re.compile(r"\{([^{}]*)\}")
+_EXTENSION = re.compile(r"[A-Za-z0-9]{1,10}")
 
 _FAMILIES = {"jpg": "jpeg", "jpeg": "jpeg", "jfif": "jpeg", "jpe": "jpeg", "png": "png", "gif": "gif",
              "webp": "webp", "bmp": "bmp", "mp4": "mp4", "m4v": "mp4", "mov": "mov"}
@@ -66,6 +72,49 @@ class Renamed:
     source: Path
     target: Path
     account_id: int | None = None
+
+
+@dataclass(frozen=True)
+class Batch:
+    operation: str  # empty when nothing was done
+    done: tuple[Renamed, ...] = ()
+    failed: tuple[tuple[str, str], ...] = ()  # name, code
+    left: int = 0  # undo: names still to be given back
+
+
+def pattern_name(source: Path, pattern: str, extension: str, number: int) -> tuple[str, str]:
+    """``(new name, problem)``. ``{nombre}`` (or ``{name}``), ``{id}`` and ``{n}`` (``{nnn}``: padded
+    to 3); an empty ``extension`` keeps that of the file."""
+
+    stem, dot, own = source.name.rpartition(".")
+    if not dot or not stem:
+        stem, own = source.name, ""
+    extension = extension.strip().removeprefix(".")
+    if extension and not _EXTENSION.fullmatch(extension):
+        return "", PATTERN
+    problems: list[str] = []
+
+    def value(match: re.Match) -> str:
+        token = match.group(1)
+        if token in ("nombre", "name"):
+            return stem
+        if token == "id":
+            if media := media_id_of(source.name):
+                return media
+            problems.append(NO_ID)
+        elif token and set(token) == {"n"}:
+            return str(number).zfill(len(token))
+        else:
+            problems.append(PATTERN)
+        return ""
+
+    new = _TOKEN.sub(value, pattern)
+    if problems:
+        return "", problems[0]
+    if not new.strip():
+        return "", INVALID
+    ending = extension or own
+    return (f"{new}.{ending}" if ending else new), ""
 
 
 def content_of(path: Path) -> str:
@@ -118,13 +167,23 @@ class FileRenamer:
 
         self.root, self.journal = Path(root), Path(journal)
         self.running, self.account_of = running, account_of
+        self._seen: dict[tuple[str, int], str] = {}  # content, so a preview reads each file once
+
+    def _content_of(self, path: Path) -> str:
+        try:
+            key = (path_key(path), path.stat().st_mtime_ns)
+        except OSError:  # gone while previewing
+            return ""
+        if key not in self._seen:
+            self._seen[key] = content_of(path)
+        return self._seen[key]
 
     @property
     def library(self) -> bool:
         return self.account_of is not None
 
     # -- preview -------------------------------------------------------------
-    def _blocked(self, path: Path) -> str | None:
+    def _blocked(self, path: Path, running: bool | None = None) -> str | None:
         root, key = path_key(self.root), path_key(path)
         if not key.startswith(root + os.sep):
             return OUTSIDE
@@ -134,7 +193,7 @@ class FileRenamer:
             return FOLDER
         if self.library and self.account_of(path) is None:
             return OUTSIDE
-        if self.running():
+        if self.running() if running is None else running:
             if self.library:
                 return BUSY
             if path_key(path.parent) == root:  # the execution is writing in the root
@@ -147,9 +206,12 @@ class FileRenamer:
             return WRITING
         return None
 
-    def plan(self, source: Path, new_name: str) -> RenamePlan:
+    def plan(self, source: Path, new_name: str, taken: set[str] = frozenset(),
+             running: bool | None = None) -> RenamePlan:
+        """``taken``: keys of the names other files of the same batch are going to get."""
+
         source = Path(source)
-        if reason := self._blocked(source):
+        if reason := self._blocked(source, running):
             return RenamePlan(source, source, (reason,))
         if validate_name(new_name):
             return RenamePlan(source, source, (INVALID,))
@@ -157,18 +219,38 @@ class FileRenamer:
             return RenamePlan(source, source, (NO_CHANGE,))
         target = source.with_name(new_name)
         warnings: list[str] = []
-        if path_key(target) != path_key(source) and target.exists():
+        def used(path: Path) -> bool:
+            return path_key(path) in taken or (path_key(path) != path_key(source) and path.exists())
+
+        if used(target):
             if not self.library:  # ``123 (1).jpg`` would slip past the renaming gate: left as it is
                 return RenamePlan(source, target, (EXISTS,))
             number, stem, suffix = 1, target.stem, target.suffix
-            while target.exists():
+            while used(target):
                 target = source.with_name(f"{stem} ({number}){suffix}")
                 number += 1
             warnings.append(SUFFIXED)
         warnings += self._warnings(source, target.name)
-        content = content_of(source) if CONTENT in warnings else ""
+        content = self._content_of(source) if CONTENT in warnings else ""
         account = self.account_of(source) if self.library else None
         return RenamePlan(source, target, (), tuple(warnings), content, account[0] if account else None)
+
+    def plan_batch(self, sources: list[Path], pattern: str, extension: str = "",
+                   start: int = 1) -> list[RenamePlan]:
+        """One plan per file, numbered in the order given. A name that exists now is taken even
+        if its file is going to be renamed too: no chains nor swaps."""
+
+        running = self.running()
+        taken: set[str] = set()
+        plans = []
+        for number, source in enumerate(map(Path, sources), start):
+            name, problem = pattern_name(source, pattern, extension, number)
+            plan = (RenamePlan(source, source, (problem,)) if problem
+                    else self.plan(source, name, taken, running))
+            if plan.can_run:
+                taken.add(path_key(plan.target))
+            plans.append(plan)
+        return plans
 
     def _warnings(self, source: Path, new: str) -> list[str]:
         old, found = source.name, []
@@ -190,7 +272,7 @@ class FileRenamer:
         if extension != old_extension:
             if media and extension not in _RENAMER:
                 found.append(NOT_INDEXED if self.library else NOT_RENAMER)
-            family, content = _FAMILIES.get(extension), content_of(source)
+            family, content = _FAMILIES.get(extension), self._content_of(source)
             if family and content and family != content:
                 found.append(CONTENT)
         return found
@@ -207,48 +289,108 @@ class FileRenamer:
     def _relative(self, path: Path) -> str:
         return Path(os.path.relpath(path, self.root)).as_posix()
 
+    def _drop(self, operation: str) -> None:
+        """Nothing was renamed: no record to keep."""
+
+        try:
+            (self.journal / operation / MANIFEST).unlink(missing_ok=True)
+            (self.journal / operation).rmdir()
+        except OSError:
+            pass
+
     def execute(self, plan: RenamePlan) -> Renamed:
-        fresh = self.plan(plan.source, plan.target.name)  # the disk may have changed
-        if fresh.problems:
-            raise RenameError(fresh.problems[0])
-        if fresh.target != plan.target:  # what was confirmed is taken now
-            raise RenameError(EXISTS)
+        batch = self.execute_batch([plan])
+        if batch.failed:
+            raise RenameError(batch.failed[0][1])
+        return batch.done[0]
+
+    def execute_batch(self, plans: list[RenamePlan]) -> Batch:
+        """Every plan is checked again; what cannot be done is left out and reported."""
+
+        running = self.running()
+        ready: list[RenamePlan] = []
+        failed: list[tuple[str, str]] = []
+        taken: set[str] = set()
+        for plan in plans:
+            fresh = self.plan(plan.source, plan.target.name, taken, running)  # the disk may have changed
+            if fresh.problems:
+                failed.append((plan.source.name, fresh.problems[0]))
+            elif fresh.target != plan.target:  # what was confirmed is taken now
+                failed.append((plan.source.name, EXISTS))
+            else:
+                taken.add(path_key(fresh.target))
+                ready.append(replace(plan, account_id=fresh.account_id))
+        if not ready:
+            return Batch("", failed=tuple(failed))
         operation = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
-        items = [{"from": self._relative(plan.source), "to": self._relative(plan.target)}]
+        items = [{"from": self._relative(p.source), "to": self._relative(p.target)} for p in ready]
         try:
             self._write(operation, items)
-            _move(plan.source, plan.target)
-        except OSError as exc:
-            (self.journal / operation / MANIFEST).unlink(missing_ok=True)
+        except OSError as exc:  # without journal nothing is touched
+            self._drop(operation)
+            raise RenameError(IN_USE, str(exc)) from exc
+        done: list[Renamed] = []
+        moved: list[dict] = []
+        for plan, item in zip(ready, items):
             try:
-                (self.journal / operation).rmdir()
+                _move(plan.source, plan.target)
+            except OSError as exc:
+                failed.append((plan.source.name, EXISTS if isinstance(exc, FileExistsError) else IN_USE))
+                continue
+            moved.append(item)
+            done.append(Renamed(operation, plan.source, plan.target, plan.account_id))
+        if not moved:
+            self._drop(operation)
+            return Batch("", failed=tuple(failed))
+        if len(moved) < len(items):
+            try:
+                self._write(operation, moved)
             except OSError:
-                pass
-            raise RenameError(EXISTS if isinstance(exc, FileExistsError) else IN_USE, str(exc)) from exc
-        return Renamed(operation, plan.source, plan.target, fresh.account_id)
+                pass  # undo skips what was never renamed
+        return Batch(operation, tuple(done), tuple(failed))
 
     def undo(self, operation: str) -> Renamed:
         """The old name back; ``source`` of the result is the name it had until now."""
 
+        batch = self.undo_batch(operation)
+        if batch.failed:
+            raise RenameError(batch.failed[0][1])
+        return batch.done[0]
+
+    def undo_batch(self, operation: str) -> Batch:
+        """What cannot be given back now stays in the journal, to try again."""
+
         try:
             data = json.loads((self.journal / operation / MANIFEST).read_text(encoding="utf-8"))
-            item = data["items"][0]
-        except (OSError, ValueError, KeyError, IndexError) as exc:
+            items = data["items"]
+        except (OSError, ValueError, KeyError) as exc:
             raise RenameError(GONE, str(exc)) from exc
-        if data.get("undone"):
+        if data.get("undone") or not items:
             raise RenameError(GONE)
-        current, previous = self.root / item["to"], self.root / item["from"]
-        if reason := self._blocked(current):
-            raise RenameError(reason)
-        if path_key(current) != path_key(previous) and previous.exists():
-            raise RenameError(EXISTS)
-        account = self.account_of(current) if self.library else None
+        running = self.running()
+        done: list[Renamed] = []
+        failed: list[tuple[str, str]] = []
+        left: list[dict] = []
+        for item in reversed(items):
+            current, previous = self.root / item["to"], self.root / item["from"]
+            if not current.exists() and previous.exists():
+                continue  # never renamed (the app closed half way)
+            reason = self._blocked(current, running)
+            if not reason and path_key(current) != path_key(previous) and previous.exists():
+                reason = EXISTS
+            account = self.account_of(current) if self.library and not reason else None
+            if not reason:
+                try:
+                    _move(current, previous)
+                except OSError:
+                    reason = IN_USE
+            if reason:
+                failed.append((current.name, reason))
+                left.insert(0, item)
+                continue
+            done.append(Renamed(operation, current, previous, account[0] if account else None))
         try:
-            _move(current, previous)
-        except OSError as exc:
-            raise RenameError(IN_USE, str(exc)) from exc
-        try:
-            self._write(operation, data["items"], undone=True)
+            self._write(operation, left or items, undone=not left)
         except OSError:
-            pass  # the name is back; the journal is only the record
-        return Renamed(operation, current, previous, account[0] if account else None)
+            pass  # the names are back; the journal is only the record
+        return Batch(operation, tuple(done), tuple(failed), len(left))

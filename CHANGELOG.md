@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.42.0 - Renombrar una selección de ficheros con patrón desde el visor (feat-uc2-46)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* Visor: con varios ficheros seleccionados, **Renombrar… (N)** (`F2`, clic derecho, botón **✏ Renombrar**) y **Cambiar extensión ▸**.
+* Patrón `{nombre}` (o `{name}`), `{id}`, `{n}` / `{nnn}`, extensión aparte y contador inicial; vista previa de cada nombre con omitidos y avisos primero.
+* Todo en una sola operación con un solo `Ctrl+Z`. Lo que no se puede renombrar se omite y se dice; el resto se hace.
+* Si un deshacer no puede con algún fichero, `Ctrl+Z` se puede volver a pulsar (también con uno solo).
+
+### Archivos
+* Nuevos: `media_viewer/ui/rename_many_dialog.py`, `tasks/done/v5/feat-uc2-46.md`.
+* Modificados: `media_viewer/file_ops.py`, `media_viewer/ui/window.py`, locales, `tests/media_viewer/test_viewer_rename.py`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 1330 pasan. Sobre 5.000 ficheros temporales en disco local: vista previa 1,1 s (7,5 s si cambia la extensión, la primera vez), renombrar 10 s, deshacer 8 s. Sin medir ni probar en `G:`, `Telegram_Desktop` real ni con ratón y teclado reales.
+
 ## v5.41.0 - Renombrar y cambiar extensión de un fichero desde el visor (feat-uc2-45)
 
 Fecha: 2026-12-22 · Rama: `master`

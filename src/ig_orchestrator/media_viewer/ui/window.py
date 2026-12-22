@@ -44,6 +44,7 @@ from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
 from ig_orchestrator.media_viewer.ui.reindex import Reindexer
 from ig_orchestrator.media_viewer.ui.rename_dialog import ask_rename
+from ig_orchestrator.media_viewer.ui.rename_many_dialog import ask_rename_many
 from ig_orchestrator.media_viewer.ui.style import ACCENT, apply_theme
 from ig_orchestrator.media_viewer.ui.trash_dialog import TrashDialog
 from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
@@ -1457,26 +1458,34 @@ class ViewerWindow(QMainWindow):
             else:
                 self.open_folder(self.folder)
 
-    # -- rename files (feat-uc2-45) --------------------------------------------
+    # -- rename files (feat-uc2-45 and 46) -------------------------------------
     def renamable(self, entries: list[Entry]) -> bool:
-        """One file, outside the duplicates view (its results would no longer be true)."""
+        """Files of one tree, outside the duplicates view (its results would no longer be true)."""
 
-        if len(entries) != 1 or entries[0].is_dir or self.criterion:
+        if not entries or self.criterion or any(e.is_dir for e in entries):
             return False
-        return self.in_downloads(entries[0].path) or "l" in self.renamers
+        downloads = {self.in_downloads(e.path) for e in entries}
+        return downloads == {True} or (downloads == {False} and "l" in self.renamers)
+
+    def _renamer_of(self, entry: Entry) -> tuple[str, FileRenamer]:
+        tag = "d" if self.in_downloads(entry.path) else "l"
+        if tag == "l":
+            self.library_trash.load_accounts()
+        return tag, self.renamers[tag]
 
     def rename_selected(self) -> None:
         chosen = self.selected()
-        if self.renamable(chosen):
+        if not self.renamable(chosen):
+            return
+        if len(chosen) == 1:
             self.rename(chosen[0])
+        else:
+            self.rename_many(chosen)
 
     def rename(self, entry: Entry, initial: str = "", select_extension: bool = False) -> None:
         if not self.renamable([entry]):
             return
-        tag = "d" if self.in_downloads(entry.path) else "l"
-        renamer = self.renamers[tag]
-        if tag == "l":
-            self.library_trash.load_accounts()
+        tag, renamer = self._renamer_of(entry)
         plan = ask_rename(entry.name, initial or entry.name, lambda name: renamer.plan(entry.path, name),
                           select_extension, self)
         if plan is None:
@@ -1490,34 +1499,74 @@ class ViewerWindow(QMainWindow):
             self._on_selection()
             return
         self._undo.append([f"{RENAME_REF}{tag}/{done.operation}"])
-        self._after_rename(done)
+        self._after_rename([done])
         self.toast(t("viewer.rename.done", name=done.target.name))
+
+    def rename_many(self, entries: list[Entry], extension: str = "", focus_extension: bool = False) -> None:
+        if not self.renamable(entries):
+            return
+        tag, renamer = self._renamer_of(entries[0])
+        paths = [e.path for e in entries]
+        plans = ask_rename_many(
+            len(paths), lambda pattern, ending, start: renamer.plan_batch(paths, pattern, ending, start),
+            extension, focus_extension, self)
+        if not plans:
+            return
+        self._free_files()
+        self.preview.show_entry(None)
+        try:
+            with self._busy(t("viewer.rename.working", count=len(plans))):
+                batch = renamer.execute_batch(plans)
+        except RenameError as exc:
+            self._rename_error(exc)
+            self._on_selection()
+            return
+        if batch.done:
+            self._undo.append([f"{RENAME_REF}{tag}/{batch.operation}"])
+            self._after_rename(list(batch.done))
+        else:
+            self._on_selection()
+        self.toast(self._batch_message("viewer.rename.done_many", batch))
+
+    def _batch_message(self, key: str, batch) -> str:
+        parts = [t(key, count=len(batch.done))] if batch.done else []
+        if batch.failed:
+            name, code = batch.failed[0]
+            parts.append(t("viewer.rename.left", count=len(batch.failed), name=name,
+                           reason=t(f"viewer.rename.block.{code}")))
+        return " · ".join(parts)
 
     def _rename_error(self, error: RenameError) -> None:
         self.toast(t("viewer.rename.failed", reason=t(f"viewer.rename.block.{error.code}")))
 
-    def _after_rename(self, done) -> None:
-        """Hashes, index and the list on screen follow the new name."""
+    def _after_rename(self, done: list) -> None:
+        """Hashes, index and the list on screen follow the new names."""
 
-        self._forget_paths([done.source, done.target])
-        if done.account_id is not None:
-            self.reindexer.schedule({done.account_id})
-        old = path_key(done.source)
+        self._forget_paths([p for item in done for p in (item.source, item.target)])
+        if accounts := {item.account_id for item in done if item.account_id is not None}:
+            self.reindexer.schedule(accounts)
+        targets = {path_key(item.source): item.target for item in done}
         self.thumbs.cancel()
-        self.thumbs.forget(old)
+        for key in targets:
+            self.thumbs.forget(key)
         self.preview.entry = None
-        found = next((e for e in self.model.entries if path_key(e.path) == old), None)
-        if found is None:
-            if not self.category and not self.criterion:
-                self._list(keep=True)
+        renamed: set[str] = set()
+        entries = []
+        for entry in self.model.entries:
+            if target := targets.get(path_key(entry.path)):
+                entry = replace(entry, path=target)
+                renamed.add(entry.key)
+            entries.append(entry)
+        if len(renamed) < len(targets) and not self.category and not self.criterion:
+            self._list(keep=True)  # some were not on screen
+        if not renamed:
             return
-        renamed = replace(found, path=done.target)
-        self.model.entries = [renamed if e is found else e for e in self.model.entries]
+        self.model.entries = entries
         self._reorder()
-        row = self.model.row_of(renamed.key)
-        if row >= 0:
-            index = self.model.index(row, 0)
-            self._select_keys({renamed.key})
+        shown = [row for key in renamed if (row := self.model.row_of(key)) >= 0]
+        if shown:
+            index = self.model.index(min(shown), 0)
+            self._select_keys(renamed)
             self.current_view().selectionModel().setCurrentIndex(
                 index, QItemSelectionModel.SelectionFlag.NoUpdate)
             self.current_view().scrollTo(index)
@@ -1525,7 +1574,7 @@ class ViewerWindow(QMainWindow):
 
     def _undo_renames(self, refs: list[str]) -> None:
         for ref in reversed(refs):
-            tag, _, operation = ref.partition("/")
+            tag, _, operation = ref.removeprefix(RENAME_REF).partition("/")
             renamer = self.renamers.get(tag)
             if renamer is None:
                 continue
@@ -1534,12 +1583,18 @@ class ViewerWindow(QMainWindow):
             self._free_files()
             self.preview.show_entry(None)
             try:
-                done = renamer.undo(operation)
+                batch = renamer.undo_batch(operation)
             except RenameError as exc:
                 self._rename_error(exc)
                 continue
-            self._after_rename(done)
-            self.toast(t("viewer.rename.undone", name=done.target.name))
+            if batch.left:  # not lost: Ctrl+Z tries again
+                self._undo.append([ref if ref.startswith(RENAME_REF) else RENAME_REF + ref])
+            if batch.done:
+                self._after_rename(list(batch.done))
+            if len(batch.done) == 1 and not batch.failed:
+                self.toast(t("viewer.rename.undone", name=batch.done[0].target.name))
+            else:
+                self.toast(self._batch_message("viewer.rename.undone_many", batch))
 
     # -- create and move folders (feat-uc2-42) --------------------------------
     def _mover_error(self, error: MoveError) -> None:
@@ -1858,6 +1913,7 @@ class ViewerWindow(QMainWindow):
     def file_menu(self, entries: list[Entry]) -> QMenu:
         menu = QMenu(self)
         entry = entries[0]
+        many = len(entries) > 1 and self.renamable(entries)
         if len(entries) > 1:
             first = next((e for e in entries if not e.is_dir), entry)
             menu.addAction(t("viewer.menu.view_many", count=len(entries)),
@@ -1871,6 +1927,11 @@ class ViewerWindow(QMainWindow):
             if self.library_selection_movable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.move_many", count=len(entries)), self.move_selected)
+            if many:
+                menu.addSeparator()
+                menu.addAction(t("viewer.menu.rename_many", count=len(entries)),
+                               lambda: self.rename_many(entries))
+                self._extension_menu(menu.addMenu(t("viewer.menu.extension")), entries)
             if self.deletable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
@@ -1888,22 +1949,28 @@ class ViewerWindow(QMainWindow):
         if self.renamable(entries):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.rename"), lambda: self.rename(entry))
-            self._extension_menu(menu.addMenu(t("viewer.menu.extension")), entry)
+            self._extension_menu(menu.addMenu(t("viewer.menu.extension")), [entry])
         if self.deletable(entries):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
         return menu
 
-    def _extension_menu(self, menu: QMenu, entry: Entry) -> None:
-        stem = Path(entry.name).stem if entry.extension else entry.name
-        offered = {"image": ("jpeg", "jpg"), "video": ("mp4",)}.get(entry.kind, ())
+    def _extension_menu(self, menu: QMenu, entries: list[Entry]) -> None:
+        kinds = {e.kind for e in entries}
+        offered = {"image": ("jpeg", "jpg"), "video": ("mp4",)}.get(kinds.pop(), ()) if len(kinds) == 1 else ()
         for extension in offered:
-            if extension != entry.extension:
-                name = f"{stem}.{extension}"
-                menu.addAction(f".{extension}", lambda name=name: self.rename(entry, name))
+            if any(e.extension != extension for e in entries):
+                if len(entries) == 1:
+                    entry = entries[0]
+                    name = f"{Path(entry.name).stem if entry.extension else entry.name}.{extension}"
+                    slot = lambda entry=entry, name=name: self.rename(entry, name)
+                else:
+                    slot = lambda extension=extension: self.rename_many(entries, extension)
+                menu.addAction(f".{extension}", slot)
         menu.addSeparator()
         menu.addAction(t("viewer.menu.extension_other"),
-                       lambda: self.rename(entry, select_extension=True))
+                       (lambda: self.rename(entries[0], select_extension=True)) if len(entries) == 1
+                       else (lambda: self.rename_many(entries, focus_extension=True)))
 
     def _view_menu(self, view, position) -> None:
         index = view.indexAt(position)

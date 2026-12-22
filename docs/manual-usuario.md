@@ -451,12 +451,21 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 **Renombrar y cambiar extensión** (v5.41.0)
 
-* Un fichero cada vez: `F2`, clic derecho → **Renombrar…** o el botón **✏ Renombrar**. En **Cambiar extensión ▸** hay `.jpeg` y `.jpg` (fotos), `.mp4` (vídeos) y **Otra…**.
+* Un fichero (varios, más abajo): `F2`, clic derecho → **Renombrar…** o el botón **✏ Renombrar**. En **Cambiar extensión ▸** hay `.jpeg` y `.jpg` (fotos), `.mp4` (vídeos) y **Otra…**.
 * El diálogo enseña `nombre actual → nombre nuevo` y los avisos antes de aceptar. **Cambiar la extensión no convierte el contenido** (un `.webp` llamado `.jpeg` sigue siendo WEBP, y el diálogo lo dice).
 * Avisa si el fichero deja de llamarse `{id}.jpg/jpeg/mp4` (deja de estar retenido antes de pasar a `G:`), si deja de cumplir `AAAA-MM-DD HH.MM.SS id_owner.ext`, si se pierde el media id (puede volver a descargarse) o si la extensión no la admite la app.
 * Nunca sobrescribe: en Descargas, si el nombre existe no se renombra; en la biblioteca se añade ` (1)` y lo dice antes.
 * No renombra: ficheros cambiados hace menos de 30 s o `.part`, la raíz de Descargas durante una ejecución, la biblioteca mientras la app mueve ficheros, ni desde la vista de Duplicados.
 * `Ctrl+Z` deshace (solo en la sesión). Cada cambio queda anotado en `.trash\ops` (biblioteca) o `.visor_ops` (junto a Descargas).
+
+**Renombrar varios** (v5.42.0)
+
+* Selecciona ficheros y pulsa `F2`, **✏ Renombrar** o clic derecho → **Renombrar… (N)**. **Cambiar extensión ▸** también actúa sobre todos (`.jpeg`/`.jpg` si son fotos, `.mp4` si son vídeos; si hay mezcla, solo **Otra…**).
+* **Patrón:** `{nombre}` el actual, `{id}` el media id, `{n}` un contador (`{nnn}` → `001`). La **extensión** va en su casilla (vacía: cada fichero conserva la suya). El contador sigue el orden en que se ven en pantalla.
+* La vista previa enseña cada nombre; los **omitidos** (✖) y los que llevan avisos salen primero. El botón dice cuántos se van a renombrar.
+* Un nombre que ya existe, aunque ese fichero también se vaya a renombrar, cuenta como ocupado: en Descargas se omite, en la biblioteca lleva sufijo. No hay intercambios de nombres.
+* Un solo `Ctrl+Z` los devuelve todos. Los que en ese momento no se puedan devolver siguen pendientes para otro `Ctrl+Z`.
+* Con muchos ficheros la vista previa tarda unos segundos.
 
 **Duplicados** (v5.33.0)
 

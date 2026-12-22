@@ -1,6 +1,6 @@
 # Módulo: media_viewer
 
-Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71; biblioteca feat-gui-72 y feat-gui-73; abrir desde la app feat-gui-74; borrado en la biblioteca feat-uc2-37; renombrar feat-uc2-45). Los ficheros los cambian `file_ops.py` (nombres) y `trash.py` con su subclase `library_trash.py` (solo ficheros de carpetas de cuenta, papelera `.trash\files`; las carpetas vacías y la ficha, por `FsOperationService` y `library/prune.py`, feat-uc2-38); en la base escribe `media_discarded` y, por `ui/reindex.py`, el índice y contadores de las cuentas tocadas.
+Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «Mostrar solo» feat-gui-71; biblioteca feat-gui-72 y feat-gui-73; abrir desde la app feat-gui-74; borrado en la biblioteca feat-uc2-37; renombrar feat-uc2-45 y 46). Los ficheros los cambian `file_ops.py` (nombres) y `trash.py` con su subclase `library_trash.py` (solo ficheros de carpetas de cuenta, papelera `.trash\files`; las carpetas vacías y la ficha, por `FsOperationService` y `library/prune.py`, feat-uc2-38); en la base escribe `media_discarded` y, por `ui/reindex.py`, el índice y contadores de las cuentas tocadas.
 
 | Fichero | Contenido |
 |---|---|
@@ -12,13 +12,13 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `trash.py` | Borrar a la papelera, restaurar, vaciar, carpetas vacías y descartes (Descargas) |
 | `library_move.py` | Crear carpetas y mover cuentas y carpetas, una o varias (feat-uc2-42, 43 y 44; soltar sobre el árbol, feat-gui-75) con `FsOperationService` + `account_lifecycle`: plan, ejecutar, deshacer y guardas (feat-uc2-42) |
 | `library_trash.py` | Lo mismo en la biblioteca: papelera `.trash\files`, plan y vista previa; carpetas vacías y ficha con `library/prune.py` |
-| `file_ops.py` | `FileRenamer`: renombrar un fichero con vista previa, avisos, diario propio (`.visor_ops`, `.trash\ops`) y deshacer (feat-uc2-45) |
+| `file_ops.py` | `FileRenamer`: renombrar uno o varios (patrón) con vista previa, avisos, diario propio (`.visor_ops`, `.trash\ops`) y deshacer (feat-uc2-45) |
 | `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
 | `tree.py` | Árbol de carpetas con contadores |
 | `library.py` | Índice de la biblioteca desde el catálogo (con `deleted_at`): árbol, Favs / Inactivas / Deleted, filtro «Carpetas» y qué lee «Mostrar solo». Las agrupaciones son rutas ficticias `?nombre` |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |
 | `launch.py` | Dependencias y arranque del proceso (lo usa `gui/library/media_viewer_actions.py`) |
-| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas y búsqueda de duplicados, en dos fases para el contenido), `reindex` (índice tras borrar), `trash_dialog`, `plan_dialog` (vista previa de operaciones de la biblioteca), `rename_dialog`, `folder_picker` (destino de «Mover a…»), `dragdrop` (arrastrar carpetas sobre el árbol), `watch`, `style` |
+| `ui/` | PySide6: `window`, `center` (rejilla/detalles), `panels` (árbol, vista previa), `large`, `loading` (hilos, miniaturas), `collector` (recorrido por tandas y búsqueda de duplicados, en dos fases para el contenido), `reindex` (índice tras borrar), `trash_dialog`, `plan_dialog` (vista previa de operaciones de la biblioteca), `rename_dialog`, `rename_many_dialog`, `folder_picker` (destino de «Mover a…»), `dragdrop` (arrastrar carpetas sobre el árbol), `watch`, `style` |
 
 Reglas:
 * En Descargas escriben `TrashService` y `FileRenamer`; en la biblioteca, `LibraryTrash` y `FileRenamer` (ficheros) y `FsOperationService` (carpetas vacías y ficha). `window.writable` significa «es Descargas» (carpeta vigilada); la biblioteca no se vigila.
