@@ -150,7 +150,8 @@ Ninguna por ahora.
 | F2 | **Completa**, 5 feats (reparto aprobado el 2026-12-20). **1. `feat-gui-72`** biblioteca en el árbol, solo lectura: hecho (v5.28.0). **2. `feat-gui-73`** Favs, Inactivas, Deleted, filtro de carpetas, «Mostrar solo» en la biblioteca y lista que escala: hecho (v5.29.0). **3. `feat-gui-74`** menús y clic derecho para abrir el visor: hecho (v5.30.0). **4. `feat-uc2-37`** borrar ficheros en la biblioteca (papelera `.trash\\files`, índice, contadores, descartes): hecho (v5.31.0). **5. `feat-uc2-38`** carpetas vacías y ficha (la ficha solo se borra si la cuenta no está en lotes, decidido el 2026-12-20): hecho (v5.32.0) |
 | F2b | **Completa**, 3 feats (reparto aprobado el 2026-12-20). **1. `feat-uc2-39`** buscar por media id y por tamaño y extensión, solo lectura: hecho (v5.33.0). **2. `feat-uc2-40`** marcar sobrantes y borrar (sin «Marcar sobrantes» en tamaño y extensión): hecho (v5.34.0). **3. `feat-uc2-41`** contenido idéntico, con hashes en `data/media_hashes.sqlite`: hecho (v5.35.0) |
 | F3 | **Completa**, 4 feats (reparto aprobado el 2026-12-20). **1. `feat-uc2-42`** base común (vista previa, guardas, deshacer) y «Nueva carpeta…»: hecho (v5.36.0). **2. `feat-uc2-43`** «Mover a…» una cuenta o carpeta: hecho (v5.37.0). **3. `feat-uc2-44`** mover varias: hecho (v5.38.0). **4. `feat-gui-75`** arrastrar y soltar sobre el árbol: hecho (v5.39.0; sin probar con el ratón real) |
-| F4 – F5 | Pendientes |
+| F4 | **En curso**, 4 feats (reparto, orden y diario propio aprobados el 2026-12-22). **1. `feat-uc2-45`** renombrar y cambiar extensión de un fichero: hecho (v5.41.0). **2. `feat-uc2-46`** sobre una selección, con patrón: pendiente. **3. `feat-uc2-47`** convertir (pillow, ffmpeg): pendiente. **4. `feat-uc2-48`** mover ficheros: pendiente |
+| F5 | Pendiente |
 
 ### Notas para F2b (2026-12-20, tras cerrar F2 en v5.32.0)
 

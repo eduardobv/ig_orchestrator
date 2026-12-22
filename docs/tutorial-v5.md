@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| uc2-45 · Renombrar y cambiar extensión desde el visor | v5.41.0 | [Feat uc2-45](#feat-uc2-45--renombrar-v5410) |
 | run-45 · Ejecutar por HTTP (cuenta o lote) sin bot | v5.40.0 | [Feat run-45](#feat-run-45--ejecutar-por-http-v5400) |
 | gui-75 · Arrastrar y soltar sobre el árbol del visor | v5.39.0 | [Feat gui-75](#feat-gui-75--arrastrar-y-soltar-v5390) |
 | uc2-44 · Mover varias cuentas o carpetas desde el visor | v5.38.0 | [Feat uc2-44](#feat-uc2-44--mover-varias-v5380) |
@@ -719,3 +720,13 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 * Requiere la sesión de *Configuración > Ejecución > Sesión HTTP*. Stories y highlights no se bajan por HTTP.
 * Al terminar, las cuentas con todas sus URLs bajadas quedan Completadas; si todas lo están, el lote pasa a *Por renombrar*.
 * **Probar:** abre un lote con URLs pendientes, usa *Ejecutar por HTTP…* con N=2 y espera 5 s; mira la barra de estado y la consola `[HTTP]`.
+
+## Feat uc2-45 · Renombrar (v5.41.0)
+
+**Dónde:** visor → un fichero → `F2`, clic derecho → **Renombrar…** / **Cambiar extensión ▸**, o el botón **✏ Renombrar**.
+
+**Cómo probarlo (sobre copias):** copia unos ficheros a una carpeta de prueba dentro de Descargas.
+1. `F2` en un `{id}.jpg`, escribe `prueba.jpg`: salen los avisos de retención y de media id. **Cancelar**: nada cambia.
+2. Copia un `.webp` → **Cambiar extensión ▸ .jpeg**: avisa de que el contenido es WEBP. Acepta y pulsa `Ctrl+Z`.
+3. Intenta dar el nombre de otro fichero de la carpeta: en Descargas no deja; en una copia de la biblioteca (`--library`) propone ` (1)`.
+4. Guarda una foto nueva en esa carpeta (desde un editor; una copia del Explorador conserva la fecha antigua) e intenta renombrarla antes de 30 s: no deja.

@@ -418,7 +418,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
-| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Eliminar*. Carpeta: *Abrir*, *Mostrar solo ▸*, *Duplicados ▸*, *Nueva carpeta…* (solo carpetas de la biblioteca que no son una cuenta), *Mover a…* (cuentas y carpetas de la biblioteca, salvo las categorías de primer nivel), *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
+| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Renombrar…* (`F2`), *Cambiar extensión ▸*, *Eliminar*. Carpeta: *Abrir*, *Mostrar solo ▸*, *Duplicados ▸*, *Nueva carpeta…* (solo carpetas de la biblioteca que no son una cuenta), *Mover a…* (cuentas y carpetas de la biblioteca, salvo las categorías de primer nivel), *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
 | Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
@@ -448,6 +448,15 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * Las carpetas contenedoras o de persona que se quedan sin cuentas **se conservan**; bórralas tú si quieres (con **Eliminar**, si están vacías).
 * **Ctrl+Z** lo deshace (y devuelve el estado). Los hashes de duplicados de lo movido se olvidan y se recalculan cuando haga falta.
 * No mueve mientras la app o un lote mueve carpetas de la biblioteca ni con `G:` desconectado. Antes de mover suelta la vista grande.
+
+**Renombrar y cambiar extensión** (v5.41.0)
+
+* Un fichero cada vez: `F2`, clic derecho → **Renombrar…** o el botón **✏ Renombrar**. En **Cambiar extensión ▸** hay `.jpeg` y `.jpg` (fotos), `.mp4` (vídeos) y **Otra…**.
+* El diálogo enseña `nombre actual → nombre nuevo` y los avisos antes de aceptar. **Cambiar la extensión no convierte el contenido** (un `.webp` llamado `.jpeg` sigue siendo WEBP, y el diálogo lo dice).
+* Avisa si el fichero deja de llamarse `{id}.jpg/jpeg/mp4` (deja de estar retenido antes de pasar a `G:`), si deja de cumplir `AAAA-MM-DD HH.MM.SS id_owner.ext`, si se pierde el media id (puede volver a descargarse) o si la extensión no la admite la app.
+* Nunca sobrescribe: en Descargas, si el nombre existe no se renombra; en la biblioteca se añade ` (1)` y lo dice antes.
+* No renombra: ficheros cambiados hace menos de 30 s o `.part`, la raíz de Descargas durante una ejecución, la biblioteca mientras la app mueve ficheros, ni desde la vista de Duplicados.
+* `Ctrl+Z` deshace (solo en la sesión). Cada cambio queda anotado en `.trash\ops` (biblioteca) o `.visor_ops` (junto a Descargas).
 
 **Duplicados** (v5.33.0)
 

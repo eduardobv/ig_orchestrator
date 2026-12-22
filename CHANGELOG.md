@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.41.0 - Renombrar y cambiar extensión de un fichero desde el visor (feat-uc2-45)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* Visor multimedia: **Renombrar…** (`F2`, clic derecho y botón **✏ Renombrar**) y **Cambiar extensión ▸** sobre un fichero, en Descargas y en la biblioteca.
+* Diálogo con vista previa en vivo: nombre nuevo, motivos que lo impiden y avisos (retención antes de `G:`, formato de la biblioteca, media id, extensiones que la app no admite, contenido distinto de la extensión).
+* Nunca sobrescribe (Descargas: se omite; biblioteca: sufijo ` (1)`). `Ctrl+Z` deshace. Diario en `.trash\ops` / `.visor_ops`.
+* No se renombra durante una ejecución (biblioteca, o la raíz de Descargas), ni ficheros de menos de 30 s o a medio descargar, ni en la vista de Duplicados.
+
+### Archivos
+* Nuevos: `media_viewer/file_ops.py`, `media_viewer/ui/rename_dialog.py`, `tests/media_viewer/test_viewer_rename.py`, `tasks/done/v5/feat-uc2-45.md`.
+* Modificados: `media_viewer/ui/window.py`, `gui/shared/locales/es.json` y `en.json`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 1319 pasan, 1 omitida. Sin probar en `G:` real, ni en `Telegram_Desktop` real, ni con el ratón y teclado reales.
+
 ## v5.40.1 - fix: «Ejecutar por HTTP» pasa a ser un Run normal sin bot (feat-run-45)
 
 Fecha: 2026-12-20 · Rama: `master` · Sin cambios en el userscript

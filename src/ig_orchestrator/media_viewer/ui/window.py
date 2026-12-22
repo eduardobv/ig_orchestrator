@@ -22,6 +22,8 @@ from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
 from ig_orchestrator.media_viewer.content import HashStore
 from ig_orchestrator.media_viewer.duplicates import CONTENT, CRITERIA, MARKABLE, Finder, review
+from ig_orchestrator.media_viewer.file_ops import (DOWNLOADS_JOURNAL, LIBRARY_JOURNAL, FileRenamer,
+                                                   RenameError)
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
                                                   library_tree, library_units, load_library, section_entries,
@@ -41,6 +43,7 @@ from ig_orchestrator.media_viewer.ui.plan_dialog import confirm as confirm_plan
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
 from ig_orchestrator.media_viewer.ui.reindex import Reindexer
+from ig_orchestrator.media_viewer.ui.rename_dialog import ask_rename
 from ig_orchestrator.media_viewer.ui.style import ACCENT, apply_theme
 from ig_orchestrator.media_viewer.ui.trash_dialog import TrashDialog
 from ig_orchestrator.media_viewer.ui.watch import FolderWatcher
@@ -51,6 +54,7 @@ CONFIRM_BYTES = 256 * 1024 * 1024  # reading more than this to compare the conte
 LIBRARY_REF = "lib:"  # marks the trash refs of the library
 FOLDER_REF = "dir:"  # an undo step: empty library folders removed
 MOVE_REF = "mv:"  # an undo step: a disk operation of the library (new folder, move)
+RENAME_REF = "fr:"  # an undo step: a renamed file, "fr:<d|l>/<operation>"
 
 
 class ViewerWindow(QMainWindow):
@@ -80,6 +84,12 @@ class ViewerWindow(QMainWindow):
                                       running=lambda: execution_running(library_marks))
             self.reindexer = Reindexer(database, self.library)
             self.reindexer.done.connect(self._on_reindexed)
+        self.renamers = {"d": FileRenamer(self.root, self.root.parent / DOWNLOADS_JOURNAL,
+                                          running=lambda: execution_running(marks))}
+        if self.library_trash is not None:
+            self.renamers["l"] = FileRenamer(self.library, self.library / LIBRARY_JOURNAL,
+                                             running=self.library_trash.running,
+                                             account_of=self.library_trash.account_of)
         self._undo: list[list[str]] = []  # trash refs of each deletion of this session
         self._arrivals: dict[str, list[Path]] = {}  # operation group -> folders its moves left
         state_file.parent.mkdir(parents=True, exist_ok=True)
@@ -258,6 +268,11 @@ class ViewerWindow(QMainWindow):
         self.delete_button.clicked.connect(lambda _=False: self.delete_selected())
         self.delete_button.setEnabled(False)
         row.addWidget(self.delete_button)
+        self.rename_button = QPushButton(t("viewer.bar.rename"))
+        self.rename_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.rename_button.clicked.connect(lambda _=False: self.rename_selected())
+        self.rename_button.setEnabled(False)
+        row.addWidget(self.rename_button)
         self.move_button = QPushButton(t("viewer.bar.move"))
         self.move_button.setToolTip(t("viewer.bar.move_tip"))
         self.move_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -330,7 +345,8 @@ class ViewerWindow(QMainWindow):
             for keys, slot in ((Qt.Key.Key_Return, self.activate_current),
                                (Qt.Key.Key_Enter, self.activate_current),
                                (Qt.Key.Key_Backspace, self.go_up),
-                               (Qt.Key.Key_Delete, self.delete_selected)):
+                               (Qt.Key.Key_Delete, self.delete_selected),
+                               (Qt.Key.Key_F2, self.rename_selected)):
                 QShortcut(QKeySequence(keys), view, activated=slot,
                           context=Qt.ShortcutContext.WidgetShortcut)
         for keys, slot in (("F5", self.reload), ("Ctrl+I", self.invert_selection), ("Ctrl+Z", self.undo)):
@@ -1072,6 +1088,7 @@ class ViewerWindow(QMainWindow):
         self.status.setText(text)
         self.delete_button.setEnabled(self.deletable(chosen))
         self.move_button.setEnabled(self.library_selection_movable(chosen))
+        self.rename_button.setEnabled(self.renamable(chosen))
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
         if self.preview.isHidden():
@@ -1188,7 +1205,11 @@ class ViewerWindow(QMainWindow):
     def _forget_hashes(self, paths: list[Path]) -> None:
         """They are in the trash now: their hashes are of no use."""
 
-        if self.criterion != CONTENT or not self._hash_path.exists():
+        if self.criterion == CONTENT:
+            self._forget_paths(paths)
+
+    def _forget_paths(self, paths: list[Path]) -> None:
+        if not self._hash_path.exists():
             return
         try:
             store = HashStore(self._hash_path)
@@ -1380,6 +1401,9 @@ class ViewerWindow(QMainWindow):
         downloads = [r for r in refs if not r.startswith(LIBRARY_REF)]
         library = [r.removeprefix(LIBRARY_REF) for r in refs if r.startswith(LIBRARY_REF)]
         downloads = [r for r in downloads if not r.startswith((FOLDER_REF, MOVE_REF))]
+        if renames := [r.removeprefix(RENAME_REF) for r in refs if r.startswith(RENAME_REF)]:
+            self._undo_renames(renames)
+            return
         if moves := [r.removeprefix(MOVE_REF) for r in refs if r.startswith(MOVE_REF)]:
             self._undo_moves(moves)
             return
@@ -1432,6 +1456,90 @@ class ViewerWindow(QMainWindow):
                 self.show_only(self.category, self.scope)
             else:
                 self.open_folder(self.folder)
+
+    # -- rename files (feat-uc2-45) --------------------------------------------
+    def renamable(self, entries: list[Entry]) -> bool:
+        """One file, outside the duplicates view (its results would no longer be true)."""
+
+        if len(entries) != 1 or entries[0].is_dir or self.criterion:
+            return False
+        return self.in_downloads(entries[0].path) or "l" in self.renamers
+
+    def rename_selected(self) -> None:
+        chosen = self.selected()
+        if self.renamable(chosen):
+            self.rename(chosen[0])
+
+    def rename(self, entry: Entry, initial: str = "", select_extension: bool = False) -> None:
+        if not self.renamable([entry]):
+            return
+        tag = "d" if self.in_downloads(entry.path) else "l"
+        renamer = self.renamers[tag]
+        if tag == "l":
+            self.library_trash.load_accounts()
+        plan = ask_rename(entry.name, initial or entry.name, lambda name: renamer.plan(entry.path, name),
+                          select_extension, self)
+        if plan is None:
+            return
+        self._free_files()
+        self.preview.show_entry(None)
+        try:
+            done = renamer.execute(plan)
+        except RenameError as exc:
+            self._rename_error(exc)
+            self._on_selection()
+            return
+        self._undo.append([f"{RENAME_REF}{tag}/{done.operation}"])
+        self._after_rename(done)
+        self.toast(t("viewer.rename.done", name=done.target.name))
+
+    def _rename_error(self, error: RenameError) -> None:
+        self.toast(t("viewer.rename.failed", reason=t(f"viewer.rename.block.{error.code}")))
+
+    def _after_rename(self, done) -> None:
+        """Hashes, index and the list on screen follow the new name."""
+
+        self._forget_paths([done.source, done.target])
+        if done.account_id is not None:
+            self.reindexer.schedule({done.account_id})
+        old = path_key(done.source)
+        self.thumbs.cancel()
+        self.thumbs.forget(old)
+        self.preview.entry = None
+        found = next((e for e in self.model.entries if path_key(e.path) == old), None)
+        if found is None:
+            if not self.category and not self.criterion:
+                self._list(keep=True)
+            return
+        renamed = replace(found, path=done.target)
+        self.model.entries = [renamed if e is found else e for e in self.model.entries]
+        self._reorder()
+        row = self.model.row_of(renamed.key)
+        if row >= 0:
+            index = self.model.index(row, 0)
+            self._select_keys({renamed.key})
+            self.current_view().selectionModel().setCurrentIndex(
+                index, QItemSelectionModel.SelectionFlag.NoUpdate)
+            self.current_view().scrollTo(index)
+        self._on_selection()
+
+    def _undo_renames(self, refs: list[str]) -> None:
+        for ref in reversed(refs):
+            tag, _, operation = ref.partition("/")
+            renamer = self.renamers.get(tag)
+            if renamer is None:
+                continue
+            if tag == "l":
+                self.library_trash.load_accounts()
+            self._free_files()
+            self.preview.show_entry(None)
+            try:
+                done = renamer.undo(operation)
+            except RenameError as exc:
+                self._rename_error(exc)
+                continue
+            self._after_rename(done)
+            self.toast(t("viewer.rename.undone", name=done.target.name))
 
     # -- create and move folders (feat-uc2-42) --------------------------------
     def _mover_error(self, error: MoveError) -> None:
@@ -1777,10 +1885,25 @@ class ViewerWindow(QMainWindow):
         copy.addAction(t("viewer.info.media_id"), lambda: self.copy(entry.media_id)).setEnabled(
             bool(entry.media_id))
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(entry.path))
+        if self.renamable(entries):
+            menu.addSeparator()
+            menu.addAction(t("viewer.menu.rename"), lambda: self.rename(entry))
+            self._extension_menu(menu.addMenu(t("viewer.menu.extension")), entry)
         if self.deletable(entries):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
         return menu
+
+    def _extension_menu(self, menu: QMenu, entry: Entry) -> None:
+        stem = Path(entry.name).stem if entry.extension else entry.name
+        offered = {"image": ("jpeg", "jpg"), "video": ("mp4",)}.get(entry.kind, ())
+        for extension in offered:
+            if extension != entry.extension:
+                name = f"{stem}.{extension}"
+                menu.addAction(f".{extension}", lambda name=name: self.rename(entry, name))
+        menu.addSeparator()
+        menu.addAction(t("viewer.menu.extension_other"),
+                       lambda: self.rename(entry, select_extension=True))
 
     def _view_menu(self, view, position) -> None:
         index = view.indexAt(position)
