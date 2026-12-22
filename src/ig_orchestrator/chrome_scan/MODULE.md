@@ -21,6 +21,7 @@ Reglas: **todos los media id son string** (superan 2^53); shortcode→id en base
 | `newaccounts.py` | Escaneo de cuentas nuevas (feat-gui-66): `NewScanPlan`/`NewScanOptions`, `plan_from_candidates`, `to_dict` = `ig-newscan-job/1`, ruta por defecto (`chrome.newscan.path`), `save_newscan_job_file`; fase 2 (feat-gui-67): `parse_newscan_result`, `verify_account`, almacén `chrome_newscan_*`; fase 3 (feat-gui-68): `ScanRow`, `apply_account`, `summary_counts`, `plan_for_rows`, `edit_*`; fase 4 (feat-gui-69): `build_newscan_draft`, `batch_urls`, `suggest_newscan_batch_name` |
 | `feed_report.py` | Informe del feed (feat-gui-64): veredictos de lo visto (`seen[]`), `save_report`/`list_reports`/`load_report`, `mark_unknown_accounts`, `report_counts` (tablas `feed_reports`, `feed_report_rows`) |
 
+| `launch.py` | Abrir Chrome con el código de enlace en la URL y las casillas recordadas (feat-gui-76) |
 | `remote.py` | Instancias que no son `MAIN`: `remote_state` (lo recibido de la principal) y `advance_with_own_downloads` (feat-uc4-13) |
 
 | `private_downloads.py` | URLs de cuentas privadas que bajó Chrome → COMPLETED con sus archivos al crear el lote; tabla `chrome_downloads` (feat-gui-51) |

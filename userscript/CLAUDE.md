@@ -113,6 +113,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.12.0 (feat-gui-76, v5.51.0):
+  - El GUI puede abrir `https://www.instagram.com/robots.txt#tm-bridge=puerto:token`: el script quita el fragmento y conecta solo (`bridgeCodigoDeHash` en el núcleo puro, `bridgeConectar({codigo})`), sin preguntar por jobs sin terminar. Sin probar en Chrome real.
 - v3.11.0 (feat-gui-67, v5.20.0):
   - Runner de cuentas nuevas y botón **▶ Cuentas nuevas**. Una cuenta por vez, solo lectura, fases con carga completa (`perfil` → `reels` → `espera`): owner id (`extraerOwnerId`), `NOT_FOUND`/`PRIVATE_NO_ACCESS`/`RATE`/`USERNAME_CHANGED`, highlights (bandeja con «Siguiente» hasta que no salgan nuevos), scroll acumulando enlaces hasta el fin real (3 scrolls sin novedades y sin spinner; `max_pages` → `CUTOFF_NOT_REACHED`, sin fecha). Tipado por media code (el reel gana), fecha del **id mínimo** (`newscanPrimerPost`). Comparte con el runner de job `jobBucleActivo`, `jobLeerGrid`, `jobEsperarPagina`, parada y abortos. DOM sin probar en Instagram real (highlights con ≥ 8 burbujas pendiente).
 - v3.10.1 (fix, v5.18.1):

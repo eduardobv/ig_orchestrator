@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.51.0 · Chrome conecta solo
+Sin SQL. Desde el PC: `empujar.bat`. En el Chrome de cada equipo que escanee, **actualiza el script de Tampermonkey a 3.12.0** (pega de nuevo `userscript/tampermonkey-save-url.js`).
+
 ## v5.50.0 · Stories sin lote
 Sin SQL. Desde el PC: `empujar.bat`. **Actualiza también el PC principal** (él importa los paquetes). En la instancia, las stories que se hayan acumulado en la carpeta de trabajo saldrán en la primera publicación.
 

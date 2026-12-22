@@ -13,7 +13,7 @@ assert(inicio > 0 && fin > inicio, 'no se encuentran los marcadores PURE-CORE');
 
 const nombres = [
     'jobMediaIdDeCode', 'jobNormalizar', 'jobClasificarGrid', 'jobUrlDeItem', 'jobClasificarTexto',
-    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
+    'jobFechaLocalISO', 'jobCuentaAResultado', 'jobConstruirResultado', 'bridgeParsearCodigo', 'bridgeCodigoDeHash', 'bridgeProgreso', 'jobCalcularGaps', 'jobRecientesNoFijados', 'uiModoAutomatico', 'jobPrivadaActiva', 'jobPrivadasPendientes', 'jobPrivadaArchivos', 'JOB_SCHEMA', 'RESULT_SCHEMA',
     'FEED_JOB_SCHEMA', 'FEED_RESULT_SCHEMA', 'feedNormalizar', 'feedPostDeDatos', 'feedHistoriaDeAria', 'feedElegirStories',
     'feedCrearContexto', 'feedRegistrarStory', 'feedStoriesLlenas', 'feedRegistrarPost', 'feedPostsLlenos',
     'feedRegistrarPaso', 'feedMotivoFin', 'feedConstruirResultado', 'feedCuerposCheck', 'feedRespuestasCheck', 'feedProgreso', 'feedAnotarBandeja', 'perfilCambioDePestana',
@@ -674,6 +674,13 @@ prueba('newscan: resultado y progreso para el GUI', () => {
     assert.deepStrictEqual([p.job_id, p.index, p.total, p.username, p.status, p.urls_total], ['n1', 1, 2, 'a', 'OK', 1]);
     assert.strictEqual(p.account.username, 'a');
     assert.strictEqual(nucleo.newscanProgreso(job, []).account, null);
+});
+
+prueba('código del GUI en el hash de la URL', () => {
+    assert.strictEqual(nucleo.bridgeCodigoDeHash('#tm-bridge=51234:abcDEF_-123456'), '51234:abcDEF_-123456');
+    for (const malo of ['', '#tm-story=ana', '#tm-bridge=80:abcdefgh', '#tm-bridge=51234:x', 'tm-bridge=51234:abcdefgh']) {
+        assert.strictEqual(nucleo.bridgeCodigoDeHash(malo), null);
+    }
 });
 
 console.log(`\n${pruebas} pruebas OK`);

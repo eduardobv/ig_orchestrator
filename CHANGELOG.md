@@ -1,5 +1,25 @@
 # Changelog
 
+## v5.51.0 - Chrome conecta solo y un fallo no detiene la cadena (feat-gui-76)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido (ventana del escaneo de Chrome; las dos casillas se recuerdan y empiezan apagadas)
+* **Abrir Chrome y conectar solo:** al pulsar *Iniciar*, la app abre Chrome con el código de enlace en la URL y el script conecta sin pegar nada. Si en 60 s no conecta, avisa.
+* **Seguir aunque fallen cuentas:** en la cadena automática, las cuentas que no salgan OK se anotan en la consola y se sigue con las demás. Un aborto (429, sesión, checkpoint o 🛑) la sigue parando.
+* **Script 3.12.0:** con `#tm-bridge=puerto:token` en la URL conecta solo y no pregunta por trabajos sin terminar.
+
+### Cambiado
+* Las casillas de la ventana pasan a una fila propia, encima de los botones.
+
+### Archivos
+* Nuevos: `chrome_scan/launch.py`, `tests/chrome_scan/test_auto_connect.py`.
+* Modificados: `gui/chrome_scan/scan_dialog.py`, textos es/en, `userscript/tampermonkey-save-url.js`, `userscript/tests/test_pure_core.js`, `tests/chrome_scan/test_scan_jobs.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1385 pasan y 1 falló en `tests/filesystem/test_file_watcher.py` (prueba de tiempos, módulo no tocado); repetida sola, pasa. `node userscript/tests/test_pure_core.js`: 52 OK.
+* **Sin probar en un Chrome real:** que el script arranque en esa página y conecte solo.
+
 ## v5.50.0 - Las stories sin lote también viajan a PC1 (feat-uc4-14)
 
 Fecha: 2026-12-22 · Rama: `master`

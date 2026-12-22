@@ -20,6 +20,7 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from ig_orchestrator.chrome_scan import launch
 from ig_orchestrator.chrome_scan.bridge import (
     EVENT_CONNECTED,
     EVENT_EXPIRED,
@@ -97,6 +98,7 @@ from ig_orchestrator.gui.shared.helpers import _gui_setting, _instagram_profile_
 from ig_orchestrator.gui.shared.treeview_sort import bind_treeview_sort
 
 CONFIRM_SETTING = "chrome.confirm_before_save"
+CONNECT_WAIT_MS = launch.CONNECT_WAIT_SECONDS * 1000
 RECENT_CHOICES = ("0", "24", "48")
 POLL_MS = 500
 
@@ -157,7 +159,7 @@ class ChromeScanDialog:
         window.title(t("chrome.title"))
         window.transient(root)
         window.geometry("1180x760")
-        window.minsize(900, 560)
+        window.minsize(940, 560)
         frame = ttk.Frame(window, padding=10)
         frame.pack(fill=tk.BOTH, expand=True)
         frame.columnconfigure(0, weight=1)
@@ -331,16 +333,22 @@ class ChromeScanDialog:
         self.batch_box.grid_remove()
 
         # ------- bottom buttons
+        flags = ttk.Frame(frame)  # their own row: with the buttons they do not fit (feat-gui-76)
+        flags.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(10, 0))
         bottom = ttk.Frame(frame)
-        bottom.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        bottom.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.confirm_var = tk.BooleanVar(
             value=_gui_setting(self.connection, CONFIRM_SETTING, "1") in {"1", "true"}
         )
-        ttk.Checkbutton(bottom, text=t("chrome.bridge_confirm"), variable=self.confirm_var).pack(side=tk.LEFT)
+        ttk.Checkbutton(flags, text=t("chrome.bridge_confirm"), variable=self.confirm_var).pack(side=tk.LEFT)
         # feat-gui-58: scan -> new batch -> run, stopping at the first problem (off by default, not saved)
         self.auto_var = tk.BooleanVar(value=False)
-        self.auto_check = ttk.Checkbutton(bottom, text=t("chrome.auto"), variable=self.auto_var)
+        self.auto_check = ttk.Checkbutton(flags, text=t("chrome.auto"), variable=self.auto_var)
         self.auto_check.pack(side=tk.LEFT, padx=(12, 0))
+        # feat-gui-76: both remembered
+        self.skip_failed_var = self._flag_check(flags, "chrome.auto_skip_failed", launch.SKIP_FAILED_SETTING)
+        self.connect_var = self._flag_check(flags, "chrome.auto_connect", launch.AUTO_CONNECT_SETTING)
+        self.connected = False
         self.auto_run = False  # the flow of the run going on (fixed when it starts)
         self.run_sent: set[str] = set()
         self.delete_button = ttk.Button(bottom, command=self.mark_deleted)  # packed when there is something to mark
@@ -645,6 +653,29 @@ class ChromeScanDialog:
             add_candidates(self.connection, self.scan_job_id, self.plan.candidates)
             save_selection(self.connection, self.scan_job_id, list(self.plan.chosen or []))
 
+    def _flag_check(self, parent: tk.Widget, label: str, setting: str) -> tk.BooleanVar:
+        variable = tk.BooleanVar(value=launch.load_flag(self.connection, setting))
+        ttk.Checkbutton(
+            parent, text=t(label), variable=variable,
+            command=lambda: launch.save_flag(self.connection, setting, variable.get()),
+        ).pack(side=tk.LEFT, padx=(12, 0))
+        return variable
+
+    def open_and_connect(self, bridge: ScanBridge) -> None:
+        """Open Chrome with the link code and warn if the script does not show up."""
+
+        if not launch.open_scan_tab(bridge.link_code):
+            self.say(t("chrome.auto_open_failed"), WARN)
+            return
+        self.say(t("chrome.auto_opening"), INFO)
+
+        def check() -> None:
+            if self.alive() and self.bridge is bridge and not self.connected:
+                self.say(t("chrome.auto_not_connected", seconds=launch.CONNECT_WAIT_SECONDS), WARN)
+                self.app._write_console(t("chrome.auto_not_connected", seconds=launch.CONNECT_WAIT_SECONDS) + "\n")
+
+        self.window.after(CONNECT_WAIT_MS, check)
+
     def start_bridge(self) -> None:
         if self.running:
             return
@@ -683,6 +714,9 @@ class ChromeScanDialog:
         self.reload_rows()
         self.say(t("chrome.bridge_waiting", total=total) + "\n" + t("chrome.bridge_hint"), INFO)
         self.detail.set("")
+        self.connected = False
+        if self.connect_var.get():
+            self.open_and_connect(bridge)
         self.window.after(POLL_MS, self.poll)
 
     def generate(self) -> None:
@@ -730,6 +764,7 @@ class ChromeScanDialog:
             while True:
                 event = bridge.events.get_nowait()
                 if event.kind == EVENT_CONNECTED:
+                    self.connected = True
                     self.say(t("chrome.bridge_connected"), INFO)
                 elif event.kind == EVENT_PROGRESS:
                     self.on_progress(event.data)
@@ -852,14 +887,18 @@ class ChromeScanDialog:
         self.say(t("chrome.auto_stop", reason=t(key, **params)), BAD)
 
     def auto_continue(self, aborted: str | None, new_urls: int) -> None:
-        """After the scan: every account OK -> new batch -> run it. Any problem stops the flow."""
+        """After the scan: every account OK -> new batch -> run it. Any problem stops the flow,
+        except accounts that failed when the user asked to go on without them (feat-gui-76)."""
 
         if aborted:
             return self.auto_stop("chrome.auto_stop_aborted", reason=aborted)
         failed = auto_flow_failures(self.rows, self.run_sent)
         if failed:
             names = ", ".join(r.username for r in failed[:8]) + (" …" if len(failed) > 8 else "")
-            return self.auto_stop("chrome.auto_stop_failed", count=len(failed), names=names)
+            if not self.skip_failed_var.get():
+                return self.auto_stop("chrome.auto_stop_failed", count=len(failed), names=names)
+            detail = ", ".join(f"@{r.username} ({r.status})" for r in failed)
+            self.app._write_console(t("chrome.auto_skipped_failed", count=len(failed), names=detail) + "\n")
         if not new_urls:
             return self.auto_stop("chrome.auto_stop_nothing")
         self.target_var.set("new")

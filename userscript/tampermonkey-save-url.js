@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.11.0
+// @version      3.12.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -298,6 +298,13 @@
         if (!m) return null;
         const puerto = Number(m[1]);
         return puerto >= 1024 && puerto <= 65535 ? { puerto, token: m[2] } : null;
+    }
+
+    // `#tm-bridge=puerto:token` en la URL: el GUI abre Chrome así para conectar solo (feat-gui-76).
+    function bridgeCodigoDeHash(hash) {
+        const m = /^#tm-bridge=(.+)$/.exec(String(hash || ''));
+        if (!m) return null;
+        return bridgeParsearCodigo(m[1]) ? m[1].trim() : null;
     }
 
     // Cuerpo de POST /progress tras cerrar una cuenta (resultados = entradas ya del contrato).
@@ -3478,22 +3485,24 @@
     async function bridgeConectar(opciones) {
         const soloFeed = !!(opciones && opciones.soloFeed);
         const soloNewscan = !!(opciones && opciones.soloNewscan);
+        // Con el código ya en la URL no hay nadie mirando: sin preguntas, el job nuevo sustituye al anterior.
+        const enlace = (opciones && opciones.codigo) || null;
         if (jobBucleActivo) {
             mostrarToast('Ya hay un job en curso');
             return;
         }
         const previo = jobLeerEstado();
-        if (previo && JOB_FASES_ACTIVAS.includes(previo.fase)
+        if (!enlace && previo && JOB_FASES_ACTIVAS.includes(previo.fase)
             && !window.confirm(`Hay un job sin terminar (${previo.job.job_id}). ¿Descartarlo y conectar con el GUI?`)) {
             return;
         }
-        if (feedHayJobActivo() && !window.confirm('Hay un escaneo del feed sin terminar. ¿Descartarlo y conectar con el GUI?')) {
+        if (!enlace && feedHayJobActivo() && !window.confirm('Hay un escaneo del feed sin terminar. ¿Descartarlo y conectar con el GUI?')) {
             return;
         }
-        if (newscanHayJobActivo() && !window.confirm('Hay un escaneo de cuentas nuevas sin terminar. ¿Descartarlo y conectar con el GUI?')) {
+        if (!enlace && newscanHayJobActivo() && !window.confirm('Hay un escaneo de cuentas nuevas sin terminar. ¿Descartarlo y conectar con el GUI?')) {
             return;
         }
-        const texto = await pedirTexto('Código de enlace del GUI (puerto:token). Pégalo con Ctrl+V:', false);
+        const texto = enlace || await pedirTexto('Código de enlace del GUI (puerto:token). Pégalo con Ctrl+V:', false);
         if (!texto) return;
         const puente = bridgeParsearCodigo(texto);
         if (!puente) {
@@ -4806,7 +4815,14 @@
     inyectarBotonesCopiarFeed();
 
     // Si hay un job activo de esta pestaña, continúa donde lo dejó (carga completa de página / F5).
-    jobContinuar();
-    feedContinuar();
-    newscanContinuar();
+    // Con el código del GUI en la URL se conecta solo; si no, continúa lo que hubiera.
+    const enlaceGui = bridgeCodigoDeHash(window.location.hash);
+    if (enlaceGui && /(^|\.)instagram\.com$/i.test(window.location.hostname)) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        bridgeConectar({ codigo: enlaceGui });
+    } else {
+        jobContinuar();
+        feedContinuar();
+        newscanContinuar();
+    }
 })();

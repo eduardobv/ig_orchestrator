@@ -427,3 +427,27 @@ def test_catalog_list_mode_gives_every_selected_account() -> None:
         assert app._selected_catalog_usernames() == ["ana", "cris"]
     finally:
         root.destroy()
+
+
+def test_window_opens_chrome_when_asked_to_connect_by_itself(env, monkeypatch) -> None:
+    conn, db, folder, _ids = env
+    from ig_orchestrator.chrome_scan import launch
+
+    codes: list[str] = []
+    monkeypatch.setattr(launch, "open_scan_tab", lambda code: codes.append(code) or True)
+    launch.save_flag(conn, launch.AUTO_CONNECT_SETTING, True)
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    root.withdraw()
+    try:
+        app = _App(conn, db, root)
+        app._chrome_scan_open_window(plan_job(conn, folder_ids=[folder], options=JobOptions()), [folder], [], False)
+        dialog = app._chrome_scan_window
+        dialog.start_bridge()
+        assert codes == [dialog.bridge.link_code]
+        dialog.disconnect()
+        dialog.window.destroy()
+    finally:
+        root.destroy()

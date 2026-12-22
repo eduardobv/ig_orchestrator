@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.50.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.51.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -149,6 +149,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 | `run.quarantine.*`, `library.quarantine_folder_rel` | Cuarentena: automática, URLs para comprobar antes (30), errores seguidos (3), lista de errores, cuenta de control; carpeta (`07.QUARANTINE`, sin ajuste en la GUI) |
 | `staging.root`, `staging.after_rename` (`ASK`/`STAGING`/`LIBRARY`) | Almacén |
 | `chrome.speed.*`, `chrome.confirm_before_save`, `chrome.scanned_highlight`, `chrome.scanned_hours` (12), `ui.color_scanned_fg` (`#1565c0`) | Escaneo de Chrome (*Configuración > Chrome*): modos de velocidad, confirmar antes de guardar el lote y «escaneada recientemente» (resaltado, horas, color del texto en catálogo y tabla; v5.3.0) |
+| `chrome.auto_connect`, `chrome.auto_skip_failed` | Escaneo de Chrome (v5.51.0, casillas de la ventana, apagadas): abrir Chrome en `robots.txt#tm-bridge=puerto:token` para que el script 3.12.0 conecte solo (`chrome_scan/launch.py`) y seguir la cadena automática sin las cuentas que no salgan OK (un aborto la sigue parando) |
 
 ---
 

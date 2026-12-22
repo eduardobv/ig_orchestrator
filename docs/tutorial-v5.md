@@ -843,3 +843,14 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 3. Con ella: la consola publica sola al terminar el escaneo.
 4. En PC1, *Traer descargas…* → *Importar paquetes*: el paquete sale como «stories sin lote» y las stories quedan en `<descargas>\<cuenta>\story`.
 5. Vuelve a publicar en `inst1`: no hay nada que enviar.
+
+## Feat gui-76 · Chrome conecta solo (v5.51.0)
+
+**Dónde:** ventana del escaneo de Chrome, casillas **Abrir Chrome y conectar solo** y **Seguir aunque fallen cuentas**.
+
+**Antes:** pega el script **3.12.0** en el Tampermonkey de cada equipo que escanee.
+
+**Cómo probarlo**
+1. Prepara un escaneo de 2 cuentas, marca **Abrir Chrome y conectar solo** e *Iniciar*. Debe abrirse una pestaña y empezar el escaneo sin pegar nada; el `#tm-bridge…` desaparece de la dirección.
+2. Si no conecta, la ventana avisa a los 60 s: comprueba la versión del script y pega el código a mano.
+3. Marca además **Automático** y **Seguir aunque fallen cuentas**, e incluye una cuenta que no exista: el lote se crea y se ejecuta con las otras, y la consola nombra la que quedó fuera.
