@@ -9,6 +9,7 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
   Por fichero: `COPY`, `SKIP_IDENTICAL` (mismo nombre y tamaño) o `COPY_SUFFIXED` (`_1`, `_2`). Copia a `*.part`, verifica tamaño, `os.replace`, borra origen si es «mover».
 - `compare.py` — `compare_with_batch` (recibidas/faltantes/sobrantes, sin mayúsculas), `list_recent_batches`, `probe_path` (existe/escritura/espacio libre con timeout).
 - Descartados (feat-uc4-9): lo que `execute_pull` crea (`pull.copied_files`) pasa por `media_viewer.arrivals.sweep_files`, en `result_import` (antes de cualquier salida por error) y en el pull de la GUI.
+- `discard_sync.py` (feat-uc4-10) — `build_snapshot` / `send_discards` (solo `MAIN`, a cada `WORKER` con `exchange_path`, `.tmp` + `os.replace`) y `incoming_discards` (vista previa) / `apply_discards`. Lista completa, no cambios: aplicar = sustituir las filas `remote` de ese emisor; al desaparecer una se borran también sus `arrived`. Ventana: `gui/exchange/discards_dialog.py`.
 
 ## Paquetes (feat 6)
 

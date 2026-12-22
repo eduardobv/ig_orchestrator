@@ -32,7 +32,7 @@ Cuándo se carga: al leer o editar `src/ig_orchestrator/chrome_scan/` (lógica s
 - Cambiar un campo del contrato = tocar `job.py`/`result.py`, el userscript (`jobNormalizar`, `jobCuentaAResultado`), `tests/chrome_scan/` y `userscript/tests/test_pure_core.js`.
 
 ## Reglas
-- **Descartados del visor = presentes (feat-uc2-36):** `discards.py` los suma al leer (corte, `known_recent_ids`, `plan_import`, `check_posts`, lote de cuentas nuevas); nunca se escriben en `media_index`. El corte no pasa de una URL sin completar de la cuenta; sin índice no hay corte por descartes.
+- **Descartados del visor = presentes (feat-uc2-36):** `discards.py` los suma al leer (corte, `known_recent_ids`, `plan_import`, `check_posts`, lote de cuentas nuevas); nunca se escriben en `media_index`. El corte no pasa de una URL sin completar de la cuenta; sin índice no hay corte por descartes. **Las marcas recibidas de otra instancia (`remote`) y las llegadas (`arrived`) no mueven el corte** (`Discarded.cutoff`, feat-uc4-10).
 - «Sincronizar con disco» del diálogo: **nunca** sincroniza carpeta/biblioteca entera ni cierra la modal; solo las cuentas de `plan.stale`, en un hilo con su propia conexión. El aviso de desfasado depende de `indexed_at`: por eso el ámbito `ACCOUNTS` relee aunque el `mtime` no cambie.
 - Sin Tk en este paquete; la única red es el puente loopback de `bridge.py` (nunca 0.0.0.0); `result.py` importa `gui.draft` dentro de `build_draft` (evita import circular).
 - **Ya descargado = historial o disco:** `plan_import` salta primero las publicaciones `COMPLETED` en `batch_urls` de la cuenta (`_completed_media_ids`, v5.7.1); la ventana de ids de abajo solo cubre lo que no pasó por un lote.

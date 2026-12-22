@@ -287,7 +287,7 @@ def cutoff_with_discards(connection: Connection, account_id: int, username: str,
     """Raise the cutoff to the newest discarded post/reel, never past a URL still to be downloaded."""
 
     gone = discarded_for(connection, username)
-    newer = {media_id for media_id in gone.publications if media_id > index_max}
+    newer = {media_id for media_id in gone.cutoff if media_id > index_max}
     if not newer:
         return index_max
     rows = connection.execute(

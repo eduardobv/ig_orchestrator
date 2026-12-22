@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.46.0 · Descartes entre instancias
+Sin SQL. Desde el PC: `empujar.bat`. En la instancia, comprueba en *Configuración > Instancias* que la local es ella (rol WORKER) y tiene su carpeta compartida. Cuando quieras aplicar lo que envió el PC: *Lote ▸ Intercambio y almacén ▸ Descartes entre instancias… ▸ Aplicar ahora*.
+
 ## v5.23.0 · El estado de la cuenta sigue a su carpeta
 Incluye `sql/003_status_follows_folder.sql`: `sincronizar.bat` lo aplica una vez (con copia de la base) y marca Eliminadas / Inactivas las cuentas que están en esas carpetas. Desde el PC: `empujar.bat`; en la instancia, `sincronizar.bat`.
 

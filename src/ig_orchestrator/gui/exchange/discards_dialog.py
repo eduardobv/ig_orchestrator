@@ -1,0 +1,153 @@
+"""Mixin: Lote -> Intercambio y almacén -> Descartes entre instancias (feat-uc4-10)."""
+
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import tkinter as tk
+from datetime import datetime
+from pathlib import Path
+from tkinter import ttk
+
+from ig_orchestrator.db import connect
+from ig_orchestrator.db.instances_repository import InstanceRepository
+from ig_orchestrator.exchange import discard_sync as sync
+from ig_orchestrator.gui.i18n import t
+from ig_orchestrator.gui.shared.helpers import bind_escape_close
+
+
+def _local_date(text: str) -> str:
+    try:
+        return f"{datetime.fromisoformat(text).astimezone():%Y-%m-%d %H:%M}"
+    except ValueError:
+        return text
+
+
+def describe_discards(connection, working: Path) -> tuple[list[str], str]:
+    """``(lines, action)``; ``action`` is ``"send"``, ``"apply"`` or ``""``. Reads disk and share."""
+
+    local = InstanceRepository(connection).get_local()
+    if local is None:
+        return [t("discards.error.no_instance")], ""
+    if local.role == "MAIN":
+        lines = [t("discards.main", name=local.name)]
+        snapshot = sync.build_snapshot(connection, working)
+        lines.append(t("discards.to_send", count=snapshot.count))
+        if snapshot.present:
+            lines.append(t("discards.present", count=snapshot.present))
+        workers = sync.targets(connection)
+        lines += [t("discards.target", name=w.name, path=w.exchange_path) for w in workers]
+        sent = sync.read_setting(connection, sync.SENT_SETTING)
+        if sent:
+            data = json.loads(sent)
+            lines.append(t("discards.last_sent", date=_local_date(data["at"]), count=data["count"],
+                           names=", ".join(data["to"])))
+        else:
+            lines.append(t("discards.never_sent"))
+        if not workers:
+            return [*lines, t("discards.error.no_exchange")], ""
+        return lines, "send"
+    lines = [t("discards.worker", name=local.name)]
+    try:
+        items = sync.incoming_discards(connection)
+    except sync.DiscardSyncError as exc:
+        return [*lines, t(f"discards.error.{exc.code}")], ""
+    if not items:
+        lines.append(t("discards.none_incoming"))
+    for item in items:
+        if item.status == sync.INVALID:
+            lines.append(t("discards.invalid", name=item.path.name))
+            continue
+        lines.append(t("discards.incoming", source=item.source, date=_local_date(item.generated_at),
+                       count=item.received, added=item.added, removed=item.removed))
+        if item.unassigned:
+            lines.append(t("discards.unassigned", count=item.unassigned))
+        lines.append(t(f"discards.status.{item.status}"))
+    return lines, "apply" if any(i.applicable for i in items) else ""
+
+
+def run_discards(connection, working: Path, action: str) -> list[str]:
+    try:
+        if action == "send":
+            result = sync.send_discards(connection, working)
+            lines = [t("discards.send_error", target=error) for error in result.errors]
+            if result.written:
+                lines.insert(0, t("discards.sent", count=result.count, names=", ".join(result.written)))
+            return lines
+        applied = [i for i in sync.apply_discards(connection) if i.applicable]
+    except sync.DiscardSyncError as exc:
+        return [t(f"discards.error.{exc.code}")]
+    return [
+        t("discards.applied", source=i.source, count=i.received, added=i.added, removed=i.removed)
+        for i in applied
+    ] or [t("discards.nothing_applied")]
+
+
+class DiscardsDialogMixin:
+    def _open_discards_dialog(self) -> None:
+        existing = getattr(self, "_discards_window", None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            return
+        window = tk.Toplevel(self.root)
+        self._discards_window = window
+        window.title(t("discards.title"))
+        window.geometry("640x320")
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=12)
+        frame.pack(fill=tk.BOTH, expand=True)
+        text = tk.StringVar(value=t("discards.working"))
+        label = ttk.Label(frame, textvariable=text, justify=tk.LEFT, anchor=tk.NW, wraplength=610)
+        buttons = ttk.Frame(frame)
+        buttons.pack(side=tk.BOTTOM, fill=tk.X, pady=(10, 0))
+        label.pack(fill=tk.BOTH, expand=True)
+        ttk.Button(buttons, text=t("discards.close"), command=window.destroy).pack(side=tk.RIGHT)
+        refresh = ttk.Button(buttons, text=t("discards.refresh"))
+        refresh.pack(side=tk.RIGHT, padx=(0, 6))
+        action_button = ttk.Button(buttons, text=t("discards.send"), state=tk.DISABLED)
+        action_button.pack(side=tk.LEFT)
+        results: queue.Queue = queue.Queue()
+        gui_db = Path(self.settings.sqlite_gui_db_path)
+        working = Path(self.settings.working_folder)
+
+        def start(action: str = "") -> None:
+            """Run the action (if any) and describe the state, on a worker with its own connection."""
+
+            text.set(t("discards.working"))
+            refresh.configure(state=tk.DISABLED)
+            action_button.configure(state=tk.DISABLED)
+
+            def work() -> None:
+                try:
+                    connection = connect(gui_db)
+                    try:
+                        done = run_discards(connection, working, action) if action else []
+                        lines, next_action = describe_discards(connection, working)
+                    finally:
+                        connection.close()
+                    results.put((done, lines, next_action))
+                except Exception as exc:  # noqa: BLE001 - shown to the user
+                    results.put(([], [str(exc)], ""))
+
+            threading.Thread(target=work, name="discards-sync", daemon=True).start()
+            window.after(150, poll)
+
+        def poll() -> None:
+            try:
+                done, lines, next_action = results.get_nowait()
+            except queue.Empty:
+                window.after(150, poll)
+                return
+            if done:
+                self._write_console("\n".join(done) + "\n")
+                lines = [*done, "", *lines]
+            text.set("\n".join(lines))
+            refresh.configure(state=tk.NORMAL)
+            if next_action:
+                action_button.configure(
+                    text=t(f"discards.{next_action}"), state=tk.NORMAL, command=lambda: start(next_action))
+
+        refresh.configure(command=start)
+        bind_escape_close(window)
+        start()

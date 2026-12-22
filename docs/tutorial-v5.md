@@ -779,3 +779,16 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 3. *Traer descargas…* con origen `remoto`, marcando **Conservar copia en origen** → *Traer*. La foto aparece en **🗑 Papelera**, no en la carpeta, y la consola dice «1 descartado(s)…».
 4. Restáurala: vuelve y deja de estar descartada.
 5. Haz dos copias de una foto en la misma cuenta (`id.jpg` e `id (1).jpg`), borra una y repite el paso 3 con esa foto: no se manda a la papelera.
+
+## Feat uc4-10 · Enviar los descartes a `inst1` (v5.46.0)
+
+**Dónde:** *Lote → Intercambio y almacén → Descartes entre instancias…*, en PC1 y en `inst1`.
+
+**Antes:** `empujar.bat` desde PC1; en *Configuración → Instancias*, `inst1` marcada como local en `inst1` (con su carpeta compartida) y, en PC1, `INST1` con rol WORKER y su ruta compartida.
+
+**Cómo probarlo**
+1. En PC1, borra en el visor un post de una cuenta que no te importe. Abre la ventana: el recuento sube. **Enviar ahora**.
+2. En `inst1`, abre la ventana: «+1». **Aplicar ahora**.
+3. En `inst1`, crea un lote con la URL de ese post y ejecútalo: se completa y el fichero va a la papelera.
+4. En PC1, restaura el fichero y **Enviar ahora**; en `inst1`, «−1» → **Aplicar ahora**.
+5. Vuelve a abrir la ventana en `inst1`: «Ya aplicado».

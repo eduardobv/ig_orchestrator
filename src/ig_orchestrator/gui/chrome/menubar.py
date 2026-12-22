@@ -194,6 +194,7 @@ class MenubarMixin:
         exchange_menu = tk.Menu(batch_menu, tearoff=False)
         exchange_menu.add_command(label=t("menu.batch.pull"), command=self._open_pull_dialog)
         exchange_menu.add_command(label=t("menu.batch.publish"), command=self._open_publish_dialog)
+        exchange_menu.add_command(label=t("menu.batch.discards"), command=self._open_discards_dialog)
         exchange_menu.add_separator()
         exchange_menu.add_command(label=t("staging.menu"), command=self._open_staging_panel)
         batch_menu.add_cascade(label=t("menu.batch.sub.exchange"), menu=exchange_menu)

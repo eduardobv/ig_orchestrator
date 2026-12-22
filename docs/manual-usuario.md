@@ -51,7 +51,7 @@ La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Bib
 |---|---|
 | Ejecutar, parar, pausar o reiniciar el lote; ejecutarlo por HTTP sin bot; ver stories e informe | **Lote** |
 | Renombrar descargas (manual, selectivo, pendientes) | **Lote ▸ Renombrar ▸** |
-| Traer/publicar descargas entre instancias, almacén de volcado | **Lote ▸ Intercambio y almacén ▸** |
+| Traer/publicar descargas entre instancias, enviar descartes, almacén de volcado | **Lote ▸ Intercambio y almacén ▸** |
 | Ver las descargas (fotos y vídeos) | **Ver ▸ Visor multimedia…** |
 | Ver en el visor una cuenta o carpeta concreta | Clic derecho ▸ **Carpeta** (cuentas) o **Ver / copiar** (carpetas) |
 | Abrir, marcar o cambiar de estado la cuenta seleccionada | **Catálogo** |
@@ -105,6 +105,7 @@ La barra es: **Archivo · Edición · Ver · Lote · Catálogo · Escaneo · Bib
 | **Organizar stories…** | Modal *Stories Inbox*: elige la carpeta de entrada, *Guardar rutas* y *Ejecutar* para mover stories sueltas a la carpeta `story` de cada cuenta; al terminar muestra un **informe**: total movido, solo los ficheros con problema (duplicado, carpeta inexistente, cuenta no encontrada…), los ficheros que siguen en la carpeta (con nombre) o «carpeta vacía». **Forzar mover (sobrescribir)** reintenta los duplicados reemplazando el existente (pide confirmación). |
 | **Intercambio y almacén ▸ Traer descargas…** | Modal para traer carpetas descargadas por otra instancia (origen, destino, comparar con lote, *Escanear*, *Traer seleccionadas/todas*, *Importar paquetes*). Desde v4.39.0: **Renombrar** (tras importar un paquete carga el lote importado y lanza el renombrado; solo habilitado mientras ese lote siga *Por renombrar* y sin cuentas renombradas), casilla **Solo nuevos** (activa por defecto: oculta los paquetes ya importados) y **Limpiar importados…** (borra de la carpeta compartida, con confirmación, los paquetes ya importados y sin archivos). Desde v4.41.0 un paquete que la instancia de origen **actualizó** (se agregó una cuenta después de publicarlo) sale como **Actualizado (rev N)**, cuenta como «nuevo» aunque ya lo hubieras importado, no se limpia y *Importar paquetes* trae solo la diferencia; al terminar muestra «Actualizado el package X: cuenta(s) @Y agregada(s)…». Desde v5.45.0, lo que ya habías **descartado** en el visor no vuelve con *Traer* ni con *Importar paquetes*: va a la papelera del visor (el resumen dice cuántos y se puede restaurar). |
 | **Intercambio y almacén ▸ Publicar descargas…** | (En una instancia worker) crea un paquete en la carpeta compartida con carpetas y resultados del lote; modo *Mover* o *Copiar*. Desde v4.31.0 la lista tiene la columna **Pendientes** (URLs aún por descargar) y, si eliges lotes con pendientes, pide confirmación antes de publicar. |
+| **Intercambio y almacén ▸ Descartes entre instancias…** | (v5.46.0) Lleva a otra instancia lo que descartaste en el visor, para que no lo vuelva a descargar. En `MAIN` muestra cuántas marcas se enviarían, a qué carpetas y el último envío: **Enviar ahora**. En `WORKER` muestra lo recibido, cuántas marcas añade o quita: **Aplicar ahora**. Hoy es manual. |
 
 #### Modal «Lotes guardados y ejecuciones»
 
@@ -537,7 +538,9 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * **Lo descartado cuenta como descargado** (v5.26.0): el escaneo de Chrome y la importación de su resultado no lo vuelven a pedir. Si aun así vuelve a llegar (lote, HTTP, Chrome y, desde v5.45.0, *Traer descargas* o *Importar paquetes*), va solo a la papelera y la consola o el log lo indican.
 * Si la carpeta de la cuenta **conserva otra copia** del mismo media id, lo que borras no se marca como descartado (v5.45.0); al borrar la última, sí. Los sueltos de la raíz se comparan solo con la raíz.
 * Para recuperarlo, **Restaurar** en la papelera: deja de contar como descartado. **Vaciar** la papelera no borra la marca.
-* Solo se recuerdan los ficheros con media id en el nombre. La marca es local: todavía no viaja a otras instancias.
+* Solo se recuerdan los ficheros con media id en el nombre. Para llevar las marcas a otra instancia: *Lote ▸ Intercambio y almacén ▸ Descartes entre instancias…* (v5.46.0), a mano en las dos.
+* Lo que se envía es la **lista completa**: si restauras algo, al volver a enviar y aplicar la marca desaparece allí. Lo que la otra instancia ya mandó a su papelera no vuelve solo.
+* En la instancia que recibe, esas marcas no adelantan el corte del escaneo (solo evitan volver a bajar ese contenido) y solo actúan en la carpeta de esa cuenta.
 
 La lista se actualiza sola cuando llegan o se mueven ficheros, sin perder la posición. Recuerda tamaño de ventana y opciones (`data/media_viewer_ui.ini`).
 

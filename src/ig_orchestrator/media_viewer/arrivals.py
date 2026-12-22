@@ -18,6 +18,16 @@ from ig_orchestrator.media_viewer.trash import TrashService
 logger = get_logger()
 
 
+def _account_folder(path: Path, root: Path) -> str:
+    """First folder below the root; ``''`` for a loose file."""
+
+    try:
+        parts = path.relative_to(root).parts
+    except ValueError:
+        return ""
+    return parts[0] if len(parts) > 1 else ""
+
+
 def trash_arrivals(connection: Connection, files: Iterable[Path], root: Path) -> list[Path]:
     """Move to the viewer's trash the *files* (below *root*) the user had discarded; the ones moved."""
 
@@ -27,7 +37,7 @@ def trash_arrivals(connection: Connection, files: Iterable[Path], root: Path) ->
         for path in files
         if file_kind(Path(path).name) != "other"
         and (media_id := media_id_of(Path(path).name))
-        and repository.is_discarded(media_id)
+        and repository.is_discarded(media_id, _account_folder(Path(path), Path(root)))
     ]
     if not hits:
         return []

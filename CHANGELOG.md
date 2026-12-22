@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.46.0 - Enviar los descartes a otra instancia (feat-uc4-10)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* *Lote ▸ Intercambio y almacén ▸ Descartes entre instancias…*: en `MAIN`, **Enviar ahora** deja `discards_<instancia>.json` en la compartida de cada `WORKER`; en `WORKER`, **Aplicar ahora** sustituye lo recibido por esa lista. Muestra cuántas marcas hay y cuántas se añaden o quitan.
+* Restaurar en `MAIN` quita la marca en el `WORKER` al siguiente envío y aplicación.
+* Las marcas viajan con username, nombres anteriores e id de Instagram. No se crean cuentas.
+
+### Comportamiento
+* No se envían las marcas cuyo media id `MAIN` todavía tiene en esa cuenta (índice de la biblioteca o Descargas).
+* Una marca recibida **no mueve el corte** del escaneo y, cuando algo llega, solo lo manda a la papelera en la carpeta de su cuenta.
+* Un archivo más antiguo que el aplicado, ilegible o de otra versión no cambia nada.
+
+### Archivos
+* Nuevos: `exchange/discard_sync.py`, `gui/exchange/discards_dialog.py`, `tests/exchange/test_discard_sync.py`, `tests/gui/test_discards_dialog.py`.
+* Modificados: `db/discarded.py`, `chrome_scan/discards.py`, `chrome_scan/job.py`, `media_viewer/arrivals.py`, `gui/chrome/menubar.py`, `gui/shell/app.py`, textos es/en.
+* Sin cambios de esquema ni SQL. `inst1` necesita el código nuevo (`inst_sync/CAMBIOS.md`).
+
+### Pruebas
+* `python -m pytest -q`: 1361 pasan. Sin probar con `inst1` ni con la compartida real.
+* Sobre dos copias de la base de PC1 y una compartida temporal: 311 marcas enviadas y aplicadas; la segunda lectura no cambia nada.
+
 ## v5.45.0 - Lo descartado no vuelve al traerlo de otra instancia (feat-uc4-9)
 
 Fecha: 2026-12-22 · Rama: `master`

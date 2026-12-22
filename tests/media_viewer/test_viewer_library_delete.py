@@ -84,7 +84,7 @@ def test_delete_restore_index_and_discards(database, library) -> None:
         assert (library / ".trash" / "files").is_dir()
         assert _counts(connection) == (1, 1, "2026-01-04 10:00:00", 2)  # the copy of the story stays
         # the story still has another copy: only the post counts as discarded
-        assert discards.media_of(["ana"]) == [("ana", "post", "3701122334455660002")]
+        assert discards.media_of(["ana"]) == [("ana", "post", "3701122334455660002", "library")]
         assert library_publications(connection, "ana") == [3701122334455660002]
         assert [i.name for i in trash.items()] == [STORY, NEWER]
 
