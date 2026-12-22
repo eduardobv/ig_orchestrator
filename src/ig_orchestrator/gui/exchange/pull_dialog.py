@@ -21,6 +21,7 @@ from ig_orchestrator.exchange import (
 )
 from ig_orchestrator.db import connect
 from ig_orchestrator.exchange.manifest import PackageInfo, scan_packages
+from ig_orchestrator.exchange.pull import copied_files
 from ig_orchestrator.exchange.package_filters import (
     filter_new_packages,
     imported_package_ids,
@@ -42,6 +43,7 @@ from ig_orchestrator.gui.exchange.pull_rename import renamable_batch_ids
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
 from ig_orchestrator.library.audit_cli import native_path_text
+from ig_orchestrator.media_viewer.arrivals import sweep_files
 
 STATE_READY = "ready"
 STATE_BUSY = "busy"
@@ -388,10 +390,17 @@ class PullDialogMixin:
                 counter["done"] += 1
                 state["queue"].put(("progress", (folder, counter["done"])))
 
+            gui_db = Path(self.settings.sqlite_gui_db_path)
+
             def work() -> None:
                 try:
                     result = execute_pull(plan, progress=on_progress, cancel_event=state["cancel"])
-                    state["queue"].put(("pulled", (plan, result)))
+                    connection = connect(gui_db)
+                    try:
+                        discarded = len(sweep_files(connection, copied_files(plan), dest_root))
+                    finally:
+                        connection.close()
+                    state["queue"].put(("pulled", (plan, result, discarded)))
                 except Exception as exc:  # noqa: BLE001 - shown to the user
                     state["queue"].put(("error", str(exc)))
 
@@ -582,9 +591,9 @@ class PullDialogMixin:
                         set_busy(False)
                         messagebox.showerror(t("pull.title"), payload, parent=window)
                     elif kind == "pulled":
-                        plan, result = payload
+                        plan, result, discarded = payload
                         set_busy(False)
-                        self._finish_pull(window, plan, result, selected_batch_id(), status_var)
+                        self._finish_pull(window, plan, result, selected_batch_id(), status_var, discarded)
                         _scan_again()
                     return
             except queue.Empty:
@@ -689,6 +698,7 @@ class PullDialogMixin:
         result: PullResult,
         batch_id: int | None,
         status_var: tk.StringVar,
+        discarded: int = 0,
     ) -> None:
         lines = []
         for folder in result.folders:
@@ -700,6 +710,8 @@ class PullDialogMixin:
                 f"{folder.renamed} con sufijo, {len(folder.errors)} errores"
             )
             lines.extend(f"    ! {error}" for error in folder.errors)
+        if discarded:
+            lines.append(f"{discarded} descartado(s) enviado(s) a la papelera del visor.")
         if result.cancelled:
             lines.append("CANCELADO: lo no procesado sigue en el origen.")
         body = "Traer descargas:\n" + "\n".join(lines) + "\n"

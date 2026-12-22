@@ -64,6 +64,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 81 ✅ | [`feat-uc2-41`](../tasks/done/v5/feat-uc2-41.md) · Duplicados por contenido idéntico (v5.35.0) | UC2 | F2b del visor | ⬤⬤⬤⬤ |
 | 90 ✅ | [`feat-uc2-48`](../tasks/done/v5/feat-uc2-48.md) · Mover ficheros entre carpetas desde el visor (v5.44.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 89 ✅ | [`feat-uc2-47`](../tasks/done/v5/feat-uc2-47.md) · Convertir imágenes a JPEG y vídeos a MP4 desde el visor (v5.43.0) | UC2 | F4 del visor | ⬤⬤⬤⬤ |
+| 91 ✅ | [`feat-uc4-9`](../tasks/done/v5/feat-uc4-9.md) · Lo descartado no vuelve al traerlo de otra instancia (v5.45.0) | UC4 | F5 del visor | ⬤⬤○○ |
 | 88 ✅ | [`feat-uc2-46`](../tasks/done/v5/feat-uc2-46.md) · Renombrar una selección de ficheros con patrón desde el visor (v5.42.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 87 ✅ | [`feat-uc2-45`](../tasks/done/v5/feat-uc2-45.md) · Renombrar y cambiar extensión de un fichero desde el visor (v5.41.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 86 ✅ | [`feat-run-45`](../tasks/done/v5/feat-run-45.md) · Ejecutar por HTTP una cuenta o todo el lote, sin bot (v5.40.0) | RUN | — | ⬤○○○ |

@@ -233,7 +233,20 @@ class TrashService:
         return self.root / item["original"]
 
     def _keep_discards(self, discards: list[Discard]) -> list[Discard]:
-        return discards
+        """Not when the user deletes one copy and the account folder keeps another (feat-uc4-9).
+        An arrival is always noted: restoring it from the trash has to find its row."""
+
+        left = {d.username: self._media_left(d.username) for d in discards if d.origin == "downloads"}
+        return [d for d in discards if d.origin != "downloads" or d.media_id not in left[d.username]]
+
+    def _media_left(self, username: str) -> set[str]:
+        """Media ids still in that account folder; ``''``: loose in the root."""
+
+        if username:
+            names = [name for _, _, files in os.walk(self.root / username) for name in files]
+        else:
+            names = [p.name for p in self.root.iterdir() if p.is_file()] if self.root.is_dir() else []
+        return {media_id_of(name) for name in names if file_kind(name) != "other"}
 
     def _discard_of(self, file: Path, ref: str, origin: str) -> Discard | None:
         media_id = media_id_of(file.name)

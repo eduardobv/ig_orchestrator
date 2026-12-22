@@ -156,6 +156,18 @@ def plan_pull(
     return PullPlan(plans, keep_source, policy, required_bytes=required, free_bytes=free)
 
 
+def copied_files(plan: PullPlan) -> list[Path]:
+    """Destinations the plan created (also after a cancel or an error); not what was already there."""
+
+    return [
+        f.destination
+        for folder in plan.folders
+        if not folder.blocked_reason
+        for f in folder.files
+        if f.action is not FileAction.SKIP_IDENTICAL and os.path.exists(long_path(f.destination))
+    ]
+
+
 def _remove_orphan_parts(folder: Path) -> None:
     if not folder.is_dir():
         return

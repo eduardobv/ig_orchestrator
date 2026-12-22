@@ -145,3 +145,27 @@ def test_execution_mark(tmp_path):
     assert not execution_running(folder) and not list(folder.glob("*.lock"))
     with execution_mark(None):
         pass
+
+
+def test_a_copy_that_stays_is_not_discarded(env):
+    root, service, connection, _ = env
+    photo = write(root / "ana" / PHOTO)
+    copy = write(root / "ana" / "story" / "3512345678901234567 (1).jpg")
+    write(root / "ben" / PHOTO)  # another account does not count
+
+    service.delete([Entry(photo)])
+    assert rows(connection) == []
+    service.delete([Entry(copy)])  # the last one of this account
+    assert [r[:3] for r in rows(connection)] == [("ana", "story", "3512345678901234567")]
+
+
+def test_deleting_every_copy_at_once_and_arrivals_are_still_noted(env):
+    root, service, connection, _ = env
+    loose = write(root / PHOTO)
+    other = write(root / "3512345678901234567 (1).jpg")
+    service.delete([Entry(loose), Entry(other)])
+    assert len(rows(connection)) == 2
+
+    write(root / "ana" / VIDEO)
+    service.delete([Entry(write(root / "ana" / "story" / VIDEO))], arrival=True)
+    assert [r[3] for r in rows(connection)].count("arrived") == 1

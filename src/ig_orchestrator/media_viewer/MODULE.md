@@ -15,7 +15,7 @@ Visor multimedia (feat-gui-70; borrado feat-uc2-35; descartados feat-uc2-36; «M
 | `file_ops.py` | `FileRenamer`: renombrar uno o varios (patrón) con vista previa, avisos, diario propio (`.visor_ops`, `.trash\ops`) y deshacer (feat-uc2-45) |
 | `convert.py` | Imagen a JPEG y vídeo a MP4: `produce` (en hilo, escribe en el diario) y `commit` (original a la papelera); deshacer (feat-uc2-47) |
 | `file_move.py` | `FileMover`: mover ficheros dentro de un árbol; subcarpetas y carpetas vacías por `FsOperationService`; deshacer (feat-uc2-48) |
-| `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs y la GUI tras un resultado de Chrome |
+| `arrivals.py` | Descartados que vuelven a descargarse: a la papelera. Lo llaman el procesador de URLs, la GUI tras un resultado de Chrome y lo que se trae de otra instancia (`exchange/`, feat-uc4-9) |
 | `tree.py` | Árbol de carpetas con contadores |
 | `library.py` | Índice de la biblioteca desde el catálogo (con `deleted_at`): árbol, Favs / Inactivas / Deleted, filtro «Carpetas» y qué lee «Mostrar solo». Las agrupaciones son rutas ficticias `?nombre` |
 | `texts.py` | Textos desde los `locales` de la GUI, sin importar Tk |

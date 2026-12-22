@@ -13,7 +13,15 @@ from pathlib import Path
 
 from ig_orchestrator.exchange.inbox_scan import long_path, scan_exchange
 from ig_orchestrator.exchange.manifest import IMPORTED_NAME, PackageInfo, file_revision
-from ig_orchestrator.exchange.pull import PullPolicy, PullResult, _prune_empty_dirs, execute_pull, plan_pull
+from ig_orchestrator.exchange.pull import (
+    PullPolicy,
+    PullResult,
+    _prune_empty_dirs,
+    copied_files,
+    execute_pull,
+    plan_pull,
+)
+from ig_orchestrator.media_viewer.arrivals import sweep_files
 from ig_orchestrator.quarantine import exchange as quarantine_exchange
 
 ProgressCallback = Callable[[str, int, int], None]
@@ -39,9 +47,16 @@ class ImportResult:
     is_update: bool = False
     revision: int = 1
     package_name: str = ""
+    discarded: int = 0  # files sent to the viewer's trash because they were discarded (feat-uc4-9)
     updated_accounts: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
+        text = self._summary()
+        if self.discarded:
+            text += f" {self.discarded} descartado(s) enviado(s) a la papelera del visor."
+        return text
+
+    def _summary(self) -> str:
         if self.skipped_duplicate:
             return "El paquete ya estaba importado: no se hizo nada."
         if not self.ok:
@@ -163,6 +178,8 @@ def import_package(
         return result
     pulled = execute_pull(plan, progress=progress, cancel_event=cancel_event)
     result.pull = pulled
+    # before any early return: a retry would find these files identical and keep them
+    result.discarded = len(sweep_files(conn, copied_files(plan), working_folder))
     if pulled.cancelled or not pulled.ok:
         errors = [e for f in pulled.folders for e in f.errors]
         result.error = "Copia de ficheros interrumpida" + (": " + "; ".join(errors[:3]) if errors else "")
@@ -240,6 +257,8 @@ def _import_update(
         return result
     pulled = execute_pull(plan, progress=progress, cancel_event=cancel_event)
     result.pull = pulled
+    # before any early return: a retry would find these files identical and keep them
+    result.discarded = len(sweep_files(conn, copied_files(plan), working_folder))
     if pulled.cancelled or not pulled.ok:
         errors = [e for f in pulled.folders for e in f.errors]
         result.error = "Copia de ficheros interrumpida" + (": " + "; ".join(errors[:3]) if errors else "")

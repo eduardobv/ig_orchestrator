@@ -8,6 +8,7 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 - `pull.py` — `plan_pull(folders, dest_root, policy, keep_source=)` y `execute_pull(plan, progress=, cancel_event=)`.
   Por fichero: `COPY`, `SKIP_IDENTICAL` (mismo nombre y tamaño) o `COPY_SUFFIXED` (`_1`, `_2`). Copia a `*.part`, verifica tamaño, `os.replace`, borra origen si es «mover».
 - `compare.py` — `compare_with_batch` (recibidas/faltantes/sobrantes, sin mayúsculas), `list_recent_batches`, `probe_path` (existe/escritura/espacio libre con timeout).
+- Descartados (feat-uc4-9): lo que `execute_pull` crea (`pull.copied_files`) pasa por `media_viewer.arrivals.sweep_files`, en `result_import` (antes de cualquier salida por error) y en el pull de la GUI.
 
 ## Paquetes (feat 6)
 

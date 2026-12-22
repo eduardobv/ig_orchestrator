@@ -762,3 +762,20 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 2. Mueve todos los de una carpeta: la vista previa avisa de que quedará vacía. `Ctrl+Z` la devuelve.
 3. Arrastra un fichero a una carpeta del árbol: no se mueve hasta aceptar.
 4. Con una copia de la biblioteca (`--library`), mueve entre dos cuentas y revisa los contadores.
+
+## Feat uc4-9 · Lo descartado no vuelve desde otra instancia (v5.45.0)
+
+**Dónde:** no tiene menú ni ajustes. Actúa en *Lote → Intercambio y almacén → Traer descargas…* y al borrar en el visor.
+
+| Momento | Qué pasa |
+|---|---|
+| *Traer seleccionadas / todas* | Lo descartado que se copia va a la papelera del visor |
+| *Importar paquetes* | Igual; el resumen dice cuántos |
+| Borrar una de dos copias (Descargas) | No se marca como descartado |
+
+**Cómo probarlo** (con una cuenta que no te importe)
+1. Copia una foto `{id}.jpg` de una cuenta de Descargas a una carpeta de prueba `remoto\<cuenta>\`.
+2. Borra la original en el visor.
+3. *Traer descargas…* con origen `remoto`, marcando **Conservar copia en origen** → *Traer*. La foto aparece en **🗑 Papelera**, no en la carpeta, y la consola dice «1 descartado(s)…».
+4. Restáurala: vuelve y deja de estar descartada.
+5. Haz dos copias de una foto en la misma cuenta (`id.jpg` e `id (1).jpg`), borra una y repite el paso 3 con esa foto: no se manda a la papelera.

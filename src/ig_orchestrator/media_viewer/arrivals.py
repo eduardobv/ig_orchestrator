@@ -43,6 +43,16 @@ def trash_arrivals(connection: Connection, files: Iterable[Path], root: Path) ->
     return result.deleted
 
 
+def sweep_files(connection: Connection, files: Iterable[Path], root: Path) -> list[Path]:
+    """``trash_arrivals`` that never fails the operation that brought the files."""
+
+    try:
+        return trash_arrivals(connection, files, Path(root))
+    except OSError:
+        logger.warning("Sweeping the discarded media failed", exc_info=True)
+        return []
+
+
 def sweep_accounts(connection: Connection, usernames: Iterable[str], root: Path | str | None) -> list[Path]:
     """Same, over the account folders Chrome downloads into (its files are not reported by name)."""
 
@@ -53,11 +63,7 @@ def sweep_accounts(connection: Connection, usernames: Iterable[str], root: Path 
         folder = Path(root) / username
         if folder.is_dir():
             files.extend(path for path in folder.rglob("*") if path.is_file())
-    try:
-        return trash_arrivals(connection, files, Path(root))
-    except OSError:
-        logger.warning("Sweeping the discarded media failed", exc_info=True)
-        return []
+    return sweep_files(connection, files, Path(root))
 
 
 def arrival_filter_for(connection: Connection) -> Callable[[list[Path], Path], list[Path]]:

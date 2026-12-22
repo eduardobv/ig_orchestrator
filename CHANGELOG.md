@@ -1,5 +1,23 @@
 # Changelog
 
+## v5.45.0 - Lo descartado no vuelve al traerlo de otra instancia (feat-uc4-9)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* *Traer descargas* e *Importar paquetes* (también las actualizaciones): lo que ya habías descartado va a la papelera del visor. El resumen dice cuántos. Se puede restaurar.
+* Solo se revisa lo que se copia; lo que ya estaba en la carpeta de trabajo no se toca.
+
+### Cambiado
+* Visor, Descargas: borrar un fichero **no** lo marca como descartado si la carpeta de esa cuenta conserva otra copia con el mismo media id (también entre foto y vídeo). Los ficheros sueltos de la raíz se comparan solo con la raíz. En la biblioteca ya era así.
+
+### Archivos
+* `exchange/pull.py` (`copied_files`), `exchange/result_import.py`, `gui/exchange/pull_dialog.py`, `media_viewer/arrivals.py` (`sweep_files`), `media_viewer/trash.py`.
+* Tests: `tests/exchange/test_import_discarded.py` (nuevo), `tests/media_viewer/test_viewer_trash.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1353 pasan. Sin probar con la carpeta compartida real ni sobre `Telegram_Desktop` real.
+
 ## v5.44.1 - fix: la retención antes de la biblioteca ve `{id}` con cualquier extensión (feat-run-43)
 
 Fecha: 2026-12-22 · Rama: `master`

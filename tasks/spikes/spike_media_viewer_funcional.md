@@ -107,6 +107,15 @@ Comportamiento en la parte visual, §4.7. En el producto:
 - Los descartes hechos en PC1 tienen que **volver a `inst1`**, o sus escaneos descargarán lo borrado. Se puede publicar junto al intercambio existente. No diseñado.
 - `inst1` no tiene `G:`: su corte depende de su índice y de los descartados recibidos.
 
+### 7.1 Diseño aprobado de F5 (2026-12-22)
+
+- PC1 deja en la carpeta compartida `discards_<instancia>.json` con la **lista completa** de sus descartes vigentes; quien la lee sustituye lo recibido de esa instancia. Restaurar = desaparece de la lista. Más antigua que la aplicada: se ignora; ausente o corrupta: no se toca nada. Sin cambio de esquema ni SQL.
+- Solo PC1 → `inst1`.
+- Cada marca lleva username actual, anteriores e id de Instagram; mismo nombre con otro id no se asigna; no se crean cuentas.
+- No se envían las de media id que PC1 aún tiene en esa cuenta; una marca recibida solo actúa en la carpeta de esa cuenta.
+- **Las marcas recibidas no mueven el corte** del escaneo (sustituye lo dicho arriba): se filtran por id.
+- Manual en *Lote ▸ Intercambio y almacén ▸ Descartes entre instancias…*; automático en PC1 (abrir la app, *Traer carpetas*, cerrar el visor) y en `inst1` (abrir la app, antes de ejecutar un lote y de preparar un escaneo).
+
 ## 8. Técnica
 
 - PySide6 en proceso propio, lanzado desde la GUI (`gui/`); la lógica sin interfaz en un paquete nuevo (`media_viewer/`) con tests.
@@ -151,7 +160,7 @@ Ninguna por ahora.
 | F2b | **Completa**, 3 feats (reparto aprobado el 2026-12-20). **1. `feat-uc2-39`** buscar por media id y por tamaño y extensión, solo lectura: hecho (v5.33.0). **2. `feat-uc2-40`** marcar sobrantes y borrar (sin «Marcar sobrantes» en tamaño y extensión): hecho (v5.34.0). **3. `feat-uc2-41`** contenido idéntico, con hashes en `data/media_hashes.sqlite`: hecho (v5.35.0) |
 | F3 | **Completa**, 4 feats (reparto aprobado el 2026-12-20). **1. `feat-uc2-42`** base común (vista previa, guardas, deshacer) y «Nueva carpeta…»: hecho (v5.36.0). **2. `feat-uc2-43`** «Mover a…» una cuenta o carpeta: hecho (v5.37.0). **3. `feat-uc2-44`** mover varias: hecho (v5.38.0). **4. `feat-gui-75`** arrastrar y soltar sobre el árbol: hecho (v5.39.0; sin probar con el ratón real) |
 | F4 | **Completa**, 4 feats (reparto, orden y diario propio aprobados el 2026-12-22). **1. `feat-uc2-45`** renombrar y cambiar extensión de un fichero: hecho (v5.41.0). **2. `feat-uc2-46`** sobre una selección, con patrón: hecho (v5.42.0). **3. `feat-uc2-47`** convertir (pillow, ffmpeg): hecho (v5.43.0). **4. `feat-uc2-48`** mover ficheros: hecho (v5.44.0) |
-| F5 | Pendiente |
+| F5 | **En curso**, 3 feats (diseño y reparto aprobados el 2026-12-22). **1. `feat-uc4-9`** filtrar descartados al traer e importar, y no anotar en Descargas si queda copia: hecho (v5.45.0). **2. `feat-uc4-10`** enviar de PC1 y aplicar en `inst1` a mano: pendiente. **3. `feat-uc4-11`** automático: pendiente |
 
 ### Notas para F2b (2026-12-20, tras cerrar F2 en v5.32.0)
 
