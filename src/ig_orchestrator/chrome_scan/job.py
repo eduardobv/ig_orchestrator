@@ -123,6 +123,9 @@ class JobPlan:
                 if connection is not None and options.recent_check
                 else []
             )
+            # feat-uc4-16: on a worker, the stories the main instance already has (the script skips them)
+            received = remote_state(connection, item.username) if connection is not None and options.stories else None
+            stories = [str(i) for i in sorted(received.story_ids)] if received else []
             accounts.append(
                 {
                     "username": item.username,
@@ -132,6 +135,7 @@ class JobPlan:
                     "cutoff_date": _cutoff_date(item.indexed_at),
                     "index_age_days": item.index_age_days,
                     "known_recent_ids": known,
+                    "known_story_ids": stories,
                     "private": item.is_private,
                 }
             )

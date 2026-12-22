@@ -878,3 +878,11 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 1. En inst1, escanea y ejecuta una cuenta con un post nuevo.
 2. Abre la app en el PC: la consola dice que INST1 ya bajó N publicaciones.
 3. Escanea esa cuenta en el PC: el post no entra en el lote y aparece la casilla para incluirlo.
+
+## Feat uc4-16 · No repetir stories (v5.54.0)
+
+**Dónde:** automático en inst1, con el script 3.13.0.
+
+**Cómo probarlo**
+1. En el PC, escanea una cuenta que tenga stories y espera a que la consola diga que envió el estado.
+2. Abre la app en inst1 y escanea esa cuenta: esas stories cuentan como omitidas; solo bajan las nuevas.

@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.54.0 · No repetir stories
+Sin SQL. Desde el PC: `empujar.bat`. **Actualiza el script de Tampermonkey a 3.13.0** en el Chrome de cada equipo que escanee.
+
 ## v5.53.1 · La instancia solo escanea las activas del PC
 Sin SQL. Desde el PC: `empujar.bat`.
 

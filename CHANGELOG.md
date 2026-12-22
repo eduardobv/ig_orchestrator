@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.54.0 - No repetir las stories que el PC principal ya tiene (feat-uc4-16)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* El trabajo de escaneo de una instancia lleva `known_story_ids` por cuenta (las stories de las últimas 48 h que envió el PC).
+* Script **3.13.0**: las salta, igual que las ya bajadas en ese Chrome.
+* El PC principal reenvía su estado también al terminar un escaneo o un lote, no solo al abrir la app, renombrar o volcar.
+
+### Archivos
+* Modificados: `chrome_scan/remote.py`, `job.py`, `gui/exchange/publish_dialog.py`, `userscript/tampermonkey-save-url.js`, `userscript/tests/test_pure_core.js`, `tests/chrome_scan/test_remote_state.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1403 pasan y 1 se omite porque Tk no abrió pantalla. `node userscript/tests/test_pure_core.js`: 53 OK.
+* **Sin probar** con Chrome real ni con `inst1`.
+
 ## v5.53.1 - La instancia solo escanea las cuentas activas del PC principal (fix de feat-uc4-13)
 
 Fecha: 2026-12-22 · Rama: `master`

@@ -154,6 +154,8 @@ class PublishDialogMixin:
         """After a successful run or a Chrome scan (``[]``) on a WORKER instance with auto-publish on.
         Never blocks the next batch."""
 
+        # feat-uc4-16: the main instance resends its state with the stories just downloaded (worker thread)
+        getattr(self, "_auto_discards", lambda: None)()
         sent, _applied = downloaded.auto_downloaded(self.connection)  # feat-uc4-15: with or without auto-publish
         if sent is not None:
             self._write_console(t("downloaded.sent", count=sent) + "\n")

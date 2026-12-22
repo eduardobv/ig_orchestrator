@@ -184,3 +184,17 @@ def test_the_main_instance_is_never_filtered(db) -> None:
     receive(db)
     db.execute("UPDATE instances SET role = 'MAIN'")
     assert len(plan_job(db, account_ids=[ana, bea], now=NOW).candidates) == 2
+
+
+def test_the_job_carries_the_stories_the_main_instance_has(db) -> None:
+    ana = account(db, "ana")
+    receive(db)
+    db.execute("UPDATE remote_scan_state SET payload = json_set(payload, '$.story_ids', json(?))",
+               (json.dumps([str(CUTOFF + 2), str(CUTOFF + 1)]),))
+    plan = plan_job(db, account_ids=[ana], now=NOW)
+    assert plan.to_dict(db)["accounts"][0]["known_story_ids"] == [str(CUTOFF + 1), str(CUTOFF + 2)]
+    plan.options = JobOptions(stories=False)
+    assert plan.to_dict(db)["accounts"][0]["known_story_ids"] == []
+    db.execute("UPDATE instances SET role = 'MAIN'")
+    plan.options = JobOptions()
+    assert plan.to_dict(db)["accounts"][0]["known_story_ids"] == []

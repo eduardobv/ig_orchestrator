@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Guardar URLs Instagram reels + navegación automática
 // @namespace    http://tampermonkey.net/
-// @version      3.12.0
+// @version      3.13.0
 // @description  Guarda URLs de reels/posts sin Me gusta (se reinicia al cambiar de categoría del perfil), controles compactos de navegación y portapapeles, descarga de stories, runner de jobs de escaneo (GUI del orquestador, por pegado o por puente HTTP local) y escaneo del feed «Para ti»
 // @match        https://www.instagram.com/*
 // @match        https://sssinstagram.com/*
@@ -110,6 +110,8 @@
                 cutoff_media_id: corte,
                 known_recent_ids: Array.isArray(cuenta.known_recent_ids)
                     ? cuenta.known_recent_ids.filter((x) => typeof x === 'string' && /^\d+$/.test(x)) : [],
+                known_story_ids: Array.isArray(cuenta.known_story_ids)
+                    ? cuenta.known_story_ids.filter((x) => typeof x === 'string' && /^\d+$/.test(x)) : [],
                 private: cuenta.private === true,
             });
         }
@@ -298,6 +300,13 @@
         if (!m) return null;
         const puerto = Number(m[1]);
         return puerto >= 1024 && puerto <= 65535 ? { puerto, token: m[2] } : null;
+    }
+
+    // Stories por bajar: fuera las ya bajadas aquí y las que ya tiene la instancia principal (feat-uc4-16).
+    function storyPendientes(items, bajadas, conocidas, forzar) {
+        if (forzar) return items;
+        const tenidas = new Set([...(bajadas || []), ...(conocidas || [])].map(String));
+        return items.filter((it) => !tenidas.has(String(it.pk)));
     }
 
     // `#tm-bridge=puerto:token` en la URL: el GUI abre Chrome así para conectar solo (feat-gui-76).
@@ -2557,7 +2566,7 @@
             }
 
             const bajadas = new Set(leerJSONLocal(STORY_DOWNLOADED_KEY, []));
-            let pendientes = forzar ? items : items.filter((it) => !bajadas.has(it.pk));
+            let pendientes = storyPendientes(items, bajadas, opciones.conocidas, forzar);
             const omitidas = items.length - pendientes.length;
             res.omitidas = omitidas;
             if (!pendientes.length) {
@@ -2919,6 +2928,7 @@
             cutoff: cj.cutoff_media_id,
             owner_job: cj.owner_id,
             conocidos: cj.known_recent_ids || [],
+            storiesConocidas: cj.known_story_ids || [],
             owner_id_seen: '',
             current_username: null,
             status: null,
@@ -3150,7 +3160,7 @@
             }
             // En un job NO se aplica el enfriamiento de «⚙ Story» (es solo del uso manual): entre cuentas
             // manda la espera del modo de velocidad del job. El resto de tiempos de stories se hereda.
-            const r = await descargarStories(false, { job: true });
+            const r = await descargarStories(false, { job: true, conocidas: cuenta.storiesConocidas });
             jobComprobarParada();
             if (r && r.abortar) throw jobErrorAbortar(r.abortar, r.error || 'Instagram rechazó la petición de stories');
             cuenta.stories = { downloaded: r ? r.bajadas : 0, skipped: r ? r.omitidas : 0, dir: `${username}/story` };

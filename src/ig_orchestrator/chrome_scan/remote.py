@@ -20,6 +20,7 @@ class RemoteState:
     cutoff: int | None = None  # everything up to it has been seen by the sender
     known_ids: frozenset[int] = field(default_factory=frozenset)  # files it has
     done_ids: frozenset[int] = field(default_factory=frozenset)  # posts it completed
+    story_ids: frozenset[int] = field(default_factory=frozenset)  # stories of the last 48 h it has
     owner_id: str = ""
     private: bool = False
     generated_at: str = ""
@@ -106,6 +107,7 @@ def remote_state(connection: Connection, username: str) -> RemoteState | None:
         cutoff=max(cutoffs, default=None),
         known_ids=frozenset(int(i) for _s, e, _g in sent for i in e.get("known_ids") or []),
         done_ids=frozenset(int(i) for _s, e, _g in sent for i in e.get("done_ids") or []),
+        story_ids=frozenset(int(i) for _s, e, _g in sent for i in e.get("story_ids") or []),
         owner_id=next((str(e["owner_id"]) for _s, e, _g in sent if e.get("owner_id")), ""),
         private=any(e.get("private") for _s, e, _g in sent),
         generated_at=max(g for _s, _e, g in sent),

@@ -790,3 +790,5 @@ Menú **Escaneo ▸ Escaneo programado…**
 Es automático, sin menú. La instancia deja en la carpeta compartida lo que ha descargado en los últimos 30 días y el PC principal no lo incluye en los lotes nuevos (la consola lo dice al recibirlo). En la ventana del escaneo, junto a *Crear lote*, la casilla **Incluir N publicación(es) que ya bajó otra instancia** permite bajarlas igualmente. No cubre stories.
 
 **Instancia secundaria (v5.53.1):** una vez recibido el estado de escaneo del PC principal, en la instancia solo se escanean las cuentas que el PC tiene activas; la ventana nombra las que quedan fuera. Las cuentas nuevas creadas allí entran cuando el PC las tenga y vuelva a enviar el estado.
+
+**Stories (v5.54.0):** en la instancia secundaria, el escaneo salta las stories que el PC principal ya tenía en las últimas 48 h (necesita el script 3.13.0). El escaneo del feed *Para ti* no lo aplica.

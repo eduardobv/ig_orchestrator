@@ -113,6 +113,8 @@ Siempre empieza por el interruptor **Automatic** (`#tm-auto-switch`, estado en l
 | 3 | `floatingMediaCodeButton` | 🏷️ | Copia el media code de la URL del post/reel (alert si falla) |
 
 ## Historial de cambios (contexto)
+- v3.13.0 (feat-uc4-16, v5.54.0):
+  - El job trae `accounts[].known_story_ids`; `storyPendientes` (núcleo puro) las salta en el job (no en el feed ni en el botón manual). Sin probar en Chrome real.
 - v3.12.0 (feat-gui-76, v5.51.0):
   - El GUI puede abrir `https://www.instagram.com/robots.txt#tm-bridge=puerto:token`: el script quita el fragmento y conecta solo (`bridgeCodigoDeHash` en el núcleo puro, `bridgeConectar({codigo})`), sin preguntar por jobs sin terminar. Sin probar en Chrome real.
 - v3.11.0 (feat-gui-67, v5.20.0):
