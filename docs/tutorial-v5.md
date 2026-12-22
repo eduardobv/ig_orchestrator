@@ -816,3 +816,17 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 2. En `inst1`, abre la ventana: dice cuántas cuentas llegan, cuántas están en su catálogo y cuántas tienen índice propio. **Aplicar ahora** (si no se aplicó ya sola al abrir la app).
 3. Vuelve a abrirla: «Ya aplicado».
 4. Anota esos tres números: dicen qué datos tiene `inst1`.
+
+## Feat uc4-13 · `inst1` escanea con lo que envía PC1 (v5.49.0)
+
+**Dónde:** nada nuevo que pulsar; es el escaneo de Chrome de siempre, en `inst1`.
+
+**Antes:** `empujar.bat`; en PC1, *Estado de escaneo entre instancias… → Enviar ahora*.
+
+**Cómo probarlo** (con 2 o 3 cuentas)
+1. En `inst1`, abre la app y prepara un escaneo de esas cuentas. La ventana dice «N cuentas escanean con el estado recibido…».
+2. Compara la columna del corte con el mismo escaneo preparado en PC1: deben coincidir (no hace falta escanear en PC1).
+3. Escanea en `inst1` y crea el lote: no deben aparecer URLs de publicaciones que PC1 ya tiene.
+4. Ejecuta el lote y vuelve a escanear: el corte sube hasta lo que acaba de bajar.
+
+**Límites:** las cuentas que no están en el catálogo de `inst1` no se crean ni se escanean; las stories que PC1 ya tiene se pueden volver a bajar (feat-uc4-16).

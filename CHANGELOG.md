@@ -1,5 +1,28 @@
 # Changelog
 
+## v5.49.0 - inst1 escanea con lo que envía PC1 (feat-uc4-13)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Cambiado (solo en instancias que no son `MAIN`)
+* Una cuenta del catálogo con estado recibido se puede escanear aunque no tenga índice propio. Sin estado ni índice se omite, como antes.
+* Corte = el mayor entre su índice, el recibido y sus propias publicaciones completadas; una URL pendiente lo frena y una fallida definitiva no.
+* Al importar el resultado, lo que PC1 ya tiene no entra en el lote. Lo no posterior al corte recibido (p. ej. un fijado antiguo) cuenta como ya tenido, salvo que venga como hueco de «verificar recientes».
+* La cuenta se reconoce por id de Instagram o por nombre actual o anterior; un nombre igual con otro id no.
+* La ventana del escaneo dice cuántas cuentas usan el estado recibido y avisa si tiene más de 7 días (ahí «Sincronizar con disco» no se ofrece).
+
+### Sin cambios
+* `MAIN` escanea igual. No se escribe en `media_index` ni se crean fichas en el catálogo.
+
+### Archivos
+* Nuevos: `chrome_scan/remote.py`, `tests/chrome_scan/test_remote_state.py`.
+* Modificados: `chrome_scan/job.py`, `chrome_scan/result.py`, `gui/chrome_scan/scan_dialog.py`, `gui/exchange/scan_state_dialog.py`, textos es/en.
+
+### Pruebas
+* `python -m pytest -q`: 1376 pasan.
+* Sobre copias de la base de PC1: una «inst1» sin índice ni historial saca el mismo corte que PC1 en las 436 cuentas.
+* Sin probar con `inst1` ni con Chrome real.
+
 ## v5.48.0 - PC1 envía a inst1 lo que sabe de cada cuenta (feat-uc4-12)
 
 Fecha: 2026-12-22 · Rama: `master`

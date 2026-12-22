@@ -421,6 +421,9 @@ class ChromeScanDialog:
         if job is not None:
             head = t("chrome.saved_job", job=job.job_id, state=t(f"chrome.state.{job.state}")) + " · " + head
         lines.append(head)
+        remote = sum(c.remote for c in self.plan.candidates)
+        if remote:
+            lines.append(t("chrome.remote_state", count=remote))
         if self.plan.skipped_no_files:
             names = ", ".join(self.plan.skipped_no_files[:15]) + (" …" if len(self.plan.skipped_no_files) > 15 else "")
             lines.append(t("chrome.skipped_short", count=len(self.plan.skipped_no_files), names=names))
@@ -1003,12 +1006,19 @@ class ChromeScanDialog:
 
     # -------------------------------------------------------------- stale sync
     def show_stale(self) -> None:
+        lines = []
         if self.plan.stale:
-            self.stale_text.set(t("chrome.stale", count=len(self.plan.stale), days=STALE_INDEX_DAYS))
+            lines.append(t("chrome.stale", count=len(self.plan.stale), days=STALE_INDEX_DAYS))
+        if self.plan.stale_remote:
+            lines.append(t("chrome.stale_remote", count=len(self.plan.stale_remote), days=STALE_INDEX_DAYS))
+        if lines:
+            self.stale_text.set("\n".join(lines))
             self.stale_label.pack(anchor="w")
-            self.sync_row.pack(anchor="w", pady=(2, 0))
         else:
             self.stale_label.pack_forget()
+        if self.plan.stale:
+            self.sync_row.pack(anchor="w", pady=(2, 0))
+        else:
             self.sync_row.pack_forget()
 
     def show_sync_outcome(self, outcome: SyncOutcome) -> None:

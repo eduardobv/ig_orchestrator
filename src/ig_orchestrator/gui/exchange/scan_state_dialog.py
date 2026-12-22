@@ -39,7 +39,7 @@ def describe_scan_state(connection, working: Path) -> tuple[list[str], str]:
         if not workers:
             return [*lines, t("discards.error.no_exchange")], ""
         return lines, "send"
-    lines = [t("scanstate.worker", name=local.name), t("scanstate.not_used_yet")]
+    lines = [t("scanstate.worker", name=local.name), t("scanstate.used")]
     try:
         items = state.incoming_scan_state(connection)
     except state.DiscardSyncError as exc:

@@ -13,6 +13,7 @@ from pathlib import Path
 from sqlite3 import Connection
 
 from ig_orchestrator.chrome_scan.discards import discarded_for, library_publications
+from ig_orchestrator.chrome_scan.remote import advance_with_own_downloads, remote_state
 from ig_orchestrator.chrome_scan.result import on_disk, publication_key
 
 JOB_SCHEMA = "ig-scan-job/1"
@@ -62,6 +63,7 @@ class Candidate:
     index_age_days: int | None
     indexed_at: str | None
     is_private: bool = False  # catalog mark: Chrome downloads its new posts/reels itself (feat-gui-51)
+    remote: bool = False  # uses the state received from the main instance (feat-uc4-13)
 
 
 @dataclass(slots=True)
@@ -103,7 +105,13 @@ class JobPlan:
 
     @property
     def stale(self) -> list[Candidate]:
-        return [c for c in self.candidates if c.index_age_days is not None and c.index_age_days > STALE_INDEX_DAYS]
+        return [c for c in self.candidates if not c.remote and _is_old(c)]
+
+    @property
+    def stale_remote(self) -> list[Candidate]:
+        """Old received state: syncing with the disk cannot help, the main instance has to send again."""
+
+        return [c for c in self.candidates if c.remote and _is_old(c)]
 
     def to_dict(self, connection: Connection | None = None) -> dict:
         options = self.options
@@ -143,6 +151,10 @@ class JobPlan:
             },
             "accounts": accounts,
         }
+
+
+def _is_old(candidate: Candidate) -> bool:
+    return candidate.index_age_days is not None and candidate.index_age_days > STALE_INDEX_DAYS
 
 
 def _cutoff_date(indexed_at: str | None) -> str:
@@ -250,10 +262,17 @@ def plan_job(
         ).fetchall()
         ids = [int(r[0]) for r in state if r[0] is not None]
         ids = ids or library_publications(connection, str(username))
+        received = remote_state(connection, str(username))
+        if received is not None and received.cutoff is not None:
+            ids = [*ids, received.cutoff]
         if not ids:
             plan.skipped_no_files.append(str(username))
             continue
         indexed_at = max((str(r[1]) for r in state if r[1]), default=None)
+        if received is not None:
+            indexed_at = max(indexed_at or "", received.generated_at) or None
+            owner_id = owner_id or received.owner_id
+        cutoff = cutoff_with_discards(connection, int(account_id), str(username), max(ids))
         relative_folder = _relative(str(folder), root)
         plan.candidates.append(
             Candidate(
@@ -262,10 +281,11 @@ def plan_job(
                 owner_id=str(owner_id),
                 folder_path=str(folder),
                 rel_path=f"{relative_folder}\\{username}" if relative_folder else str(username),
-                cutoff_media_id=cutoff_with_discards(connection, int(account_id), str(username), max(ids)),
+                cutoff_media_id=advance_with_own_downloads(connection, int(account_id), cutoff),
                 index_age_days=_age_days(indexed_at, now),
                 indexed_at=indexed_at,
-                is_private=str(username).casefold() in private,
+                is_private=str(username).casefold() in private or bool(received and received.private),
+                remote=received is not None,
             )
         )
     if favorites:
@@ -328,6 +348,9 @@ def recent_media_ids(connection: Connection, account_id: int, count: int, userna
     ids = {int(r[0]) for r in rows}
     if username:
         ids |= discarded_for(connection, username).publications
+        received = remote_state(connection, username)
+        if received is not None:
+            ids |= received.known_ids | received.done_ids
     return [str(media_id) for media_id in sorted(ids, reverse=True)[:count]]
 
 

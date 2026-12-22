@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from ig_orchestrator.chrome_scan.discards import discarded_for
+from ig_orchestrator.chrome_scan.remote import remote_state
 
 if TYPE_CHECKING:
     from ig_orchestrator.gui.draft.models import BatchDraft
@@ -283,11 +284,14 @@ def _disk_ids(connection: Connection, username: str) -> tuple[set[int], str, lis
 
 
 def _present_ids(connection: Connection, username: str) -> tuple[set[int], str, list[int]]:
-    """``_disk_ids`` plus what the user discarded in the viewer (feat-uc2-36)."""
+    """``_disk_ids`` plus what the user discarded in the viewer (feat-uc2-36) and, on a worker, what
+    the main instance says it has (feat-uc4-13)."""
 
     ids, owner, publications = _disk_ids(connection, username)
     gone = discarded_for(connection, username)
-    return ids | gone.ids, owner, sorted({*publications, *gone.publications})
+    received = remote_state(connection, username)
+    have = received.known_ids if received else frozenset()
+    return ids | gone.ids | have, owner, sorted({*publications, *gone.publications, *have})
 
 
 def _completed_media_ids(connection: Connection, username: str) -> set[int]:
@@ -304,7 +308,9 @@ def _completed_media_ids(connection: Connection, username: str) -> set[int]:
         """,
         (username,),
     ).fetchall()
-    return {key[0] for key in (publication_key(str(r[0])) for r in rows) if key}
+    received = remote_state(connection, username)
+    sent = set(received.done_ids) if received else set()
+    return sent | {key[0] for key in (publication_key(str(r[0])) for r in rows) if key}
 
 
 def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
@@ -339,6 +345,11 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             continue
         seen: set[int] = set()
         completed = _completed_media_ids(connection, account.username)
+        # On a worker, what is not newer than the received cutoff was already seen by the main
+        # instance (the script lists old pinned posts too); ``gaps`` are the exception.
+        received = remote_state(connection, account.username)
+        seen_up_to = received.cutoff if received and received.cutoff else 0
+        gap_ids = {k[0] for k in map(publication_key, account.gaps) if k}
         url_ids = {k[0] for k in map(publication_key, account.urls) if k}
         chrome_by_id = {
             key[0]: files
@@ -361,6 +372,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
                 present = on_disk(media_id, index_ids, index_publications)
             else:
                 present = (bool(files) and not kept) or on_disk(media_id, known_ids, publications)
+                present = present or (not files and media_id <= seen_up_to and media_id not in gap_ids)
             if media_id in completed or present:
                 item.already_on_disk += 1
                 continue

@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.48.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.49.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -122,7 +122,7 @@ Tablas principales (los parches viven en `db/gui_migrations.py`; todos son **adi
 | Renombrado | `rename_runs`, `rename_run_accounts` (incluye columnas de pendiente: `manual_path`, `destination`, `account_id`, `spec`, `resolved`) |
 | Almacén | `staged_accounts`, `dump_runs` |
 | Instancias / intercambio | `instances`, `exchange_publications`, `exchange_imports` |
-| Estado de escaneo recibido (v5.48.0) | `remote_scan_state` (`source`, `username`, `owner_id`, `payload`): lo que `MAIN` envía de cada cuenta activa (`exchange/scan_state.py`, fichero `scan_state_<instancia>.json`, foto completa). Tabla propia: nunca se escribe en `media_index`, que el escáner reconstruye y el renombrador usa como referencia. Ajustes `exchange.scan_state_sent` y `exchange.scan_state_applied.<origen>`. El escaneo aún no la lee (feat-uc4-13) |
+| Estado de escaneo recibido (v5.48.0) | `remote_scan_state` (`source`, `username`, `owner_id`, `payload`): lo que `MAIN` envía de cada cuenta activa (`exchange/scan_state.py`, fichero `scan_state_<instancia>.json`, foto completa). Tabla propia: nunca se escribe en `media_index`, que el escáner reconstruye y el renombrador usa como referencia. Ajustes `exchange.scan_state_sent` y `exchange.scan_state_applied.<origen>`. Desde v5.49.0 un `WORKER` escanea con ella (`chrome_scan/remote.py`): corte = máximo entre su índice, lo recibido y sus propias URLs completadas (sin pasar de una pendiente); lo no posterior al corte recibido cuenta como ya tenido salvo que venga en `gaps`. `MAIN` la ignora |
 | Ajustes | `app_settings(key, value, value_type, updated_at)` |
 
 `disk_state`: `PRESENT`, `MISSING`, `TRASHED`, `UNKNOWN`. `media_index.kind`: 0 raíz, 1 reels, 2 story, 3 highlights; `ext`: 0 jpg, 1 jpeg, 2 mp4; `taken_at`: fecha del nombre como segundos naive.
