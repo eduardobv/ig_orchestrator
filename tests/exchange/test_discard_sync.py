@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -199,3 +200,35 @@ def test_who_can_send(pair) -> None:
     assert not result.written and result.errors
     with pytest.raises(sync.DiscardSyncError, match="no_exchange"):
         sync.apply_discards(inst1)
+
+
+def test_automatic_sends_only_changes_and_applies(pair) -> None:
+    pc1, inst1, share, downloads, _ = pair
+    mark(pc1)
+
+    first = sync.auto_sync(pc1, downloads)
+    assert first.sent.written == ["inst1"]
+    path = share / "discards_pc1.json"
+    written = path.read_text(encoding="utf-8")
+    assert sync.auto_sync(pc1, downloads).sent.written == []  # nothing new
+    assert path.read_text(encoding="utf-8") == written
+    path.unlink()
+    assert sync.auto_sync(pc1, downloads).sent.written == ["inst1"]  # the file was gone
+
+    assert [(i.added, i.removed) for i in sync.auto_sync(inst1, None).applied] == [(1, 0)]
+    assert sync.auto_sync(inst1, None).applied == []
+    DiscardedRepository(pc1).remove("op/1")
+    sync.auto_sync(pc1, downloads)
+    assert [(i.added, i.removed) for i in sync.auto_sync(inst1, None, send=False).applied] == [(0, 1)]
+    assert sync.auto_sync(pc1, downloads, send=False).sent is None
+
+
+def test_automatic_never_raises(pair, tmp_path: Path) -> None:
+    pc1, inst1, share, downloads, _ = pair
+    share.rmdir()
+    assert sync.auto_sync(pc1, downloads).sent.errors
+    assert sync.auto_sync(inst1, None).applied == []
+    inst1.execute("DELETE FROM instances")
+    assert sync.auto_sync(inst1, None) == sync.AutoResult()
+    old = sqlite3.connect(":memory:")
+    assert sync.auto_sync(old, None) == sync.AutoResult()

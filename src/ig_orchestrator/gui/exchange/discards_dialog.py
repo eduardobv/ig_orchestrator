@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import queue
+import sqlite3
 import threading
 import tkinter as tk
 from datetime import datetime
@@ -12,7 +13,9 @@ from tkinter import ttk
 
 from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
+from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.exchange import discard_sync as sync
+from ig_orchestrator.exchange.publish import local_exchange_root
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
 
@@ -84,7 +87,83 @@ def run_discards(connection, working: Path, action: str) -> list[str]:
     ] or [t("discards.nothing_applied")]
 
 
+def auto_discards_role(connection) -> str:
+    """``"main"`` (has where to send), ``"worker"`` (has where to read) or ``""``. Database only."""
+
+    try:
+        if not is_gui_schema(connection):
+            return ""
+        local = InstanceRepository(connection).get_local()
+        if local is None:
+            return ""
+        if local.role == "MAIN":
+            return "main" if sync.targets(connection) else ""
+        return "worker" if local_exchange_root(connection) is not None else ""
+    except sqlite3.Error:
+        return ""
+
+
+def describe_auto(result: sync.AutoResult) -> list[str]:
+    lines = []
+    if result.sent is not None:
+        lines += [t("discards.send_error", target=error) for error in result.sent.errors]
+        if result.sent.written:
+            lines.append(t("discards.sent", count=result.sent.count, names=", ".join(result.sent.written)))
+    lines += [
+        t("discards.applied", source=i.source, count=i.received, added=i.added, removed=i.removed)
+        for i in result.applied
+    ]
+    if result.error:
+        lines.append(t("discards.auto_failed", error=result.error))
+    return lines
+
+
 class DiscardsDialogMixin:
+    # ------------------------------------------------------------ automatic (feat-uc4-11)
+    def _auto_discards(self, then=None) -> None:
+        """Send or apply on a worker thread; ``then()`` runs on the Tk thread when it ends."""
+
+        if not auto_discards_role(self.connection):
+            if then is not None:
+                then()
+            return
+        database = self.connection.execute("PRAGMA database_list").fetchone()[2]
+        working = Path(self.settings.working_folder)
+        results: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            try:
+                connection = connect(database)
+                try:
+                    results.put(sync.auto_sync(connection, working))
+                finally:
+                    connection.close()
+            except Exception as exc:  # noqa: BLE001 - never break what triggered it
+                results.put(sync.AutoResult(error=str(exc)))
+
+        def poll() -> None:
+            try:
+                result = results.get_nowait()
+            except queue.Empty:
+                self.root.after(150, poll)
+                return
+            if lines := describe_auto(result):
+                self._write_console("\n".join(lines) + "\n")
+            if then is not None:
+                then()
+
+        threading.Thread(target=work, name="discards-auto", daemon=True).start()
+        self.root.after(150, poll)
+
+    def _discards_before_scan(self, then) -> None:
+        """A worker applies what it received before preparing a scan; MAIN does not wait."""
+
+        if auto_discards_role(self.connection) == "worker":
+            self._auto_discards(then)
+        else:
+            then()
+
+    # ------------------------------------------------------------ window
     def _open_discards_dialog(self) -> None:
         existing = getattr(self, "_discards_window", None)
         if existing is not None and existing.winfo_exists():

@@ -55,13 +55,20 @@ class MediaViewerMixin:
             return
         self.root.after(_CHECK_MS, self._check_media_viewer, self._media_viewer_process, log_file)
 
-    def _check_media_viewer(self, process, log_file) -> None:
-        """A viewer that dies on start would otherwise fail without a word."""
+    def _check_media_viewer(self, process, log_file, starting: bool = True) -> None:
+        """A viewer that dies on start would otherwise fail without a word; when it closes, what
+        was discarded in it goes to the other instances (feat-uc4-11)."""
 
-        if process.poll() not in (None, 0):
+        code = process.poll()
+        if code is None:
+            self.root.after(_CHECK_MS, self._check_media_viewer, process, log_file, False)
+            return
+        if starting and code != 0:
             messagebox.showerror(
                 t("error"), t("viewer.launch.failed", log=log_file), parent=self.root
             )
+            return
+        getattr(self, "_auto_discards", lambda: None)()
 
     # -- on a folder ---------------------------------------------------------
     def _viewer_tell(self, message: str) -> None:

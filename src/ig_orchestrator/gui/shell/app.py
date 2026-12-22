@@ -360,6 +360,7 @@ class InstagramOrchestratorApp(
         self._update_pending_button_label()
         self._update_batch_context()
         self.root.after(600, self._fsops_startup)
+        self.root.after(1500, self._auto_discards)
 
 
     def _easy_mode_on(self) -> bool:

@@ -31,6 +31,7 @@ from ig_orchestrator.input import (
     parse_batch_json,
 )
 from ig_orchestrator.media_viewer.arrivals import arrival_filter_for
+from ig_orchestrator.exchange.discard_sync import auto_sync
 from ig_orchestrator.logging_config import configure_app_logging
 from ig_orchestrator.orchestration import (
     AccountOrchestrator,
@@ -383,6 +384,7 @@ def _run_batch(
     connection = connect(settings.sqlite_db_path)
     run_settings = load_run_settings(connection, settings)
     settings = run_settings.apply_to(settings)
+    _apply_discards(connection)
     report_paths: list[Path] = []
     telegram_client = TelethonTelegramClient(
         TelegramClientConfig.from_settings(settings)
@@ -592,6 +594,16 @@ def _build_observer(connection, settings):
     )
 
 
+def _apply_discards(connection) -> None:
+    """A worker takes the discards of the main instance before downloading (feat-uc4-11)."""
+
+    result = auto_sync(connection, None, send=False)
+    for item in result.applied:
+        print(f"Discards from {item.source}: {item.received} marks (+{item.added} / -{item.removed})")
+    if result.error:
+        print(f"Discards were not applied: {result.error}")
+
+
 def _run_continue(
     *,
     batch_id: int | None = None,
@@ -619,6 +631,8 @@ def _run_continue(
     connection = connect(settings.sqlite_db_path)
     run_settings = load_run_settings(connection, settings)
     settings = run_settings.apply_to(settings)
+    if not dry_run:
+        _apply_discards(connection)
     # feat-run-45: an HTTP-only run never opens Telegram.
     telegram_client = (
         None

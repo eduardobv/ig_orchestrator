@@ -7,18 +7,22 @@ So a restore is simply an entry that is no longer there, and reading twice chang
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import sqlite3
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ig_orchestrator.db.discarded import ARRIVED, REMOTE
 from ig_orchestrator.db.instances_repository import Instance, InstanceRepository
+from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.exchange.inbox_scan import long_path
 from ig_orchestrator.exchange.publish import local_exchange_root
+from ig_orchestrator.logging_config import get_logger
 from ig_orchestrator.media_viewer.files import file_kind, media_id_of
 
 FORMAT = "ig_orchestrator.discards"
@@ -28,6 +32,9 @@ SENT_SETTING = "exchange.discards_sent"
 APPLIED_SETTING = "exchange.discards_applied."  # + source instance
 
 NEW, SAME, OLDER, INVALID = "new", "same", "older", "invalid"
+
+logger = get_logger()
+_LOCK = threading.Lock()  # two automatic triggers must not write the same file at once
 
 
 class DiscardSyncError(ValueError):
@@ -202,9 +209,34 @@ def build_snapshot(conn: sqlite3.Connection, working: Path | str | None) -> Snap
     return Snapshot(data, len(present))
 
 
-def send_discards(conn: sqlite3.Connection, working: Path | str | None) -> SendResult:
-    """Write the snapshot in every worker's shared folder (atomic: ``.tmp`` then replace)."""
+def _digest(data: dict) -> str:
+    return hashlib.sha256(json.dumps(data["discards"], sort_keys=True).encode("utf-8")).hexdigest()
 
+
+def _already_sent(conn: sqlite3.Connection, digest: str, workers: list[Instance], source: str) -> bool:
+    try:
+        sent = json.loads(read_setting(conn, SENT_SETTING) or "{}")
+    except ValueError:
+        return False
+    return (
+        sent.get("digest") == digest
+        and {w.name for w in workers} <= set(sent.get("to", []))
+        and all(os.path.isfile(long_path(Path(w.exchange_path) / file_name(source))) for w in workers)
+    )
+
+
+def send_discards(
+    conn: sqlite3.Connection, working: Path | str | None, *, only_if_changed: bool = False
+) -> SendResult:
+    """Write the snapshot in every worker's shared folder (atomic: ``.tmp`` then replace).
+
+    ``only_if_changed``: nothing is written when every worker already holds this same list."""
+
+    with _LOCK:
+        return _send(conn, working, only_if_changed)
+
+
+def _send(conn: sqlite3.Connection, working: Path | str | None, only_if_changed: bool) -> SendResult:
     local = _local(conn)
     if local.role != "MAIN":
         raise DiscardSyncError("not_main")
@@ -213,6 +245,9 @@ def send_discards(conn: sqlite3.Connection, working: Path | str | None) -> SendR
         raise DiscardSyncError("no_exchange")
     snapshot = build_snapshot(conn, working)
     result = SendResult(snapshot.count, snapshot.present)
+    digest = _digest(snapshot.data)
+    if only_if_changed and _already_sent(conn, digest, workers, local.name):
+        return result
     text = json.dumps(snapshot.data, ensure_ascii=False)
     for worker in workers:
         root = Path(worker.exchange_path)
@@ -230,7 +265,8 @@ def send_discards(conn: sqlite3.Connection, working: Path | str | None) -> SendR
             continue
         result.written.append(worker.name)
     if result.written:
-        sent = {"at": snapshot.data["generated_at"], "count": result.count, "to": result.written}
+        sent = {"at": snapshot.data["generated_at"], "count": result.count, "to": result.written,
+                "digest": digest}
         _write_setting(conn, SENT_SETTING, json.dumps(sent))
         conn.commit()
     return result
@@ -355,8 +391,43 @@ def apply_discards(conn: sqlite3.Connection) -> list[Incoming]:
     """Replace what was received by each instance with its current list. Returns what was seen;
     ``added`` / ``removed`` describe what each applicable one changed."""
 
-    items = incoming_discards(conn)
-    for item in items:
-        if item.applicable:
-            _apply(conn, item)
+    with _LOCK:
+        items = incoming_discards(conn)
+        for item in items:
+            if item.status == NEW or (item.status == SAME and (item.added or item.removed)):
+                _apply(conn, item)
     return items
+
+
+# ------------------------------------------------------------------ automatic
+@dataclass(slots=True)
+class AutoResult:
+    sent: SendResult | None = None
+    applied: list[Incoming] = field(default_factory=list)  # only those that changed something
+    error: str = ""
+
+
+def auto_sync(conn: sqlite3.Connection, working: Path | str | None, *, send: bool = True) -> AutoResult:
+    """What this instance has to do on its own (feat-uc4-11): MAIN sends, the others apply.
+    Never raises: a missing share or configuration must not stop the application or a batch."""
+
+    result = AutoResult()
+    try:
+        if not is_gui_schema(conn):
+            return result
+        local = InstanceRepository(conn).get_local()
+        if local is None:
+            return result
+        if local.role == "MAIN":
+            if send and targets(conn):
+                result.sent = send_discards(conn, working, only_if_changed=True)
+        else:
+            result.applied = [
+                i for i in apply_discards(conn) if i.applicable and (i.added or i.removed)
+            ]
+    except DiscardSyncError:
+        pass  # not configured: the window says why
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        logger.warning("Automatic discard sync failed: {}", exc)
+        result.error = str(exc)
+    return result

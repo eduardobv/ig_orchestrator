@@ -66,6 +66,10 @@ class ChromeScanMixin:
         return jobs_dir(self.settings.sqlite_gui_db_path)
 
     def _chrome_scan_prepare(self, *, favorites: bool = False, recent_check: int = 0) -> None:
+        before = getattr(self, "_discards_before_scan", lambda then: then())
+        before(lambda: self._chrome_scan_prepare_now(favorites=favorites, recent_check=recent_check))
+
+    def _chrome_scan_prepare_now(self, *, favorites: bool = False, recent_check: int = 0) -> None:
         """Menu action: open the scan window for the selected folders / accounts (or the favorites).
 
         Folders and accounts can be selected in the list or in the tree (several with Ctrl/Shift);
@@ -106,6 +110,9 @@ class ChromeScanMixin:
         self._chrome_scan_open_window(plan, folder_ids, account_ids, favorites)
 
     def _chrome_feed_open(self) -> None:
+        getattr(self, "_discards_before_scan", lambda then: then())(self._chrome_feed_open_now)
+
+    def _chrome_feed_open_now(self) -> None:
         """Menu action «Escanear Para ti…» (feat-gui-62): limits window of the Instagram feed scan."""
 
         if not is_gui_schema(self.connection):

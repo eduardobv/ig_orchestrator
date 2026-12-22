@@ -1,5 +1,26 @@
 # Changelog
 
+## v5.47.0 - Los descartes se envían y se aplican solos (feat-uc4-11)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* `MAIN` envía al abrir la app, al abrir *Traer descargas…* y al cerrar el visor. Solo escribe si la lista cambió o falta el archivo.
+* `WORKER` aplica al abrir la app, al ejecutar o continuar un lote (GUI o línea de comandos) y antes de preparar un escaneo de Chrome o del feed.
+* La consola dice lo enviado o aplicado. Una compartida no disponible no detiene nada.
+* La ventana *Descartes entre instancias* sigue sirviendo para hacerlo a mano y ver el estado.
+
+### Cambiado
+* Aplicar una lista que no cambia nada ya no reescribe filas.
+* El visor se vigila hasta que se cierra (antes, solo al arrancar).
+
+### Archivos
+* `exchange/discard_sync.py`, `gui/exchange/discards_dialog.py`, `gui/shell/app.py`, `gui/exchange/pull_dialog.py`, `gui/library/media_viewer_actions.py`, `gui/chrome_scan/mixin.py`, `cli/main.py`, textos es/en.
+* Tests: `tests/exchange/test_discard_sync.py`, `tests/gui/test_discards_dialog.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1364 pasan. Sin probar con `inst1`, con la compartida real ni cerrando el visor con ratón.
+
 ## v5.46.0 - Enviar los descartes a otra instancia (feat-uc4-10)
 
 Fecha: 2026-12-22 · Rama: `master`

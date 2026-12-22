@@ -91,6 +91,7 @@ class PullDialogMixin:
         stable_seconds = float(self.settings.download_stable_seconds) * 3
         instances = InstanceRepository(self.connection).list()
         sources = {i.name: i for i in instances if not i.is_local and i.pull_source}
+        getattr(self, "_auto_discards", lambda: None)()  # feat-uc4-11: the workers get the discards
         batches = list_recent_batches(self.connection)
 
         window = tk.Toplevel(self.root)

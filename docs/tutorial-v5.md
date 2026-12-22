@@ -792,3 +792,13 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 3. En `inst1`, crea un lote con la URL de ese post y ejecútalo: se completa y el fichero va a la papelera.
 4. En PC1, restaura el fichero y **Enviar ahora**; en `inst1`, «−1» → **Aplicar ahora**.
 5. Vuelve a abrir la ventana en `inst1`: «Ya aplicado».
+
+## Feat uc4-11 · Descartes automáticos (v5.47.0)
+
+**Dónde:** no hay nada nuevo que pulsar; la consola dice «Enviadas N marcas a: …» o «Aplicado lo de PC1…».
+
+**Cómo probarlo**
+1. En PC1, abre el visor, borra un post y **cierra el visor**: la consola dice que se envió.
+2. Cierra y abre la app: no vuelve a enviar (no cambió nada).
+3. En `inst1`, abre la app o ejecuta un lote: la consola dice lo aplicado.
+4. En PC1, restaura el fichero y cierra el visor; en `inst1`, ejecuta otro lote: «−1».

@@ -588,6 +588,7 @@
   "discards.status.older": "    Older than what was applied: ignored.",
   "discards.invalid": "{name}: unreadable or from another version; nothing is touched.",
   "discards.applied": "Applied from {source}: {count} marks (+{added} / −{removed}).",
+  "discards.auto_failed": "Could not sync the discards: {error}",
   "discards.nothing_applied": "There was nothing to apply.",
   "discards.error.no_instance": "Mark the local instance in Settings > Instances.",
   "discards.error.not_main": "Only the MAIN instance sends discards.",

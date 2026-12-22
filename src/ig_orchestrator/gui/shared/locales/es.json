@@ -588,6 +588,7 @@
   "discards.status.older": "    Más antiguo que lo ya aplicado: se ignora.",
   "discards.invalid": "{name}: archivo ilegible o de otra versión; no se toca nada.",
   "discards.applied": "Aplicado lo de {source}: {count} marcas (+{added} / −{removed}).",
+  "discards.auto_failed": "No se pudieron sincronizar los descartes: {error}",
   "discards.nothing_applied": "No había nada que aplicar.",
   "discards.error.no_instance": "Marca la instancia local en Configuración > Instancias.",
   "discards.error.not_main": "Solo la instancia MAIN envía descartes.",
