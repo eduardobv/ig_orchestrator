@@ -604,6 +604,7 @@ def feed_scan_plan(
     else:
         plan = JobPlan(FEED_KIND, "", options=(options or JobOptions()).clamped(), **_stamp(now or datetime.now(timezone.utc), "feed"))
     have = {c.account_id for c in plan.candidates}
+    elsewhere = {n.casefold() for n in plan.not_in_main}
     missing = [i for i in ids if i not in have]
     if missing:
         from ig_orchestrator.library.account_card import list_private_usernames  # lazy: library pulls more
@@ -620,6 +621,8 @@ def feed_scan_plan(
             missing,
         ).fetchall()
         for account_id, username, owner_id, folder in rows:
+            if str(username).casefold() in elsewhere:
+                continue
             relative = _relative(str(folder), root)
             plan.candidates.append(
                 Candidate(

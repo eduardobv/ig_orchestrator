@@ -1545,6 +1545,7 @@
   "chrome.elsewhere_n": "{count} already on another instance",
   "downloaded.sent": "Sent {count} downloaded publication(s) to the main instance.",
   "downloaded.applied": "{source} already downloaded {count} publication(s): new batches will leave them out.",
+  "chrome.not_in_main": "{count} accounts left out: not active on the main instance: {names}",
   "chrome.auto": "Automatic: scan → create batch → run",
   "chrome.auto_stop": "⚠ Automatic flow stopped: {reason}",
   "chrome.auto_stop_aborted": "the scan was interrupted ({reason}).",

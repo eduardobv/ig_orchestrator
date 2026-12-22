@@ -20,3 +20,7 @@ Que `inst1` escanee sin biblioteca y sin volver a bajar lo que PC1 ya tiene (spi
 * El escaneo del feed puede pedir un fijado antiguo (la regla ≤ corte está solo al importar).
 * Stories de PC1: feat-uc4-16.
 * Sin probar con `inst1` ni con Chrome real.
+
+## Fix v5.53.1
+
+La instancia solo escanea las cuentas que la principal envía como activas (`JobPlan.not_in_main`). Detectado en la fase 0: 72 cuentas de más en `inst1`.

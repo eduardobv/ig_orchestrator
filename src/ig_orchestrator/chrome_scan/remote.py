@@ -34,6 +34,17 @@ def is_worker(connection: Connection) -> bool:
     return row is not None and str(row[0]) != "MAIN"
 
 
+def has_received_state(connection: Connection) -> bool:
+    """A worker that got the list of the main instance scans only the accounts in it (all active there)."""
+
+    if not is_worker(connection):
+        return False
+    try:
+        return connection.execute("SELECT 1 FROM remote_scan_state LIMIT 1").fetchone() is not None
+    except OperationalError:  # nothing was ever applied
+        return False
+
+
 def _account(connection: Connection, username: str) -> tuple[str, list[str]]:
     """``(Instagram id, current and former names)`` of the account in this catalog."""
 

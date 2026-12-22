@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlite3 import Connection
 
 from ig_orchestrator.chrome_scan.discards import discarded_for, library_publications
-from ig_orchestrator.chrome_scan.remote import advance_with_own_downloads, remote_state
+from ig_orchestrator.chrome_scan.remote import has_received_state, advance_with_own_downloads, remote_state
 from ig_orchestrator.chrome_scan.result import on_disk, publication_key
 
 JOB_SCHEMA = "ig-scan-job/1"
@@ -74,6 +74,7 @@ class JobPlan:
     source_path: str
     candidates: list[Candidate] = field(default_factory=list)  # with files, tree order
     skipped_no_files: list[str] = field(default_factory=list)
+    not_in_main: list[str] = field(default_factory=list)  # worker: not active on the main instance
     options: JobOptions = field(default_factory=JobOptions)
     job_id: str = ""
     created_at: str = ""
@@ -253,6 +254,7 @@ def plan_job(
     from ig_orchestrator.library.account_card import list_private_usernames  # lazy: library pulls more
 
     private = list_private_usernames(connection)
+    only_received = has_received_state(connection)
     for account_id, username, owner_id, folder in rows:
         if _is_excluded_folder(str(folder)):
             continue
@@ -263,6 +265,9 @@ def plan_job(
         ids = [int(r[0]) for r in state if r[0] is not None]
         ids = ids or library_publications(connection, str(username))
         received = remote_state(connection, str(username))
+        if received is None and only_received:
+            plan.not_in_main.append(str(username))
+            continue
         if received is not None and received.cutoff is not None:
             ids = [*ids, received.cutoff]
         if not ids:

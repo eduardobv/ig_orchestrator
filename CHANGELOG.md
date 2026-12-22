@@ -1,5 +1,19 @@
 # Changelog
 
+## v5.53.1 - La instancia solo escanea las cuentas activas del PC principal (fix de feat-uc4-13)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Corregido
+* Una instancia que ya recibió el estado de escaneo seguía escaneando cuentas que el PC principal tiene eliminadas, archivadas o inactivas. Ahora solo entran las que el PC envía como activas; la ventana nombra las que quedan fuera. Sin estado recibido, y en el PC principal, no cambia nada.
+* Las cuentas creadas en la instancia no se escanean allí hasta que el PC las tiene y vuelve a enviar el estado.
+
+### Archivos
+* Modificados: `chrome_scan/remote.py`, `job.py`, `feed.py`, `stale_sync.py`, `gui/chrome_scan/scan_dialog.py`, `mixin.py`, textos es/en, `tests/chrome_scan/test_remote_state.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1402 pasan y 1 fallaba en una prueba de `uc4-13` que describía el comportamiento anterior; actualizada, pasan las de escaneo e intercambio. Sin probar en `inst1`.
+
 ## v5.53.0 - El PC principal se entera de lo que la instancia ya bajó (feat-uc4-15)
 
 Fecha: 2026-12-22 · Rama: `master`

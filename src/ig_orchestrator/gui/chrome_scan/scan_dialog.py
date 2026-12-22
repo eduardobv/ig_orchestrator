@@ -441,6 +441,9 @@ class ChromeScanDialog:
         remote = sum(c.remote for c in self.plan.candidates)
         if remote:
             lines.append(t("chrome.remote_state", count=remote))
+        if self.plan.not_in_main:
+            names = ", ".join(self.plan.not_in_main[:15]) + (" …" if len(self.plan.not_in_main) > 15 else "")
+            lines.append(t("chrome.not_in_main", count=len(self.plan.not_in_main), names=names))
         if self.plan.skipped_no_files:
             names = ", ".join(self.plan.skipped_no_files[:15]) + (" …" if len(self.plan.skipped_no_files) > 15 else "")
             lines.append(t("chrome.skipped_short", count=len(self.plan.skipped_no_files), names=names))

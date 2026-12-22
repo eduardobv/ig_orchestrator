@@ -70,6 +70,7 @@ def refresh_plan(
     )
     plan.candidates = fresh.candidates
     plan.skipped_no_files = fresh.skipped_no_files
+    plan.not_in_main = fresh.not_in_main
     if favorites:
         plan.options = fresh.options
 

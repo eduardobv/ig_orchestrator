@@ -1545,6 +1545,7 @@
   "chrome.elsewhere_n": "{count} ya en otra instancia",
   "downloaded.sent": "Enviadas {count} publicación(es) ya bajadas a la instancia principal.",
   "downloaded.applied": "{source} ya bajó {count} publicación(es): se dejarán fuera de los lotes nuevos.",
+  "chrome.not_in_main": "{count} cuentas fuera de la tabla por no estar activas en la instancia principal: {names}",
   "chrome.auto": "Automático: escanear → crear lote → ejecutar",
   "chrome.auto_stop": "⚠ Flujo automático detenido: {reason}",
   "chrome.auto_stop_aborted": "el escaneo se interrumpió ({reason}).",

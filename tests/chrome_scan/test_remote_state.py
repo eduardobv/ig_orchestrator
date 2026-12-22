@@ -102,6 +102,8 @@ def test_an_account_without_own_index_is_scanned_with_the_received_cutoff(db) ->
     assert (ana_row.cutoff_media_id, ana_row.owner_id, ana_row.is_private, ana_row.remote) == (
         CUTOFF, "111", True, True)
     assert (plan.stale, plan.stale_remote) == ([], [])
+    assert only(db, bea)[0].not_in_main == ["bea"]  # not active on the main instance
+    receive(db, "bea", cutoff=None)
     assert only(db, bea)[0].skipped_no_files == ["bea"]  # never scanned from zero
 
 
@@ -157,3 +159,28 @@ def test_the_main_instance_ignores_all_of_it(db) -> None:
 
     assert only(db, ana)[1] is None
     assert imported(db, [CUTOFF - SECOND * 9999]) == [url(CUTOFF - SECOND * 9999)]
+
+def test_a_worker_scans_only_what_the_main_instance_sends_as_active(db) -> None:
+    ana = account(db, "ana")
+    old = account(db, "old")  # archived or deleted on the main instance: not in its list
+    for account_id in (ana, old):
+        db.execute("INSERT INTO media_index_state (account_id, kind, items, max_media_id, indexed_at, source)"
+                   " VALUES (?, 0, 1, ?, 'x', 'SCAN')", (account_id, CUTOFF))
+    everything = plan_job(db, account_ids=[ana, old], now=NOW)  # nothing received yet: as before
+    assert [c.username for c in everything.candidates] == ["ana", "old"] and not everything.not_in_main
+
+    receive(db)
+    plan = plan_job(db, account_ids=[ana, old], now=NOW)
+    assert [c.username for c in plan.candidates] == ["ana"]
+    assert plan.not_in_main == ["old"] and not plan.skipped_no_files
+
+
+def test_the_main_instance_is_never_filtered(db) -> None:
+    ana = account(db, "ana")
+    bea = account(db, "bea")
+    for account_id in (ana, bea):
+        db.execute("INSERT INTO media_index_state (account_id, kind, items, max_media_id, indexed_at, source)"
+                   " VALUES (?, 0, 1, ?, 'x', 'SCAN')", (account_id, CUTOFF))
+    receive(db)
+    db.execute("UPDATE instances SET role = 'MAIN'")
+    assert len(plan_job(db, account_ids=[ana, bea], now=NOW).candidates) == 2

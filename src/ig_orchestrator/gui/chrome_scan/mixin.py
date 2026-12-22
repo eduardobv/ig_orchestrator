@@ -106,6 +106,9 @@ class ChromeScanMixin:
             text = t("chrome.none_favorites") if favorites else t("chrome.none")
             if plan.skipped_no_files:
                 text += "\n\n" + self._chrome_skipped_text(plan.skipped_no_files)
+            if plan.not_in_main:
+                names = ", ".join(plan.not_in_main[:40]) + (" …" if len(plan.not_in_main) > 40 else "")
+                text += "\n\n" + t("chrome.not_in_main", count=len(plan.not_in_main), names=names)
             messagebox.showinfo(t("chrome.title"), text, parent=self.root)
             return
         self._chrome_scan_open_window(plan, folder_ids, account_ids, favorites)
