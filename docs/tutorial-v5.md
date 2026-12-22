@@ -854,3 +854,18 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 1. Prepara un escaneo de 2 cuentas, marca **Abrir Chrome y conectar solo** e *Iniciar*. Debe abrirse una pestaña y empezar el escaneo sin pegar nada; el `#tm-bridge…` desaparece de la dirección.
 2. Si no conecta, la ventana avisa a los 60 s: comprueba la versión del script y pega el código a mano.
 3. Marca además **Automático** y **Seguir aunque fallen cuentas**, e incluye una cuenta que no exista: el lote se crea y se ejecuta con las otras, y la consola nombra la que quedó fuera.
+
+## Feat gui-77 · Escaneo programado por tandas (v5.52.0)
+
+**Dónde:** menú **Escaneo ▸ Escaneo programado…**
+
+| Campo | Ejemplo |
+|---|---|
+| Horas | `03:00, 09:00, 15:00` |
+| Cuentas por tanda | `5` para probar |
+| Cuentas | Solo favoritas |
+
+**Cómo probarlo**
+1. Pon 3 cuentas por tanda y pulsa **Lanzar una tanda ahora**: se abre la ventana de escaneo y Chrome, escanea, crea el lote y lo ejecuta.
+2. Pon como hora la de dentro de 2 minutos, marca **Activar** y *Guardar*. Espera sin tocar nada.
+3. Cierra Chrome o quita el script y lanza dos tandas: a la segunda se desactiva y explica por qué.

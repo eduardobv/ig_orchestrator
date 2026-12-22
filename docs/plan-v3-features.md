@@ -71,6 +71,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 95 ✅ | [`feat-uc4-13`](../tasks/done/v5/feat-uc4-13.md) · `inst1` escanea con el estado recibido (v5.49.0) | UC4 | feat-uc4-12 | ⬤⬤⬤○ |
 | 96 ✅ | [`feat-uc4-14`](../tasks/done/v5/feat-uc4-14.md) · Las stories sin lote viajan a PC1 (v5.50.0) | UC4 | feat-uc4-13 | ⬤⬤○○ |
 | 97 ✅ | [`feat-gui-76`](../tasks/done/v5/feat-gui-76.md) · Chrome conecta solo y la cadena automática tolera fallos (v5.51.0) | UC4 | feat-uc4-14 | ⬤⬤○○ |
+| 98 ✅ | [`feat-gui-77`](../tasks/done/v5/feat-gui-77.md) · Escaneo programado por tandas (v5.52.0) | UC4 | feat-gui-76 | ⬤⬤⬤○ |
 | 88 ✅ | [`feat-uc2-46`](../tasks/done/v5/feat-uc2-46.md) · Renombrar una selección de ficheros con patrón desde el visor (v5.42.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 87 ✅ | [`feat-uc2-45`](../tasks/done/v5/feat-uc2-45.md) · Renombrar y cambiar extensión de un fichero desde el visor (v5.41.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 86 ✅ | [`feat-run-45`](../tasks/done/v5/feat-run-45.md) · Ejecutar por HTTP una cuenta o todo el lote, sin bot (v5.40.0) | RUN | — | ⬤○○○ |

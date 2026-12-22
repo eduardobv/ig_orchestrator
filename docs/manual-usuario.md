@@ -774,3 +774,13 @@ Se abre con **Escanear cuentas nuevas…** de *Posibles cuentas a seguir* (no ti
 * **Doble clic** abre el perfil en Chrome. **Clic derecho:** *Abrir en Chrome*, *Editar ruta…*, *Editar owner id…*, *Editar fecha del primer post…* (a mano, con validación; una cuenta que se completa así se marca), *Reescanear* (borra lo leído de las filas elegidas y lanza otro escaneo) y *Quitar de la lista*.
 * **Crear lote** (v5.22.0): escribe el *Nombre del lote* (propuesto `Chrome_<fecha>_NEWS`) y pulsa **Crear lote con las marcadas**. Cada cuenta marcada entra como **cuenta nueva** (Owner Id, Fecha del primer post y Ruta de la fila, URLs de posts y reels de más nuevo a más antiguo y después los highlights; sin stories). Al guardarse el lote las cuentas quedan registradas en el catálogo, como al marcar *New account* a mano. Las URLs que ya estén COMPLETADAS en otro lote para esa cuenta no se repiten; una cuenta que se queda sin URLs nuevas se deja fuera (y se avisa). Las filas del lote pasan a azul («En el lote …») y no se pueden volver a marcar. **Abrir lote** lo carga en la ventana principal.
 * En *Posibles cuentas a seguir* las cuentas que entraron en un lote salen de *Pendientes* (pasan a *Guardadas*, si estaban pendientes) y muestran el lote en la columna **Lote**; no se marcan con *Marcar visibles*.
+
+## Escaneo programado (v5.52.0)
+
+Menú **Escaneo ▸ Escaneo programado…**
+
+* **Activar**, **Horas** (p. ej. `03:00, 15:00`), **Cuentas por tanda** (1-50) y **Cuentas** (todas las activas o solo favoritas). *Guardar*.
+* **Lanzar una tanda ahora** sirve para probarlo.
+* La app tiene que estar abierta y Chrome con la sesión de Instagram y el script 3.12.0.
+* Si a la hora hay un lote o un escaneo en marcha (o la ventana de escaneo abierta), espera hasta 60 minutos; pasado ese tiempo, la tanda se salta.
+* Se desactiva solo si Instagram corta el escaneo (429, sesión, checkpoint), si pulsas 🛑 o si Chrome no responde en 2 tandas seguidas. La ventana muestra el motivo; al volver a *Guardar* con la casilla marcada se reactiva.

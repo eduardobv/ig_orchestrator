@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.52.0 - Escaneo programado por tandas (feat-gui-77)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* **Escaneo ▸ Escaneo programado…:** horas del día, cuentas por tanda (1-50, 25 por defecto), todas las activas o solo favoritas, *Lanzar una tanda ahora*. Apagado hasta que lo actives.
+* Cada tanda coge las cuentas que llevan más tiempo sin escanear, abre Chrome, escanea, crea el lote y lo ejecuta sin preguntar (las que fallan se saltan).
+* Se desactiva solo si el escaneo se aborta (429, sesión, checkpoint, 🛑) o si Chrome no responde en 2 tandas seguidas. Deja una nota con el motivo.
+
+### Archivos
+* Nuevos: `chrome_scan/schedule.py`, `gui/chrome_scan/schedule_dialog.py`, `tests/chrome_scan/test_schedule.py`.
+* Modificados: `gui/chrome_scan/scan_dialog.py`, `gui/shell/app.py`, `gui/chrome/menubar.py`, textos es/en.
+
+### Pruebas
+* `python -m pytest -q`: 1396 pasan. En una primera pasada falló la prueba de tiempos de `test_file_watcher` y se omitieron 16; al repetir no hubo ni fallos ni omisiones.
+* **Sin probar:** Chrome real, `inst1`, la app abierta durante horas, la ventana a ratón y los avisos que pueda sacar la ejecución del lote sin nadie delante.
+
 ## v5.51.0 - Chrome conecta solo y un fallo no detiene la cadena (feat-gui-76)
 
 Fecha: 2026-12-22 · Rama: `master`

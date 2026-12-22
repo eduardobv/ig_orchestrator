@@ -147,6 +147,7 @@ from ig_orchestrator.gui.catalog.panel import CatalogPanelMixin
 from ig_orchestrator.gui.chrome_scan.mixin import ChromeScanMixin
 from ig_orchestrator.gui.chrome_scan.scan_mode import ScanModeMixin
 from ig_orchestrator.gui.chrome.menubar import MenubarMixin
+from ig_orchestrator.gui.chrome_scan.schedule_dialog import ScanScheduleMixin
 from ig_orchestrator.gui.library.media_viewer_actions import MediaViewerMixin
 from ig_orchestrator.gui.chrome.statusbar import StatusBarMixin
 from ig_orchestrator.gui.chrome.toolbar import ToolbarMixin
@@ -207,6 +208,7 @@ def launch_gui(
 class InstagramOrchestratorApp(
     CatalogPanelMixin,
     ChromeScanMixin,
+    ScanScheduleMixin,
     ScanModeMixin,
     EditorPanelMixin,
     BatchAccountsPanelMixin,
@@ -363,6 +365,7 @@ class InstagramOrchestratorApp(
         self._update_batch_context()
         self.root.after(600, self._fsops_startup)
         self.root.after(1500, self._auto_discards)
+        self.root.after(5000, self._schedule_tick)  # feat-gui-77
 
 
     def _easy_mode_on(self) -> bool:

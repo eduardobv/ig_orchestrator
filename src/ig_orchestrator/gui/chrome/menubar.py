@@ -251,6 +251,7 @@ class MenubarMixin:
             label=t("chrome.menu_favorites"), command=lambda: self._chrome_scan_prepare(favorites=True)
         )
         scan_menu.add_command(label=t("chrome.saved_menu"), command=self._chrome_scan_saved)
+        scan_menu.add_command(label=t("sch.menu"), command=self._schedule_open)
         scan_menu.add_separator()
         scan_menu.add_command(label=t("feed.menu"), command=self._chrome_feed_open)
         scan_menu.add_command(label=t("fr.menu"), command=self._chrome_feed_report_open)

@@ -15,7 +15,7 @@ import queue
 import sqlite3
 import threading
 import tkinter as tk
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from tkinter import ttk
 from typing import Any
@@ -351,6 +351,11 @@ class ChromeScanDialog:
         self.connected = False
         self.auto_run = False  # the flow of the run going on (fixed when it starts)
         self.run_sent: set[str] = set()
+        # read by the scheduled scan (feat-gui-77)
+        self.last_event_at: datetime | None = None
+        self.outcome: str | None = None  # how the automatic flow ended; None: it never got there
+        self.scan_aborted: str | None = None
+        self.stopped_here = False  # «Desconectar» pressed: not a Chrome failure
         self.delete_button = ttk.Button(bottom, command=self.mark_deleted)  # packed when there is something to mark
         self.close_button = ttk.Button(bottom, text=t("chrome.close"), command=self.on_close)
         self.close_button.pack(side=tk.RIGHT)
@@ -763,6 +768,7 @@ class ChromeScanDialog:
         try:
             while True:
                 event = bridge.events.get_nowait()
+                self.last_event_at = datetime.now()
                 if event.kind == EVENT_CONNECTED:
                     self.connected = True
                     self.say(t("chrome.bridge_connected"), INFO)
@@ -819,6 +825,7 @@ class ChromeScanDialog:
 
     def disconnect(self) -> None:
         if self.running:
+            self.stopped_here = True
             self.end_bridge(aborted="gui_stop")
             self.say(t("chrome.disconnected"), WARN)
 
@@ -884,13 +891,15 @@ class ChromeScanDialog:
 
     # ------------------------------------------------------------- automatic flow (feat-gui-58)
     def auto_stop(self, key: str, **params: object) -> None:
-        self.say(t("chrome.auto_stop", reason=t(key, **params)), BAD)
+        self.outcome = t("chrome.auto_stop", reason=t(key, **params))
+        self.say(self.outcome, BAD)
 
     def auto_continue(self, aborted: str | None, new_urls: int) -> None:
         """After the scan: every account OK -> new batch -> run it. Any problem stops the flow,
         except accounts that failed when the user asked to go on without them (feat-gui-76)."""
 
         if aborted:
+            self.scan_aborted = aborted
             return self.auto_stop("chrome.auto_stop_aborted", reason=aborted)
         failed = auto_flow_failures(self.rows, self.run_sent)
         if failed:
@@ -915,7 +924,8 @@ class ChromeScanDialog:
             self.app._load_persisted_draft(batch_id, load_batch_draft(self.connection, batch_id))
         except (ValueError, sqlite3.Error) as exc:
             return self.auto_stop("chrome.auto_stop_batch", error=str(exc))
-        self.app._write_console(t("chrome.auto_running_log", name=name) + "\n")
+        self.outcome = t("chrome.auto_running_log", name=name)
+        self.app._write_console(self.outcome + "\n")
         self.on_close()
         self.app._start_batch(batch_id)
 
