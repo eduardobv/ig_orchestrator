@@ -10,6 +10,9 @@ from datetime import datetime
 
 PHOTO_VIDEO_EXT = (".jpg", ".jpeg", ".mp4")
 FILENAME_MANUAL_RE = re.compile(r"^(\d{10,})\.(jpg|jpeg|mp4)$", re.IGNORECASE)
+# Named only by media id, whatever the extension: none of these reaches the library unasked. Wider than
+# FILENAME_MANUAL_RE (what the renamer can rename) on purpose: ``{id}.webp`` or ``.mov`` are held too.
+ID_ONLY_RE = re.compile(r"^\d{10,}\.[A-Za-z0-9]+$")
 FILENAME_CONSULT_RE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}) (\d{10,})_(\d+)(.*)\.(jpg|jpeg|mp4)$", re.IGNORECASE
 )

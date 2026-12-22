@@ -47,7 +47,7 @@ from ig_orchestrator.renaming.planner import (
     process_folder_tree,
     process_renew_tree,
 )
-from ig_orchestrator.renaming.files import FILENAME_MANUAL_RE
+from ig_orchestrator.renaming.files import FILENAME_MANUAL_RE, ID_ONLY_RE
 from ig_orchestrator.renaming.owner_id import owner_id_problem
 from ig_orchestrator.renaming.timeline import TimelineContext
 
@@ -209,9 +209,18 @@ def leftover_id_files(manual_path: str, renamed_old: set[str]) -> list[str]:
     for current, _dirs, names in os.walk(manual_path):
         for name in names:
             path = os.path.join(current, name)
-            if FILENAME_MANUAL_RE.match(name) and os.path.normcase(os.path.normpath(path)) not in skip:
+            if ID_ONLY_RE.match(name) and os.path.normcase(os.path.normpath(path)) not in skip:
                 found.append(path)
     return found
+
+
+def _unsupported_hint(left: list[str]) -> str:
+    """Why some of them cannot be renamed, and what to do about it."""
+
+    count = sum(not FILENAME_MANUAL_RE.match(os.path.basename(path)) for path in left)
+    if not count:
+        return ""
+    return f" ({count} con extension que el renombrador no admite: conviertelos o cambiala en el visor)"
 
 
 def resolve_account_folder(configured: str, username: str) -> str:
@@ -339,6 +348,7 @@ class RenameService:
         if left:
             plan.blockers.append(
                 f"{len(left)} ficheros con media id quedarian sin renombrar y no deben pasar a la biblioteca sin tu permiso"
+                + _unsupported_hint(left)
             )
         if any("_unknown_manual" in os.path.basename(a.new) for a in plan.tree.actions if a.kind == "RENAME"):
             plan.blockers.append("Hay ficheros sin Owner Id conocido: se llamarian *_unknown_manual")
@@ -483,7 +493,8 @@ class RenameService:
             outcome.detail += " (la carpeta no se movio)"
         elif leftovers:  # rule: no file with a media id reaches the library without the user's consent
             outcome.status = "NEEDS_DECISION"
-            outcome.detail = f"{len(leftovers)} ficheros con media id sin renombrar: la carpeta no se movio"
+            outcome.detail = (f"{len(leftovers)} ficheros con media id sin renombrar: la carpeta no se movio"
+                              + _unsupported_hint(leftovers))
             outcome.warnings.append(outcome.detail)
         elif job.move_renamed and job.destination == "staging":
             self._stage(plan, outcome)

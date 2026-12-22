@@ -453,7 +453,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 
 * Un fichero (varios, más abajo): `F2`, clic derecho → **Renombrar…** o el botón **✏ Renombrar**. En **Cambiar extensión ▸** hay `.jpeg` y `.jpg` (fotos), `.mp4` (vídeos) y **Otra…**.
 * El diálogo enseña `nombre actual → nombre nuevo` y los avisos antes de aceptar. **Cambiar la extensión no convierte el contenido** (un `.webp` llamado `.jpeg` sigue siendo WEBP, y el diálogo lo dice).
-* Avisa si el fichero deja de llamarse `{id}.jpg/jpeg/mp4` (deja de estar retenido antes de pasar a `G:`), si deja de cumplir `AAAA-MM-DD HH.MM.SS id_owner.ext`, si se pierde el media id (puede volver a descargarse) o si la extensión no la admite la app.
+* Avisa si el fichero deja de llamarse `{id}.ext` (deja de estar retenido antes de pasar a `G:`), si deja de cumplir `AAAA-MM-DD HH.MM.SS id_owner.ext`, si se pierde el media id (puede volver a descargarse) o si la extensión no la admite la app.
 * Nunca sobrescribe: en Descargas, si el nombre existe no se renombra; en la biblioteca se añade ` (1)` y lo dice antes.
 * No renombra: ficheros cambiados hace menos de 30 s o `.part`, la raíz de Descargas durante una ejecución, la biblioteca mientras la app mueve ficheros, ni desde la vista de Duplicados.
 * `Ctrl+Z` deshace (solo en la sesión). Cada cambio queda anotado en `.trash\ops` (biblioteca) o `.visor_ops` (junto a Descargas).

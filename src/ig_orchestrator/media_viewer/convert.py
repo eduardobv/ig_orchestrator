@@ -17,11 +17,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ig_orchestrator.media_viewer.file_ops import (CONTENT, EXISTS, GATED, GONE, IN_USE, SUFFIXED, Batch,
+from ig_orchestrator.media_viewer.file_ops import (CONTENT, EXISTS, GONE, IN_USE, SUFFIXED, Batch,
                                                    FileRenamer, RenameError, Renamed, content_of)
 from ig_orchestrator.media_viewer.files import Entry, file_extension, file_kind, media_id_of, path_key
 from ig_orchestrator.media_viewer.trash import MANIFEST, TrashService
-from ig_orchestrator.renaming.files import FILENAME_MANUAL_RE
 
 # why a file is not converted
 ALREADY, ANIMATED, NOT_MEDIA, NO_FFMPEG = "already", "animated", "not_media", "no_ffmpeg"
@@ -137,9 +136,6 @@ class Converter:
                 target = source.with_name(f"{source.stem} ({number}).{ending}")
                 number += 1
             warnings.append(SUFFIXED)
-        if not self.renamer.library and FILENAME_MANUAL_RE.match(target.name) \
-                and not FILENAME_MANUAL_RE.match(source.name):
-            warnings.append(GATED)
         account = self.renamer.account_of(source) if self.renamer.library else None
         return ConvertPlan(source, target, kind, (), tuple(warnings), _stamp(source),
                            account[0] if account else None)

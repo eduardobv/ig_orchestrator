@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.44.1 - fix: la retención antes de la biblioteca ve `{id}` con cualquier extensión (feat-run-43)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Corregido
+* Un `{id}.webp`, `{id}.mov` (o cualquier extensión que no sea `jpg`, `jpeg`, `mp4`) llegaba a la biblioteca o al almacén sin renombrar y sin preguntar. Una carpeta con solo esos ficheros se movía entera (`NO_FILES`, `moved=True`, reproducido en test).
+* Ahora se retienen como los demás: la carpeta no se mueve (`NEEDS_DECISION`) salvo «solo mover», y el aviso dice cuántos tienen una extensión que el renombrador no admite (se convierten o se cambia en el visor).
+* Visor: los avisos de retención de Renombrar y Convertir siguen la misma regla.
+
+### Cambia en el uso
+* Una cuenta con alguno de esos ficheros ya no se renombra hasta que los conviertas o elijas «solo mover» (antes se renombraba el resto y los otros viajaban con la carpeta).
+* Las carpetas que ya estaban **pendientes de mover** (biblioteca desconectada) no se vuelven a comprobar.
+* Lo que ya llegó antes a la biblioteca no se toca.
+
+### Pruebas
+* `python -m pytest -q`: 1348 pasan, 1 omitida (Tk sin pantalla). Sin probar en `G:` real.
+
 ## v5.44.0 - Mover ficheros entre carpetas desde el visor (feat-uc2-48)
 
 Fecha: 2026-12-22 · Rama: `master`

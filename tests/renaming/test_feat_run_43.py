@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from ig_orchestrator.library.fsops import FsOperationService
 from ig_orchestrator.renaming import RenameJob
 from ig_orchestrator.renaming.suggest import media_id_datetime, suggest_start_date
@@ -127,3 +129,41 @@ def test_user_accepting_move_only_is_the_only_way_id_files_reach_the_library(env
     job.move_only_usernames = ("bob",)
     result = service.run(preview)
     assert result.accounts[0].moved and names(bob) == [raw(2)]
+
+
+# -- fix v5.44.1: the gate sees ``{id}`` with any extension, not only what the renamer takes ----
+
+def _with(conn, lib, downloads, username: str, extensions: tuple[str, ...]) -> Path:
+    folder = _register(conn, lib, username)
+    (downloads / username).mkdir()
+    for i, ext in enumerate(extensions):
+        (downloads / username / raw(2 + i, 0, ext)).write_bytes(b"d")
+    _only(downloads, username)
+    return folder
+
+
+@pytest.mark.parametrize("extension", ["webp", "mov", "jfif", "PNG"])
+def test_id_files_the_renamer_does_not_take_are_held_too(env, extension: str) -> None:
+    service, conn, lib, downloads = env
+    bob = _with(conn, lib, downloads, "bob", ("jpg", extension))
+    job = RenameJob(str(downloads), NOWSTR, folder_start_dates={"bob": {"": "2025-01-01"}})
+
+    preview = service.preview(job, seed=1, now=NOW)
+    assert any("1 ficheros" in b and "extension" in b for b in preview.accounts[0].blockers)
+    result = service.run(preview)
+
+    assert not result.accounts[0].moved and names(bob) == []
+    assert len(names(downloads / "bob")) == 2
+
+
+def test_a_folder_with_only_those_files_never_moves_unasked_but_can_be_allowed(env) -> None:
+    service, conn, lib, downloads = env
+    bob = _with(conn, lib, downloads, "bob", ("webp", "mov"))
+    job = RenameJob(str(downloads), NOWSTR)
+
+    preview = service.preview(job, seed=1, now=NOW)
+    assert not service.run(preview).accounts[0].moved and names(bob) == []
+
+    job.move_only_usernames = ("bob",)
+    assert service.run(service.preview(job, seed=1, now=NOW)).accounts[0].moved
+    assert len(names(bob)) == 2

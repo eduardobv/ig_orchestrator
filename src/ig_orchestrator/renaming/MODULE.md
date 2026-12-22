@@ -30,7 +30,7 @@ Renombrado integrado de descargas (port de `ManualRenameFiles --newRename`). Sin
 Por carpeta (cuenta, `reels`, `story`, `highlights`) del destino:
 - **Caso 2** (hay ficheros con fecha en el nombre y también solo-id): los solo-id de la biblioteca se renombran **en sitio**, intercalados con los descargados por orden de media id (`DiskConsultProvider.raw_items`); solo avisa, no bloquea.
 - **Casos 1 y 3** (ningún fichero con fecha, con o sin solo-id; o la subcarpeta no existe): la carpeta queda **pendiente** (`TreeResult.pending`, `PendingFolder`) con fecha sugerida (`suggest.py`: el media id lleva la hora de creación, `id >> 23` ms desde 2011-08-24; si no, la fecha del fichero). Con `RenameJob.folder_start_dates[{usuario}][{rel}]` la carpeta se trata como nueva desde esa fecha usando el Owner Id del catálogo (`FolderPolicy`).
-- Salvaguarda: `leftover_id_files` — si tras renombrar quedan solo-id en lo descargado y el usuario no aceptó «solo mover», la cuenta no se mueve (`NEEDS_DECISION`).
+- Salvaguarda: `leftover_id_files` — si tras renombrar quedan solo-id en lo descargado (`ID_ONLY_RE`: `{id}` con **cualquier** extensión, no solo las que renombra; v5.44.1) y el usuario no aceptó «solo mover», la cuenta no se mueve (`NEEDS_DECISION`).
 - Mensajes con el nombre de la cuenta/subcarpeta en vez de `'.'`, y diagnóstico de por qué la referencia parece vacía (`DiskConsultProvider.diagnose`).
 
 ## Sin biblioteca (feat 10)

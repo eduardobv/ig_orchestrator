@@ -73,9 +73,10 @@ def test_change_of_case_only(tmp_path) -> None:
 
 @pytest.mark.parametrize("old, new, expected", [
     (NAME, "playa.jpg", {ops.UNGATED, ops.MEDIA_ID}),
-    (f"{ID}.webp", f"{ID}.jpeg", {ops.GATED}),
-    (f"{ID}.webp", "x.webp", {ops.NOT_ID, ops.MEDIA_ID}),
-    (NAME, f"{ID}.png", {ops.UNGATED, ops.NOT_RENAMER, ops.CONTENT}),
+    (f"{ID}.webp", f"{ID}.jpeg", set()),  # held before and after
+    (f"{ID}.webp", "x.webp", {ops.UNGATED, ops.MEDIA_ID}),
+    (NAME, f"{ID}.png", {ops.NOT_RENAMER, ops.CONTENT}),
+    ("playa.jpg", NAME, {ops.GATED}),
 ])
 def test_download_warnings(tmp_path, old, new, expected) -> None:
     renamer = _renamer(tmp_path)

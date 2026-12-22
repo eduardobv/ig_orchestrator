@@ -62,7 +62,7 @@ def test_image_to_jpeg_keeps_date_and_original_and_undoes(tmp_path) -> None:
     source = _image(converter.renamer.root / "ana" / f"{ID}.webp", "RGBA")
     data, mtime = source.read_bytes(), source.stat().st_mtime_ns
     [plan] = converter.plan([source])
-    assert plan.can_run and plan.warnings == (conv.ALPHA, ops.GATED)
+    assert plan.can_run and plan.warnings == (conv.ALPHA,)
 
     operation = _convert(converter, [plan])
     target = source.with_suffix(".jpeg")
@@ -126,7 +126,9 @@ def test_damaged_file_changed_source_and_cancel_leave_everything(tmp_path) -> No
     with pytest.raises(conv.Cancelled):
         converter.produce(good_plan, operation, 2, cancelled=lambda: True)
     product = converter.produce(good_plan, operation, 2)
-    _image(good)  # written again after the preview
+    # written again after the preview: another date, set on purpose (two «an hour ago» can be equal)
+    stamp = good.stat().st_mtime - 60
+    os.utime(good, (stamp, stamp))
     with pytest.raises(ops.RenameError) as error:
         converter.commit(good_plan, operation, product)
     assert error.value.code == conv.CHANGED and good.exists() and not product.file.exists()

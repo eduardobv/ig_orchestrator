@@ -21,7 +21,7 @@ from ig_orchestrator.library.filenames import parse_instagram_filename
 from ig_orchestrator.library.fsops_plan import validate_name
 from ig_orchestrator.media_viewer.files import file_extension, file_kind, media_id_of, path_key
 from ig_orchestrator.media_viewer.trash import MANIFEST, PARTIAL_EXTENSIONS
-from ig_orchestrator.renaming.files import FILENAME_MANUAL_RE, PHOTO_VIDEO_EXT
+from ig_orchestrator.renaming.files import ID_ONLY_RE, PHOTO_VIDEO_EXT
 
 DOWNLOADS_JOURNAL = ".visor_ops"  # next to the download folder
 LIBRARY_JOURNAL = Path(".trash") / "ops"  # inside the library, same disk
@@ -32,7 +32,7 @@ OUTSIDE, MISSING, FOLDER, BUSY = "outside", "missing", "folder", "busy"
 PROTECTED, WRITING, IN_USE = "protected", "writing", "in_use"
 INVALID, NO_CHANGE, EXISTS, GONE = "invalid", "no_change", "exists", "gone"
 # what the user should know before accepting
-SUFFIXED, UNGATED, GATED, NOT_ID = "suffixed", "ungated", "gated", "not_id"
+SUFFIXED, UNGATED, GATED = "suffixed", "ungated", "gated"
 NOT_LIBRARY, MEDIA_ID, NOT_RENAMER, NOT_INDEXED = "not_library", "media_id", "not_renamer", "not_indexed"
 CONTENT = "content"
 # why a pattern gives no name
@@ -260,12 +260,9 @@ class FileRenamer:
             if parse_instagram_filename(old) and not parse_instagram_filename(new):
                 found.append(NOT_LIBRARY)
         else:
-            was_id, is_id = (media and Path(n).stem.isdigit() and media_id_of(n) for n in (old, new))
-            if FILENAME_MANUAL_RE.match(old) and not FILENAME_MANUAL_RE.match(new):
-                found.append(UNGATED)  # also ``{id}.png``: the gate only knows jpg, jpeg and mp4
-            elif was_id and not is_id:
-                found.append(NOT_ID)
-            if FILENAME_MANUAL_RE.match(new) and not FILENAME_MANUAL_RE.match(old):
+            if ID_ONLY_RE.match(old) and not ID_ONLY_RE.match(new):
+                found.append(UNGATED)
+            if ID_ONLY_RE.match(new) and not ID_ONLY_RE.match(old):
                 found.append(GATED)
         if media_id_of(old) and media_id_of(old) != media_id_of(new):
             found.append(MEDIA_ID)
