@@ -418,7 +418,7 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 | Centro | Miniaturas (tamaño con el deslizador o **Ctrl+rueda**) o **Detalles** (columnas ordenables). *Ordenar* por antigüedad, nombre o tamaño; *Filtro* fotos / vídeos / otros; buscador; **Ver todo junto** reúne raíz, `reels`, `story` y `highlights` con etiqueta de origen. |
 | Derecha | Vista previa y datos (fecha, tamaño, medidas, duración, media id, ruta). Se oculta con el botón *Vista previa*. |
 | Vista grande | Doble clic o **Enter**. **←/→** anterior y siguiente, **Espacio** reproducir/pausar, **F** pantalla completa, rueda para zoom y arrastrar (fotos), **Esc** volver. |
-| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Renombrar…* (`F2`), *Cambiar extensión ▸*, *Convertir…*, *Eliminar*. Carpeta: *Abrir*, *Mostrar solo ▸*, *Duplicados ▸*, *Nueva carpeta…* (solo carpetas de la biblioteca que no son una cuenta), *Mover a…* (cuentas y carpetas de la biblioteca, salvo las categorías de primer nivel), *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
+| Clic derecho | Fichero: *Ver*, *Pantalla completa*, *Copiar ▸* (nombre, ruta, media id), *Abrir en el Explorador*, *Mover a…*, *Renombrar…* (`F2`), *Cambiar extensión ▸*, *Convertir…*, *Eliminar*. Carpeta: *Abrir*, *Mostrar solo ▸*, *Duplicados ▸*, *Nueva carpeta…* (solo carpetas de la biblioteca que no son una cuenta), *Mover a…* (cuentas y carpetas de la biblioteca, salvo las categorías de primer nivel), *Copiar ruta*, *Abrir en el Explorador*, *Eliminar*. |
 | Teclas | **Retroceso** sube, **F5** actualiza, **Ctrl+A** todo, **Ctrl+I** invierte la selección, 🌙 tema oscuro. |
 | Borrar | Botón **Eliminar**, **Supr**, clic derecho o el botón de la vista grande (ahí pasa al siguiente). **Seleccionar** pone casillas: cada clic marca o desmarca. **Ctrl+Z** deshace el último borrado de la sesión. |
 | 🎞 Mostrar solo | **Storys / reels / posts / highlights** de todas las cuentas de debajo, juntos y con la etiqueta de la cuenta. Actúa sobre las carpetas seleccionadas; si no hay, sobre la que estás viendo (también por clic derecho en una carpeta). *Posts* es lo que no está en `reels`, `story` ni `highlights`. *Ordenar ▸ Cuenta* y el buscador funcionan por cuenta. Se sale con el árbol, la ruta superior o **Retroceso**. |
@@ -474,6 +474,14 @@ Lista del almacén: ficheros, tamaño, destino (*Nueva*, *Fusionar*, *Conflicto*
 * La vista previa dice qué se omite: ya está en ese formato, imagen animada, falta `ffmpeg`, nombre ocupado (en la biblioteca lleva sufijo). La transparencia queda sobre blanco.
 * El **original va a la papelera** del visor y el nuevo conserva la fecha del fichero. `Ctrl+Z` devuelve el original. **Vaciar** la papelera borra los originales y entonces ya no se puede deshacer.
 * Mientras convierte hay barra de progreso y **Cancelar**: lo ya convertido se queda (se puede deshacer) y lo que estaba a medias se descarta.
+
+**Mover ficheros** (v5.44.0)
+
+* Selecciona uno o varios ficheros → clic derecho → **Mover a…** o botón **📂 Mover…**. Elige la carpeta (con buscador) y, si quieres, `reels`, `story` o `highlights`; debajo se ve la vista previa. También puedes **arrastrarlos** sobre una carpeta o cuenta del árbol: se abre la misma vista previa.
+* Solo dentro del mismo árbol: de Descargas a Descargas o de la biblioteca a la biblioteca. En la biblioteca, el destino es una cuenta o una de sus tres subcarpetas.
+* Los nombres no cambian. Si ya existe: en Descargas se omite; en la biblioteca lleva ` (1)`.
+* La vista previa avisa al **pasar a otra cuenta** (la de origen puede volver a descargarlo) y dice qué **carpetas quedarán vacías** y se eliminarán (y la ficha, si la cuenta no está en ningún lote).
+* `Ctrl+Z` devuelve los ficheros, las carpetas y la ficha.
 
 **Duplicados** (v5.33.0)
 

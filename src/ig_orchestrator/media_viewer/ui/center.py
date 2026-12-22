@@ -129,10 +129,10 @@ class EntryModel(QAbstractTableModel):
         return self._row_by_key.get(key, -1)
 
     def flags(self, index):
-        """Only folders (accounts and groups) are dragged, to be dropped on the tree."""
+        """Folders and files are dragged, to be dropped on the tree."""
 
         flags = super().flags(index) & ~Qt.ItemFlag.ItemIsDropEnabled
-        if index.isValid() and index.row() < len(self.rows) and self.rows[index.row()].is_dir:
+        if index.isValid() and index.row() < len(self.rows):
             return flags | Qt.ItemFlag.ItemIsDragEnabled
         return flags & ~Qt.ItemFlag.ItemIsDragEnabled
 
@@ -141,7 +141,7 @@ class EntryModel(QAbstractTableModel):
 
     def mimeData(self, indexes):
         rows = sorted({i.row() for i in indexes if i.isValid() and i.row() < len(self.rows)})
-        return encode([self.rows[r].path for r in rows if self.rows[r].is_dir])
+        return encode([self.rows[r].path for r in rows])
 
     def rowCount(self, parent=QModelIndex()) -> int:
         return 0 if parent.isValid() else len(self.rows)

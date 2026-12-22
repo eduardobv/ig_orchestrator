@@ -140,7 +140,7 @@ def content_of(path: Path) -> str:
     return ""
 
 
-def _move(source: Path, target: Path) -> None:
+def move_file(source: Path, target: Path) -> None:
     """Rename, retrying while a thumbnail is still reading the file. Never overwrites."""
 
     for attempt in range(5):
@@ -333,7 +333,7 @@ class FileRenamer:
         moved: list[dict] = []
         for plan, item in zip(ready, items):
             try:
-                _move(plan.source, plan.target)
+                move_file(plan.source, plan.target)
             except OSError as exc:
                 failed.append((plan.source.name, EXISTS if isinstance(exc, FileExistsError) else IN_USE))
                 continue
@@ -381,7 +381,7 @@ class FileRenamer:
             account = self.account_of(current) if self.library and not reason else None
             if not reason:
                 try:
-                    _move(current, previous)
+                    move_file(current, previous)
                 except OSError:
                     reason = IN_USE
             if reason:

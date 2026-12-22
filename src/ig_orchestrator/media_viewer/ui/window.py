@@ -23,7 +23,8 @@ from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_un
 from ig_orchestrator.media_viewer.content import HashStore
 from ig_orchestrator.media_viewer.convert import Converter
 from ig_orchestrator.media_viewer.duplicates import CONTENT, CRITERIA, MARKABLE, Finder, review
-from ig_orchestrator.media_viewer.file_ops import (DOWNLOADS_JOURNAL, LIBRARY_JOURNAL, FileRenamer,
+from ig_orchestrator.media_viewer.file_move import FileMover
+from ig_orchestrator.media_viewer.file_ops import (DOWNLOADS_JOURNAL, GONE, LIBRARY_JOURNAL, FileRenamer,
                                                    RenameError)
 from ig_orchestrator.media_viewer.files import Entry, list_folder, path_key
 from ig_orchestrator.media_viewer.library import (SECTIONS, hidden_keys, is_hidden, library_root,
@@ -43,6 +44,7 @@ from ig_orchestrator.media_viewer.ui.large import LargeView
 from ig_orchestrator.media_viewer.ui.folder_picker import pick_destination
 from ig_orchestrator.media_viewer.ui.plan_dialog import confirm as confirm_plan
 from ig_orchestrator.media_viewer.ui.loading import Loader, Thumbnails
+from ig_orchestrator.media_viewer.ui.move_dialog import ask_move
 from ig_orchestrator.media_viewer.ui.panels import PATH_ROLE, FolderTree, Preview
 from ig_orchestrator.media_viewer.ui.reindex import Reindexer
 from ig_orchestrator.media_viewer.ui.rename_dialog import ask_rename
@@ -59,6 +61,7 @@ FOLDER_REF = "dir:"  # an undo step: empty library folders removed
 MOVE_REF = "mv:"  # an undo step: a disk operation of the library (new folder, move)
 RENAME_REF = "fr:"  # an undo step: a renamed file, "fr:<d|l>/<operation>"
 CONVERT_REF = "cv:"  # an undo step: converted files, "cv:<d|l>/<operation>"
+FILES_REF = "mf:"  # an undo step: moved files, "mf:<d|l>/<operation>"
 
 
 class ViewerWindow(QMainWindow):
@@ -1091,7 +1094,7 @@ class ViewerWindow(QMainWindow):
             text = " · ".join(p for p in (text, self._summary) if p)
         self.status.setText(text)
         self.delete_button.setEnabled(self.deletable(chosen))
-        self.move_button.setEnabled(self.library_selection_movable(chosen))
+        self.move_button.setEnabled(self.renamable(chosen) or self.library_selection_movable(chosen))
         self.rename_button.setEnabled(self.renamable(chosen))
         index = self.current_view().currentIndex()
         entry = self.model.rows[index.row()] if 0 <= index.row() < len(self.model.rows) else None
@@ -1408,6 +1411,9 @@ class ViewerWindow(QMainWindow):
         if renames := [r.removeprefix(RENAME_REF) for r in refs if r.startswith(RENAME_REF)]:
             self._undo_renames(renames)
             return
+        if files := [r.removeprefix(FILES_REF) for r in refs if r.startswith(FILES_REF)]:
+            self._undo_files(files)
+            return
         if conversions := [r.removeprefix(CONVERT_REF) for r in refs if r.startswith(CONVERT_REF)]:
             self._undo_conversions(conversions)
             return
@@ -1678,6 +1684,122 @@ class ViewerWindow(QMainWindow):
                                reason=t(f"viewer.convert.block.{code}")))
             self.toast(" · ".join(parts))
 
+    # -- move files (feat-uc2-48) ------------------------------------------------
+    def _mover_of(self, tag: str) -> FileMover:
+        return FileMover(self.renamers[tag], self.trash if tag == "d" else self.library_trash)
+
+    def _move_choices(self, tag: str) -> list[tuple[str, Path, bool]]:
+        """``(label, folder, has media sub-folders)`` offered as destination."""
+
+        if tag == "l":
+            found = [(os.path.relpath(folder, self.library), folder, True)
+                     for _, _, folder in self.library_trash._accounts.values()]
+            return sorted(found, key=lambda item: item[0].casefold())
+        try:
+            folders = [p for p in self.root.iterdir() if p.is_dir() and p.name.lower() not in SUBFOLDERS]
+        except OSError:
+            folders = []
+        return [(t("viewer.movefiles.downloads_root"), self.root, False),
+                *((p.name, p, True) for p in sorted(folders, key=lambda p: p.name.casefold()))]
+
+    def _move_notes(self, tag: str, mover: FileMover, plans: list) -> list[str]:
+        """What happens to the folders left without files."""
+
+        lines = []
+        if emptied := mover.emptied(plans):
+            names = [f"  {os.path.relpath(p, mover.root)}" for p in emptied]
+            lines.append(t("viewer.delete.will_prune", count=len(names)) + "\n" + self._short(names))
+        if tag == "l":
+            self.library_trash.load_accounts()
+            folders = {name: folder for _, name, folder in self.library_trash._accounts.values()}
+            keys = {path_key(f) for f in emptied}
+            prunes = self.library_trash.preview_prunes([Entry(p.source) for p in plans if p.can_run])
+            lines += self._card_lines([p for p in prunes if path_key(folders[p.username]) in keys])
+        return lines
+
+    def move_files(self, entries: list[Entry], destination: Path | None = None) -> None:
+        if not self.renamable(entries):
+            return
+        tag, _ = self._renamer_of(entries[0])
+        mover = self._mover_of(tag)
+        paths = [e.path for e in entries]
+
+        def relative(path: Path) -> str:
+            text = os.path.relpath(path, mover.root)
+            return t("viewer.movefiles.downloads_root") if text == "." else text
+
+        plans = ask_move(len(paths), lambda folder: mover.plan(paths, folder),
+                         lambda plans: self._move_notes(tag, mover, plans),
+                         [] if destination else self._move_choices(tag), destination, relative, self)
+        if not plans:
+            return
+        self._free_files()
+        self.preview.show_entry(None)
+        try:
+            with self._busy(t("viewer.movefiles.working", count=len(plans))):
+                moved = mover.execute(plans)
+        except RenameError as exc:
+            self.toast(t("viewer.movefiles.failed", reason=t(f"viewer.movefiles.block.{exc.code}")))
+            self._on_selection()
+            return
+        if moved.done:
+            self._undo.append([f"{FILES_REF}{tag}/{moved.operation}"])
+        self._after_files(tag, moved)
+        self.toast(self._files_message("viewer.movefiles.done", moved))
+
+    def _files_message(self, key: str, moved) -> str:
+        parts = [t(key, count=len(moved.done))] if moved.done else []
+        if moved.pruned:
+            parts.append(t("viewer.delete.pruned", count=len(moved.pruned)))
+        if moved.failed:
+            name, code = moved.failed[0]
+            parts.append(t("viewer.movefiles.left", count=len(moved.failed), name=name,
+                           reason=t(f"viewer.movefiles.block.{code}")))
+        if moved.warnings:
+            parts.append(t("viewer.delete.folder_failed", error=moved.warnings[0]))
+        return " · ".join(parts)
+
+    def _after_files(self, tag: str, moved) -> None:
+        """Hashes, index, tree and the list on screen follow the files."""
+
+        if not moved.done:
+            self._on_selection()
+            return
+        self._forget_paths([p for item in moved.done for p in (item.source, item.target)])
+        if moved.accounts:
+            self.reindexer.schedule(set(moved.accounts))
+        self.preview.entry = None
+        self._drop_from_view([item.source for item in moved.done] + list(moved.pruned), None)
+        if tag == "l":
+            self._after_folders()
+        if self.category:
+            self._show_again()
+        elif tag == "d":
+            self.refresh()
+        elif not section_of(self.folder) and self.folder.is_dir():
+            self._list(keep=True)
+
+    def _undo_files(self, refs: list[str]) -> None:
+        for ref in reversed(refs):
+            tag, _, operation = ref.partition("/")
+            if tag not in self.renamers:
+                continue
+            if tag == "l":
+                self.library_trash.load_accounts()
+            self._free_files()
+            self.preview.show_entry(None)
+            try:
+                moved = self._mover_of(tag).undo(operation)
+            except RenameError as exc:
+                if exc.code != GONE:  # nothing was touched: Ctrl+Z tries again
+                    self._undo.append([FILES_REF + ref])
+                self.toast(t("viewer.movefiles.failed", reason=t(f"viewer.movefiles.block.{exc.code}")))
+                continue
+            if moved.left:
+                self._undo.append([FILES_REF + ref])
+            self._after_files(tag, moved)
+            self.toast(self._files_message("viewer.movefiles.undone", moved))
+
     # -- create and move folders (feat-uc2-42) --------------------------------
     def _mover_error(self, error: MoveError) -> None:
         text = t(f"viewer.move.reason.{error.code}", detail=error.detail)
@@ -1768,7 +1890,11 @@ class ViewerWindow(QMainWindow):
         self.move_many([Path(path)])
 
     def move_selected(self) -> None:
-        self.move_many([e.path for e in self.selected()])
+        chosen = self.selected()
+        if self.renamable(chosen):
+            self.move_files(chosen)
+        else:
+            self.move_many([e.path for e in chosen])
 
     def library_selection_movable(self, entries: list[Entry]) -> bool:
         """Cheap check for the button: folders of the library. ``move_many`` checks the catalog."""
@@ -1812,15 +1938,28 @@ class ViewerWindow(QMainWindow):
         self.toast(" · ".join((t("viewer.move.moved", name=name), t("viewer.delete.undo_hint"))))
         self._after_operation()
 
-    def drop_target_ok(self, path: Path) -> bool:
-        """Can something be dropped on this folder of the tree? (library folders of the catalog)"""
+    def drop_target_ok(self, path: Path, dragged: list[Path] | None = None) -> bool:
+        """Can ``dragged`` be dropped on this folder of the tree? Folders: library folders of the
+        catalog; files: a folder of their tree that can hold them."""
 
+        if dragged and all(p.is_file() for p in dragged):
+            if section_of(path) or all(path_key(p.parent) == path_key(path) for p in dragged):
+                return False
+            tag = "d" if self.in_downloads(path) else "l"
+            if tag not in self.renamers or any(self.in_downloads(p) != (tag == "d") for p in dragged):
+                return False
+            if tag == "l":
+                self.library_trash.load_accounts()
+            return not self._mover_of(tag).destination_problem(path)
         return (self.mover is not None and not section_of(path) and not self.in_downloads(path)
                 and self.mover.is_destination(Path(path)))
 
     def drop_on(self, paths: list[Path], target: Path) -> None:
         """Something was dropped on a folder of the tree. It is always previewed and confirmed."""
 
+        if paths and all(p.is_file() for p in paths):
+            self.move_files([Entry(p) for p in paths], Path(target))
+            return
         if self.mover is None or not paths:
             return
         try:
@@ -2011,6 +2150,8 @@ class ViewerWindow(QMainWindow):
                 menu.addAction(t("viewer.menu.move_many", count=len(entries)), self.move_selected)
             if many:
                 menu.addSeparator()
+                menu.addAction(t("viewer.menu.move_many", count=len(entries)),
+                               lambda: self.move_files(entries))
                 menu.addAction(t("viewer.menu.rename_many", count=len(entries)),
                                lambda: self.rename_many(entries))
                 self._extension_menu(menu.addMenu(t("viewer.menu.extension")), entries)
@@ -2033,6 +2174,7 @@ class ViewerWindow(QMainWindow):
         menu.addAction(t("viewer.menu.explorer"), lambda: self.show_in_explorer(entry.path))
         if self.renamable(entries):
             menu.addSeparator()
+            menu.addAction(t("viewer.menu.move_to"), lambda: self.move_files(entries))
             menu.addAction(t("viewer.menu.rename"), lambda: self.rename(entry))
             self._extension_menu(menu.addMenu(t("viewer.menu.extension")), [entry])
             if self.convertible(entries):

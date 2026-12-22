@@ -1,5 +1,22 @@
 # Changelog
 
+## v5.44.0 - Mover ficheros entre carpetas desde el visor (feat-uc2-48)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* Visor: **Mover a…** sobre uno o varios ficheros (clic derecho, botón **📂 Mover…**) y arrastrándolos sobre el árbol.
+* Selector con buscador y subcarpeta (`reels`, `story`, `highlights`, que se crea si falta) y vista previa en el mismo diálogo.
+* Solo dentro del mismo árbol. En la biblioteca, índice y contadores al día y aviso al pasar a otra cuenta.
+* Las carpetas que quedan vacías se eliminan (y la ficha, si la cuenta no está en lotes); `Ctrl+Z` las devuelve. Nunca sobrescribe.
+
+### Archivos
+* Nuevos: `media_viewer/file_move.py`, `media_viewer/ui/move_dialog.py`, `tests/media_viewer/test_viewer_move_files.py`, `tasks/done/v5/feat-uc2-48.md`.
+* Modificados: `media_viewer/ui/window.py`, `center.py` y `dragdrop.py` (los ficheros se arrastran), `file_ops.py`, locales, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 1343 pasan. Sin probar en `G:`, en `Telegram_Desktop` real ni el arrastre con ratón real.
+
 ## v5.43.0 - Convertir imágenes a JPEG y vídeos a MP4 desde el visor (feat-uc2-47)
 
 Fecha: 2026-12-22 · Rama: `master`

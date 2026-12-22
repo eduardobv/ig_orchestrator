@@ -1,4 +1,4 @@
-"""Drag folders and accounts onto the tree (feat-gui-75).
+"""Drag folders, accounts (feat-gui-75) and files (feat-uc2-48) onto the tree.
 
 Dropping never moves anything by itself: the tree only says *what* was dropped *where*; the window
 shows the preview and asks, as for «Mover a…».
@@ -40,7 +40,7 @@ class DropTree(QTreeWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.accepts: Callable[[Path], bool] = lambda _path: False  # set by the window
+        self.accepts: Callable[[Path, list[Path]], bool] = lambda _path, _dragged: False  # set by the window
         self._paths: list[Path] = []
         self._verdicts: dict[str, bool] = {}
         self.setAcceptDrops(True)
@@ -65,7 +65,7 @@ class DropTree(QTreeWidget):
         key = str(target)
         if key not in self._verdicts:  # asked once per folder in each drag
             self._verdicts[key] = (not any(_inside(target, p) for p in self._paths)  # not into itself
-                                   and bool(self._paths) and self.accepts(target))
+                                   and bool(self._paths) and self.accepts(target, self._paths))
         return self._verdicts[key]
 
     def dragEnterEvent(self, event) -> None:
