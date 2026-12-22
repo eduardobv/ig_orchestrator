@@ -9,7 +9,7 @@ Documento de referencia para quien (persona o IA) abra el proyecto sin contexto 
 
 | | |
 |---|---|
-| Versión | **v5.49.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
+| Versión | **v5.50.0** (serie v5, rama `master`; la serie v4 se cerró en `v4.53.0` —rama `v4/main`— y la v3 en `v3.26.0`) |
 | Rama de trabajo | `master` (v5.0.0 = merge de `v4/main`; las series v3 y v4 están cerradas) |
 | Serie | v1.x CLI/Tk + SQLite v1 (rollback) · v2.x GUI modular + SQLite v2 · **v3.x** integra los procesos manuales en la app |
 | Base de datos única (**bdapp**) | `data/orchestrator_gui.sqlite` (esquema v2 + parches aditivos v3). Es la fuente de verdad. |
@@ -180,7 +180,7 @@ Un package publicado crece **en el sitio**: `manifest.json` lleva `revision` (1,
 | **Sincronizar** | `LibraryScanner` → hallazgos → *Aceptar/Ignorar*. |
 | **Mover/renombrar carpetas, arrastrar** | `FsOperationService.plan_*` → `confirm_plan` (modal) → `execute` → `_after_fsops_change` (espejo lite, recarga del catálogo). |
 | **Preview** | `library/last_media.py` (`list_media` ordena por fecha del nombre, si no hay por mtime; `find_last_media` = el último; navegación `<`/`>`/←/→ desde v4.33.0) + `gui/library/media_preview.py` (modal; disco y decodificación en hilos). Dependencias nuevas: `pillow`, `opencv-python-headless`. v4.32.0. |
-| **Instancias** | `exchange`: `publish` (paquete + manifiesto en la compartida) → `pull`/`result_import` en el PC principal. Desde v4.31.0 la auto-publicación exige `pendientes ≤ exchange.auto_publish_max_pending` (def. 10; pendiente = URL que no está `COMPLETED` ni `FAILED_FINAL`; `publish.split_by_pending`). Un lote ya `PUBLISHED` no se republica (`unpublished_batches`); para reabrirlo, SQL en `inst_sync/sql/`. |
+| **Instancias** | `exchange`: `publish` (paquete + manifiesto en la compartida) → `pull`/`result_import` en el PC principal. Desde v4.31.0 la auto-publicación exige `pendientes ≤ exchange.auto_publish_max_pending` (def. 10; pendiente = URL que no está `COMPLETED` ni `FAILED_FINAL`; `publish.split_by_pending`). Un lote ya `PUBLISHED` no se republica (`unpublished_batches`); para reabrirlo, SQL en `inst_sync/sql/`. Desde v5.50.0 un `WORKER` añade a cada paquete las stories que no lleva ningún lote (`exchange/loose_stories.py`: `<cuenta del catálogo>/story/`, salvo cuentas con un lote sin publicar que descargue stories; un paquete puede tener `batches` vacío y lleva `loose_stories`); en modo *Copiar* recuerda lo enviado en `exchange.loose_stories_copied`. |
 
 ---
 

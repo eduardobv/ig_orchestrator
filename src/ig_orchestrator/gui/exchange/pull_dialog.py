@@ -300,7 +300,7 @@ class PullDialogMixin:
                     tk.END,
                     iid=f"pkg:{index}",
                     values=(
-                        f"[{t('pull.pkg.tag')}] {package.source_instance or '?'} · {', '.join(package.batch_names)}",
+                        f"[{t('pull.pkg.tag')}] {package.source_instance or '?'} · {', '.join(package.batch_names) or t('pull.pkg.stories')}",
                         package.files,
                         format_mb(package.bytes),
                         status_text,
@@ -622,7 +622,7 @@ class PullDialogMixin:
         imported_batches = 0
         updates: list[str] = []  # «Actualizado el package ...» (feat-gui-38)
         for package, result in results:
-            label = f"{package.source_instance} · {', '.join(package.batch_names)}"
+            label = f"{package.source_instance} · {', '.join(package.batch_names) or t('pull.pkg.stories')}"
             lines.append(f"{label}: {result.summary()}")
             lines.extend(f"    ! {warning}" for warning in result.warnings)
             if result.ok and result.is_update:

@@ -10,6 +10,7 @@ from tkinter import messagebox, ttk
 
 from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
+from ig_orchestrator.exchange.loose_stories import find_loose_stories
 from ig_orchestrator.exchange.publish_update import (
     UpdateResult,
     find_published_package,
@@ -34,6 +35,8 @@ def describe_result(result: PublishResult) -> str:
         text = t("publish.done", accounts=result.accounts, files=result.files, path=result.path)
         if result.missing_accounts:
             text += "\n" + t("publish.missing", names=", ".join(result.missing_accounts[:10]))
+        if result.loose_accounts:
+            text += "\n" + t("publish.loose", accounts=result.loose_accounts)
         return text
     return t("publish.failed", error=result.error)
 
@@ -137,9 +140,18 @@ class PublishDialogMixin:
         threading.Thread(target=work, name="exchange-publish-update", daemon=True).start()
         self.root.after(300, poll)
 
+    def _loose_stories(self) -> list:
+        """Stories of this worker that no batch carries (feat-uc4-14); ``[]`` when they cannot be listed."""
+
+        try:
+            return find_loose_stories(self.connection, Path(self.settings.working_folder))
+        except Exception:  # noqa: BLE001 - never break the run or scan flow
+            return []
+
     # ----------------------------------------------------------- automatic
     def _auto_publish_after_run(self, batch_ids: list[int]) -> None:
-        """After a successful run on a WORKER instance with auto-publish on. Never blocks the next batch."""
+        """After a successful run or a Chrome scan (``[]``) on a WORKER instance with auto-publish on.
+        Never blocks the next batch."""
 
         try:
             auto, mode = read_publish_settings(self.connection)
@@ -149,7 +161,7 @@ class PublishDialogMixin:
             return
         publishable = {b for b, _n, _s in unpublished_batches(self.connection)}
         pending = [b for b in batch_ids if b in publishable]
-        if not pending:
+        if not pending and not self._loose_stories():
             return
         try:
             pending, blocked, limit = split_by_pending(self.connection, pending)
@@ -160,7 +172,7 @@ class PublishDialogMixin:
             text = t("publish.auto.blocked", batch=batch_id, pending=count, limit=limit)
             self._write_console(text + "\n")
             self._set_status(text)
-        if not pending:
+        if not pending and not self._loose_stories():
             return
         self._write_console(f"Publicando {len(pending)} lote(s) en la carpeta compartida…\n")
 
@@ -176,7 +188,8 @@ class PublishDialogMixin:
             messagebox.showinfo(t("publish.title"), t("publish.no_exchange"), parent=self.root)
             return
         batches = unpublished_batches(self.connection)
-        if not batches:
+        loose = self._loose_stories()
+        if not batches and not loose:
             messagebox.showinfo(t("publish.title"), t("publish.none"), parent=self.root)
             return
         _auto, default_mode = read_publish_settings(self.connection)
@@ -200,14 +213,16 @@ class PublishDialogMixin:
                 "", tk.END, iid=str(batch_id), values=(batch_id, name, status, pending_counts.get(batch_id, 0))
             )
         tree.grid(row=1, column=0, sticky="nsew", pady=8)
-        tree.selection_set(tree.get_children()[0])
+        tree.selection_set(tree.get_children()[:1])
         mode_var = tk.StringVar(value=default_mode)
         options = ttk.Frame(frame)
         options.grid(row=2, column=0, sticky="w")
         ttk.Label(options, text=t("publish.mode")).pack(side=tk.LEFT)
         ttk.Radiobutton(options, text=t("publish.mode_move"), value="MOVE", variable=mode_var).pack(side=tk.LEFT, padx=8)
         ttk.Radiobutton(options, text=t("publish.mode_copy"), value="COPY", variable=mode_var).pack(side=tk.LEFT)
-        status_var = tk.StringVar()
+        status_var = tk.StringVar(value=t(
+            "publish.loose_waiting", accounts=len(loose), files=sum(len(item.files) for item in loose)
+        ) if loose else "")
         ttk.Label(frame, textvariable=status_var, wraplength=580, justify="left").grid(row=3, column=0, sticky="w", pady=(8, 0))
         buttons = ttk.Frame(frame)
         buttons.grid(row=4, column=0, sticky="e", pady=(10, 0))
@@ -215,7 +230,7 @@ class PublishDialogMixin:
 
         def _publish() -> None:
             ids = [int(i) for i in tree.selection()]
-            if not ids:
+            if not ids and not loose:
                 messagebox.showinfo(t("publish.title"), t("publish.nothing_selected"), parent=window)
                 return
             unfinished = {
@@ -245,6 +260,8 @@ class PublishDialogMixin:
                 self._write_console(text + "\n")
                 try:
                     status_var.set(text)
+                    if result.ok:
+                        loose.clear()
                     run.configure(state="normal")
                     if result.ok:
                         for iid in ids:

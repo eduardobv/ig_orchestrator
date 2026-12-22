@@ -11,6 +11,7 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 - Descartados (feat-uc4-9): lo que `execute_pull` crea (`pull.copied_files`) pasa por `media_viewer.arrivals.sweep_files`, en `result_import` (antes de cualquier salida por error) y en el pull de la GUI.
 - `discard_sync.py` (feat-uc4-10) — `build_snapshot` / `send_discards` (solo `MAIN`, a cada `WORKER` con `exchange_path`, `.tmp` + `os.replace`) y `incoming_discards` (vista previa) / `apply_discards`. Lista completa, no cambios: aplicar = sustituir las filas `remote` de ese emisor; al desaparecer una se borran también sus `arrived`. Ventana: `gui/exchange/discards_dialog.py`. `auto_sync` (feat-uc4-11, nunca lanza): `MAIN` envía solo si cambió; el resto aplica. La GUI lo llama en un hilo (`_auto_discards`), `cli/main.py` con `send=False`.
 - `scan_state.py` (feat-uc4-12) — mismo patrón que `discard_sync.py`: `build_snapshot` / `send_scan_state` (solo `MAIN`) e `incoming_scan_state` / `apply_scan_state` (tabla `remote_scan_state`, `db/remote_scan_state.py`); `auto_scan_state` nunca lanza. Corte = el de `plan_job` de quien envía. Aplica solo lo más nuevo; no crea cuentas ni toca `media_index`. Ventana: `gui/exchange/scan_state_dialog.py` (reutiliza `_open_sync_window`).
+- `loose_stories.py` (feat-uc4-14) — stories de `<cuenta>/story/` que no lleva ningún lote; solo en instancias no `MAIN`. `publish_batches` las añade siempre (con `_LOCK`; `batch_ids` puede ir vacío). La GUI publica también al terminar un escaneo (`_auto_publish_after_run([])`).
 
 ## Paquetes (feat 6)
 

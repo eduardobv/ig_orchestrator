@@ -806,6 +806,8 @@ class ChromeScanDialog:
         self.app._write_console(t("chrome.result_log", job=scan.job_id, accounts=len(scan.accounts),
                                   aborted=scan.aborted or "-") + "\n")
         self.app._chrome_sweep_discarded([a.username for a in scan.accounts])
+        # feat-uc4-14: a worker sends the stories of this scan, also when no batch will carry them
+        getattr(self.app, "_auto_publish_after_run", lambda _ids: None)([])
         self.reload_rows()
         self.run_bar.grid_remove()
         self._refresh_catalog()

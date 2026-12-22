@@ -830,3 +830,16 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 4. Ejecuta el lote y vuelve a escanear: el corte sube hasta lo que acaba de bajar.
 
 **Límites:** las cuentas que no están en el catálogo de `inst1` no se crean ni se escanean; las stories que PC1 ya tiene se pueden volver a bajar (feat-uc4-16).
+
+## Feat uc4-14 · Las stories sin lote viajan a PC1 (v5.50.0)
+
+**Dónde:** *Lote → Intercambio y almacén → Publicar descargas…* en `inst1` (o sola, con la publicación automática).
+
+**Antes:** `empujar.bat`.
+
+**Cómo probarlo**
+1. En `inst1`, escanea una cuenta que tenga stories y ninguna publicación nueva.
+2. Sin publicación automática: abre *Publicar descargas…*. Dice «Stories sin lote: 1 cuenta(s)…». **Publicar**.
+3. Con ella: la consola publica sola al terminar el escaneo.
+4. En PC1, *Traer descargas…* → *Importar paquetes*: el paquete sale como «stories sin lote» y las stories quedan en `<descargas>\<cuenta>\story`.
+5. Vuelve a publicar en `inst1`: no hay nada que enviar.

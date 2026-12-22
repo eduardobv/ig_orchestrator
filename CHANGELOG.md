@@ -1,5 +1,24 @@
 # Changelog
 
+## v5.50.0 - Las stories sin lote también viajan a PC1 (feat-uc4-14)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Cambiado (solo en instancias que no son `MAIN`)
+* Cada publicación incluye además las stories de `<cuenta>/story/` de las cuentas del catálogo que no van en ese paquete. Antes, las de una cuenta sin publicaciones nuevas se quedaban en la instancia.
+* Se puede publicar aunque no haya ningún lote: a mano (*Publicar descargas…*) o, con la publicación automática, al terminar un escaneo de Chrome.
+* Quedan fuera: cuentas con un lote sin publicar que descarga sus propias stories, ficheros de menos de 5 segundos y carpetas que no son de una cuenta del catálogo.
+* En modo *Copiar* no se envía dos veces la misma story.
+* En *Traer descargas…* un paquete sin lote sale como «stories sin lote». Se importa como cualquier otro, pero no crea lote.
+
+### Archivos
+* Nuevos: `exchange/loose_stories.py`, `tests/exchange/test_loose_stories.py`.
+* Modificados: `exchange/publish.py`, `exchange/manifest.py`, `gui/exchange/publish_dialog.py`, `gui/exchange/pull_dialog.py`, `gui/chrome_scan/scan_dialog.py`, textos es/en.
+
+### Pruebas
+* `python -m pytest -q`: 1380 pasan.
+* Publicar e importar un paquete solo de stories, con carpetas temporales. Sin probar con `inst1`, con la compartida real ni las ventanas con ratón.
+
 ## v5.49.0 - inst1 escanea con lo que envía PC1 (feat-uc4-13)
 
 Fecha: 2026-12-22 · Rama: `master`

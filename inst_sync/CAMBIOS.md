@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.50.0 · Stories sin lote
+Sin SQL. Desde el PC: `empujar.bat`. **Actualiza también el PC principal** (él importa los paquetes). En la instancia, las stories que se hayan acumulado en la carpeta de trabajo saldrán en la primera publicación.
+
 ## v5.49.0 · La instancia escanea con lo que envía el PC
 Sin SQL. Desde el PC: `empujar.bat`. La instancia debe tener rol WORKER en *Configuración > Instancias*. Solo se escanean las cuentas que ya están en su catálogo.
 

@@ -21,6 +21,7 @@ from pathlib import Path
 
 from ig_orchestrator.db.instances_repository import InstanceRepository
 from ig_orchestrator.exchange.inbox_scan import iter_files, long_path
+from ig_orchestrator.exchange.loose_stories import find_loose_stories, remember_copied
 from ig_orchestrator.exchange.manifest import (
     MANIFEST_NAME,
     PARTIAL_SUFFIX,
@@ -34,6 +35,7 @@ from ig_orchestrator.quarantine.exchange import hand_over_published
 
 PUBLISHABLE_STATUSES = ("AWAITING_RENAME", "COMPLETED", "PARTIAL")
 ProgressCallback = Callable[[int, int], None]
+_LOCK = threading.Lock()  # a run and a scan can both trigger a publication
 
 
 @dataclass(slots=True)
@@ -45,6 +47,7 @@ class PublishResult:
     files: int = 0
     bytes: int = 0
     missing_accounts: list[str] = field(default_factory=list)
+    loose_accounts: int = 0  # accounts whose stories travel without a batch (feat-uc4-14)
     error: str = ""
     cancelled: bool = False
 
@@ -227,11 +230,27 @@ def publish_batches(
     progress: ProgressCallback | None = None,
     cancel_event: threading.Event | None = None,
 ) -> PublishResult:
-    """Copy the batches' account folders into a new package. ``mode`` is ``MOVE`` or ``COPY``."""
+    """Copy the batches' account folders into a new package. ``mode`` is ``MOVE`` or ``COPY``.
 
+    A worker also adds the stories no batch carries; with them ``batch_ids`` may be empty."""
+
+    with _LOCK:
+        return _publish(conn, batch_ids, working_folder, exchange_root, instance, mode, progress, cancel_event)
+
+
+def _publish(
+    conn: sqlite3.Connection,
+    batch_ids: list[int],
+    working_folder: Path,
+    exchange_root: Path,
+    instance: str,
+    mode: str,
+    progress: ProgressCallback | None,
+    cancel_event: threading.Event | None,
+) -> PublishResult:
     result = PublishResult(package_id=new_package_id())
     cancel = cancel_event or threading.Event()
-    if not batch_ids:
+    if not batch_ids and not find_loose_stories(conn, working_folder):
         result.error = "No hay lotes que publicar"
         return result
     if not os.path.isdir(exchange_root):
@@ -256,6 +275,9 @@ def publish_batches(
             result.missing_accounts.append(username)
             continue
         plan.append((username, folder, list(iter_files(folder))))
+    loose = find_loose_stories(conn, working_folder, skip={u.casefold() for u in usernames})
+    plan += [(item.username, item.folder, list(item.files)) for item in loose]
+    result.loose_accounts = len(loose)
     total_files = sum(len(files) for _u, _f, files in plan)
     total_bytes = sum(size for _u, _f, files in plan for _p, size, _m in files)
 
@@ -268,9 +290,9 @@ def publish_batches(
         _record(conn, result.package_id, batch_ids, "FAILED", error=result.error)
         return result
 
-    first_batch = conn.execute("SELECT name FROM batches WHERE id = ?", (batch_ids[0],)).fetchone()
+    first_batch = conn.execute("SELECT name FROM batches WHERE id IN (?)", (next(iter(batch_ids), None),)).fetchone()
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    name = _safe(f"{instance}_{first_batch[0] if first_batch else 'batch'}_{stamp}")
+    name = _safe(f"{instance}_{first_batch[0] if first_batch else 'stories'}_{stamp}")
     final_dir = exchange_root / name
     partial_dir = exchange_root / (name + PARTIAL_SUFFIX)
     cleanup_partials(exchange_root, instance)
@@ -305,6 +327,8 @@ def publish_batches(
         manifest = build_manifest(
             conn, batch_ids, package_id=result.package_id, instance=instance, stats=stats, files=manifest_files
         )
+        if loose:
+            manifest["loose_stories"] = [item.username for item in loose]
         write_manifest(partial_dir, manifest)  # last write: the package is complete
         counter = 1
         while final_dir.exists():
@@ -324,6 +348,10 @@ def publish_batches(
                 pass
         for _username, folder, _files in plan:
             _prune_empty_dirs(folder)
+    elif loose:
+        remember_copied(conn, working_folder, {
+            f"{item.username}/{rel.as_posix()}" for item in loose for rel, _size, _mtime in item.files
+        })
     result.ok = True
     result.path = final_dir
     result.accounts = len(plan)

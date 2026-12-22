@@ -57,6 +57,7 @@ class PackageInfo:
     # ``imported.json`` marker says this side already imported (0 = not imported).
     revision: int = 1
     imported_revision: int = 0
+    loose_stories: int = 0  # accounts whose stories travel without a batch (feat-uc4-14)
 
     def update_available(self, db_revision: int | None = None) -> bool:
         """True when the package was imported but now holds a newer revision."""
@@ -244,7 +245,8 @@ def read_package(directory: Path, *, app_version: str = __version__) -> PackageI
     info.source_instance = str((data.get("source") or {}).get("instance", ""))
     info.created_at = str(data.get("created_at", ""))
     info.batch_names = [str(b.get("batch_name", "")) for b in data["batches"]]
-    info.accounts = sum(len(b.get("accounts", [])) for b in data["batches"])
+    info.loose_stories = len(data.get("loose_stories") or [])
+    info.accounts = info.loose_stories + sum(len(b.get("accounts", [])) for b in data["batches"])
     info.files = len(files)
     info.bytes = sum(int(f.get("size", 0)) for f in files)
     info.manifest = data
