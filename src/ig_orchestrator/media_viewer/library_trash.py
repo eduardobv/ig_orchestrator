@@ -159,9 +159,9 @@ class LibraryTrash(TrashService):
         return True
 
     def delete(self, entries: list[Entry], *, arrival: bool = False,
-               kept: set[tuple[str, str]] = frozenset()) -> DeleteResult:
+               kept: set[tuple[str, str]] = frozenset(), prune: bool = True) -> DeleteResult:
         self.load_accounts()
-        return super().delete(entries, kept=kept)
+        return super().delete(entries, kept=kept, prune=prune)
 
     def restore(self, refs: list[str]):
         self.load_accounts()

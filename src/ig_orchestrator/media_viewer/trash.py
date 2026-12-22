@@ -157,10 +157,11 @@ class TrashService:
 
     # -- delete ------------------------------------------------------------
     def delete(self, entries: list[Entry], *, arrival: bool = False,
-               kept: set[tuple[str, str]] = frozenset()) -> DeleteResult:
+               kept: set[tuple[str, str]] = frozenset(), prune: bool = True) -> DeleteResult:
         """``arrival``: a discarded file that was downloaded again (feat-uc2-36). The caller just
         received it, so the guards against files still being written do not apply.
-        ``kept``: ``(media id, image/video)`` of copies that stay elsewhere: not discarded."""
+        ``kept``: ``(media id, image/video)`` of copies that stay elsewhere: not discarded.
+        ``prune``: ``False`` when another file is about to take that place (convert)."""
 
         result = DeleteResult()
         running = self.running()
@@ -220,7 +221,8 @@ class TrashService:
                 self.discards.add(discards)
             except sqlite3.Error as exc:
                 result.warnings.append(str(exc))
-        result.pruned = self._prune({p.parent for p in result.deleted}, running)
+        if prune:
+            result.pruned = self._prune({p.parent for p in result.deleted}, running)
         return result
 
     # -- hooks (the library trash changes them) ----------------------------

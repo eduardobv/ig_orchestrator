@@ -21,6 +21,7 @@ from ig_orchestrator.db.discarded import DiscardedRepository, ensure_discarded_s
 from ig_orchestrator.filesystem.run_lock import execution_running, library_lock_folder, lock_folder_for
 from ig_orchestrator.media_viewer.collect import CATEGORIES, collect, collect_units
 from ig_orchestrator.media_viewer.content import HashStore
+from ig_orchestrator.media_viewer.convert import Converter
 from ig_orchestrator.media_viewer.duplicates import CONTENT, CRITERIA, MARKABLE, Finder, review
 from ig_orchestrator.media_viewer.file_ops import (DOWNLOADS_JOURNAL, LIBRARY_JOURNAL, FileRenamer,
                                                    RenameError)
@@ -35,6 +36,7 @@ from ig_orchestrator.media_viewer.texts import t
 from ig_orchestrator.media_viewer.trash import TrashService
 from ig_orchestrator.media_viewer.tree import build_tree
 from ig_orchestrator.media_viewer.ui.collector import Collector, DuplicateSearch
+from ig_orchestrator.media_viewer.ui.convert_dialog import ask_convert, run_conversion
 from ig_orchestrator.media_viewer.ui.center import (COLUMNS, DUPLICATE_COLUMNS, Details, EntryModel, Grid,
                                                     TileDelegate, cancel_reads_on_scroll)
 from ig_orchestrator.media_viewer.ui.large import LargeView
@@ -56,6 +58,7 @@ LIBRARY_REF = "lib:"  # marks the trash refs of the library
 FOLDER_REF = "dir:"  # an undo step: empty library folders removed
 MOVE_REF = "mv:"  # an undo step: a disk operation of the library (new folder, move)
 RENAME_REF = "fr:"  # an undo step: a renamed file, "fr:<d|l>/<operation>"
+CONVERT_REF = "cv:"  # an undo step: converted files, "cv:<d|l>/<operation>"
 
 
 class ViewerWindow(QMainWindow):
@@ -1405,6 +1408,9 @@ class ViewerWindow(QMainWindow):
         if renames := [r.removeprefix(RENAME_REF) for r in refs if r.startswith(RENAME_REF)]:
             self._undo_renames(renames)
             return
+        if conversions := [r.removeprefix(CONVERT_REF) for r in refs if r.startswith(CONVERT_REF)]:
+            self._undo_conversions(conversions)
+            return
         if moves := [r.removeprefix(MOVE_REF) for r in refs if r.startswith(MOVE_REF)]:
             self._undo_moves(moves)
             return
@@ -1595,6 +1601,82 @@ class ViewerWindow(QMainWindow):
                 self.toast(t("viewer.rename.undone", name=batch.done[0].target.name))
             else:
                 self.toast(self._batch_message("viewer.rename.undone_many", batch))
+
+    # -- convert (feat-uc2-47) -------------------------------------------------
+    def convertible(self, entries: list[Entry]) -> bool:
+        return self.renamable(entries) and any(e.kind in ("image", "video") for e in entries)
+
+    def _converter_of(self, tag: str) -> Converter:
+        return Converter(self.renamers[tag], self.trash if tag == "d" else self.library_trash)
+
+    def convert(self, entries: list[Entry]) -> None:
+        if not self.convertible(entries):
+            return
+        tag, _ = self._renamer_of(entries[0])
+        converter = self._converter_of(tag)
+        with self._busy(t("viewer.convert.checking")):
+            plans = converter.plan([e.path for e in entries])
+        plans, reencode = ask_convert(plans, self)
+        if not plans:
+            return
+        self._free_files()
+        self.preview.show_entry(None)
+        try:
+            operation = converter.start()
+        except OSError as exc:
+            self.toast(t("viewer.convert.failed", error=exc))
+            self._on_selection()
+            return
+        run = run_conversion(converter, plans, operation, reencode, self)
+        if converter.finish(operation):
+            self._undo.append([f"{CONVERT_REF}{tag}/{operation}"])
+        self._after_convert(tag, run.done_items)
+        parts = [t("viewer.convert.done", count=len(run.done_items))] if run.done_items else []
+        if run.encoded:
+            parts.append(t("viewer.convert.encoded", count=run.encoded))
+        if run.cancelled:
+            parts.append(t("viewer.convert.cancelled"))
+        if run.failed:
+            name, code = run.failed[0]
+            parts.append(t("viewer.convert.left", count=len(run.failed), name=name,
+                           reason=t(f"viewer.convert.block.{code}")))
+        self.toast(" · ".join(parts))
+
+    def _after_convert(self, tag: str, done: list) -> None:
+        if not done:
+            self._on_selection()
+            return
+        self._after_rename(done)
+        for item in done:  # the same name can have new content
+            self.thumbs.forget(path_key(item.target))
+        if tag == "l":
+            self._reindex()
+        if not self.category:
+            self._list(keep=True)  # sizes changed
+
+    def _undo_conversions(self, refs: list[str]) -> None:
+        for ref in reversed(refs):
+            tag, _, operation = ref.partition("/")
+            if tag not in self.renamers:
+                continue
+            if tag == "l":
+                self.library_trash.load_accounts()
+            self._free_files()
+            self.preview.show_entry(None)
+            try:
+                batch = self._converter_of(tag).undo(operation)
+            except RenameError as exc:
+                self.toast(t("viewer.convert.failed", error=t(f"viewer.convert.block.{exc.code}")))
+                continue
+            if batch.left:
+                self._undo.append([CONVERT_REF + ref])
+            self._after_convert(tag, list(batch.done))
+            parts = [t("viewer.convert.undone", count=len(batch.done))] if batch.done else []
+            if batch.failed:
+                name, code = batch.failed[0]
+                parts.append(t("viewer.convert.left", count=len(batch.failed), name=name,
+                               reason=t(f"viewer.convert.block.{code}")))
+            self.toast(" · ".join(parts))
 
     # -- create and move folders (feat-uc2-42) --------------------------------
     def _mover_error(self, error: MoveError) -> None:
@@ -1932,6 +2014,9 @@ class ViewerWindow(QMainWindow):
                 menu.addAction(t("viewer.menu.rename_many", count=len(entries)),
                                lambda: self.rename_many(entries))
                 self._extension_menu(menu.addMenu(t("viewer.menu.extension")), entries)
+                if self.convertible(entries):
+                    menu.addAction(t("viewer.menu.convert_many", count=len(entries)),
+                                   lambda: self.convert(entries))
             if self.deletable(entries):
                 menu.addSeparator()
                 menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))
@@ -1950,6 +2035,8 @@ class ViewerWindow(QMainWindow):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.rename"), lambda: self.rename(entry))
             self._extension_menu(menu.addMenu(t("viewer.menu.extension")), [entry])
+            if self.convertible(entries):
+                menu.addAction(t("viewer.menu.convert"), lambda: self.convert(entries))
         if self.deletable(entries):
             menu.addSeparator()
             menu.addAction(t("viewer.menu.delete"), lambda: self.delete(entries))

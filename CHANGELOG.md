@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.43.0 - Convertir imágenes a JPEG y vídeos a MP4 desde el visor (feat-uc2-47)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* Visor: **Convertir…** en el clic derecho de uno o varios ficheros. Imágenes (también las que dicen `.jpg` y son WEBP o PNG) a JPEG; vídeos a MP4, copiando sin recodificar cuando se puede.
+* Vista previa con lo que se omite (ya está en ese formato, animada, sin `ffmpeg`, nombre ocupado) y avisos; barra de progreso con **Cancelar**.
+* El original va a la papelera del visor (no se anota como descartado) y el nuevo conserva su fecha. `Ctrl+Z` deshace.
+
+### Archivos
+* Nuevos: `media_viewer/convert.py`, `media_viewer/ui/convert_dialog.py`, `tests/media_viewer/test_viewer_convert.py`, `tasks/done/v5/feat-uc2-47.md`.
+* Modificados: `media_viewer/ui/window.py`, `trash.py` y `library_trash.py` (`delete(prune=False)`), `file_ops.py`, locales, `requirements-viewer.txt`, documentación y versión.
+
+### Pruebas
+* `python -m pytest -q`: 1337 pasan, 1 omitida (Tk sin pantalla). Vídeo probado con `ffmpeg` real sobre clips generados de 1 s. Sin probar con ficheros reales grandes, en `G:`, en `Telegram_Desktop` real ni con ratón.
+
 ## v5.42.0 - Renombrar una selección de ficheros con patrón desde el visor (feat-uc2-46)
 
 Fecha: 2026-12-22 · Rama: `master`

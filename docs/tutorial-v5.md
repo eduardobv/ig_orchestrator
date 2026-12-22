@@ -16,6 +16,7 @@ Se amplía con cada feat de la serie v5 (un feat v5 no está cerrado sin su secc
 | uc2-39 · Duplicados por media id y tamaño | v5.33.0 | [Feat uc2-39](#feat-uc2-39--duplicados-por-media-id-y-tamaño-v5330) |
 | uc2-40 · Marcar sobrantes y borrar duplicados | v5.34.0 | [Feat uc2-40](#feat-uc2-40--marcar-sobrantes-y-borrar-v5340) |
 | uc2-41 · Duplicados por contenido idéntico | v5.35.0 | [Feat uc2-41](#feat-uc2-41--contenido-idéntico-v5350) |
+| uc2-47 · Convertir imagen y vídeo | v5.43.0 | [Feat uc2-47](#feat-uc2-47--convertir-v5430) |
 | uc2-46 · Renombrar una selección con patrón | v5.42.0 | [Feat uc2-46](#feat-uc2-46--renombrar-varios-v5420) |
 | uc2-45 · Renombrar y cambiar extensión desde el visor | v5.41.0 | [Feat uc2-45](#feat-uc2-45--renombrar-v5410) |
 | run-45 · Ejecutar por HTTP (cuenta o lote) sin bot | v5.40.0 | [Feat run-45](#feat-run-45--ejecutar-por-http-v5400) |
@@ -741,3 +742,12 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 2. Patrón `igual`: solo se renombra la primera; las demás salen como omitidas.
 3. Selecciona varios `.webp` → **Cambiar extensión ▸ .jpeg**: avisa de que el contenido no se convierte.
 4. Patrón `{id}` sobre un fichero sin media id: sale omitido.
+
+## Feat uc2-47 · Convertir (v5.43.0)
+
+**Dónde:** visor → clic derecho en uno o varios ficheros → **Convertir…**.
+
+**Cómo probarlo (sobre copias, en una carpeta de prueba dentro de Descargas):**
+1. Un `.webp` → **Convertir…**: acepta, comprueba que aparece el `.jpeg` y que el original está en la **Papelera**. `Ctrl+Z`.
+2. Un `.mov` → **Convertir…**: el `.mp4` se ve igual. Un `.mp4` normal sale como «ya está en ese formato».
+3. Un vídeo grande: pulsa **Cancelar** a mitad; no queda nada a medias.

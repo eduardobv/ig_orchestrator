@@ -183,7 +183,7 @@ class FileRenamer:
         return self.account_of is not None
 
     # -- preview -------------------------------------------------------------
-    def _blocked(self, path: Path, running: bool | None = None) -> str | None:
+    def blocked(self, path: Path, running: bool | None = None) -> str | None:
         root, key = path_key(self.root), path_key(path)
         if not key.startswith(root + os.sep):
             return OUTSIDE
@@ -211,7 +211,7 @@ class FileRenamer:
         """``taken``: keys of the names other files of the same batch are going to get."""
 
         source = Path(source)
-        if reason := self._blocked(source, running):
+        if reason := self.blocked(source, running):
             return RenamePlan(source, source, (reason,))
         if validate_name(new_name):
             return RenamePlan(source, source, (INVALID,))
@@ -286,7 +286,7 @@ class FileRenamer:
             data["undone"] = True
         (folder / MANIFEST).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
-    def _relative(self, path: Path) -> str:
+    def relative(self, path: Path) -> str:
         return Path(os.path.relpath(path, self.root)).as_posix()
 
     def _drop(self, operation: str) -> None:
@@ -323,7 +323,7 @@ class FileRenamer:
         if not ready:
             return Batch("", failed=tuple(failed))
         operation = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"
-        items = [{"from": self._relative(p.source), "to": self._relative(p.target)} for p in ready]
+        items = [{"from": self.relative(p.source), "to": self.relative(p.target)} for p in ready]
         try:
             self._write(operation, items)
         except OSError as exc:  # without journal nothing is touched
@@ -375,7 +375,7 @@ class FileRenamer:
             current, previous = self.root / item["to"], self.root / item["from"]
             if not current.exists() and previous.exists():
                 continue  # never renamed (the app closed half way)
-            reason = self._blocked(current, running)
+            reason = self.blocked(current, running)
             if not reason and path_key(current) != path_key(previous) and previous.exists():
                 reason = EXISTS
             account = self.account_of(current) if self.library and not reason else None

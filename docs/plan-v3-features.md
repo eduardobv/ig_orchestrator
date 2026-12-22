@@ -62,6 +62,7 @@ y renombra o mueve al workplace principal las carpetas descargadas por otras; re
 | 79 ✅ | [`feat-uc2-39`](../tasks/done/v5/feat-uc2-39.md) · Duplicados por media id y tamaño (v5.33.0) | UC2 | F2b del visor | ⬤⬤○○ |
 | 80 ✅ | [`feat-uc2-40`](../tasks/done/v5/feat-uc2-40.md) · Marcar sobrantes y borrar duplicados (v5.34.0) | UC2 | F2b del visor | ⬤⬤⬤○ |
 | 81 ✅ | [`feat-uc2-41`](../tasks/done/v5/feat-uc2-41.md) · Duplicados por contenido idéntico (v5.35.0) | UC2 | F2b del visor | ⬤⬤⬤⬤ |
+| 89 ✅ | [`feat-uc2-47`](../tasks/done/v5/feat-uc2-47.md) · Convertir imágenes a JPEG y vídeos a MP4 desde el visor (v5.43.0) | UC2 | F4 del visor | ⬤⬤⬤⬤ |
 | 88 ✅ | [`feat-uc2-46`](../tasks/done/v5/feat-uc2-46.md) · Renombrar una selección de ficheros con patrón desde el visor (v5.42.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 87 ✅ | [`feat-uc2-45`](../tasks/done/v5/feat-uc2-45.md) · Renombrar y cambiar extensión de un fichero desde el visor (v5.41.0) | UC2 | F4 del visor | ⬤⬤⬤○ |
 | 86 ✅ | [`feat-run-45`](../tasks/done/v5/feat-run-45.md) · Ejecutar por HTTP una cuenta o todo el lote, sin bot (v5.40.0) | RUN | — | ⬤○○○ |

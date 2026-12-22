@@ -278,7 +278,7 @@ python -m ig_orchestrator gui
 ```
 
 *Ver > Visor multimedia...* abre un visor de la carpeta de descargas, con borrado a una papelera propia,
-y de la biblioteca (Favs, Inactivas, Deleted, «Mostrar solo», búsqueda y limpieza de duplicados (también por contenido) borrado a una papelera en el mismo disco, creación y traslado de carpetas y cuentas, renombrado de ficheros)
+y de la biblioteca (Favs, Inactivas, Deleted, «Mostrar solo», búsqueda y limpieza de duplicados (también por contenido) borrado a una papelera en el mismo disco, creación y traslado de carpetas y cuentas, renombrado y conversión de ficheros)
 (dependencias opcionales: `pip install -r requirements-viewer.txt`). Lo que borras en él no se vuelve a descargar.
 
 El catalogo ordena primero las favoritas; despues las activas que tienen
