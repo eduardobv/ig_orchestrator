@@ -15,7 +15,9 @@ from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
 from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.exchange import discard_sync as sync
+from ig_orchestrator.exchange import scan_state
 from ig_orchestrator.exchange.publish import local_exchange_root
+from ig_orchestrator.gui.exchange.scan_state_dialog import describe_auto_scan_state
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
 
@@ -135,19 +137,22 @@ class DiscardsDialogMixin:
             try:
                 connection = connect(database)
                 try:
-                    results.put(sync.auto_sync(connection, working))
+                    results.put((
+                        sync.auto_sync(connection, working),
+                        scan_state.auto_scan_state(connection, working),
+                    ))
                 finally:
                     connection.close()
             except Exception as exc:  # noqa: BLE001 - never break what triggered it
-                results.put(sync.AutoResult(error=str(exc)))
+                results.put((sync.AutoResult(error=str(exc)), scan_state.AutoResult()))
 
         def poll() -> None:
             try:
-                result = results.get_nowait()
+                discards, state = results.get_nowait()
             except queue.Empty:
                 self.root.after(150, poll)
                 return
-            if lines := describe_auto(result):
+            if lines := describe_auto(discards) + describe_auto_scan_state(state):
                 self._write_console("\n".join(lines) + "\n")
             if then is not None:
                 then()
@@ -165,13 +170,18 @@ class DiscardsDialogMixin:
 
     # ------------------------------------------------------------ window
     def _open_discards_dialog(self) -> None:
-        existing = getattr(self, "_discards_window", None)
+        self._open_sync_window("_discards_window", "discards.title", describe_discards, run_discards)
+
+    def _open_sync_window(self, attribute: str, title_key: str, describe, run) -> None:
+        """One window per exchange file: what is there, *Send now* / *Apply now* and *Refresh*."""
+
+        existing = getattr(self, attribute, None)
         if existing is not None and existing.winfo_exists():
             existing.lift()
             return
         window = tk.Toplevel(self.root)
-        self._discards_window = window
-        window.title(t("discards.title"))
+        setattr(self, attribute, window)
+        window.title(t(title_key))
         window.geometry("640x320")
         window.transient(self.root)
         frame = ttk.Frame(window, padding=12)
@@ -201,15 +211,15 @@ class DiscardsDialogMixin:
                 try:
                     connection = connect(gui_db)
                     try:
-                        done = run_discards(connection, working, action) if action else []
-                        lines, next_action = describe_discards(connection, working)
+                        done = run(connection, working, action) if action else []
+                        lines, next_action = describe(connection, working)
                     finally:
                         connection.close()
                     results.put((done, lines, next_action))
                 except Exception as exc:  # noqa: BLE001 - shown to the user
                     results.put(([], [str(exc)], ""))
 
-            threading.Thread(target=work, name="discards-sync", daemon=True).start()
+            threading.Thread(target=work, name="exchange-sync", daemon=True).start()
             window.after(150, poll)
 
         def poll() -> None:

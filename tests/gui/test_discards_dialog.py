@@ -87,7 +87,7 @@ def test_automatic_sends_on_a_thread_and_a_worker_applies_before_scanning(tmp_pa
     assert order and not pc1.root.pending
     pc1._auto_discards()
     pc1.root.run()
-    assert pc1.console == ["Enviadas 1 marcas a: inst1\n"]
+    assert pc1.console == ["Enviadas 1 marcas a: inst1\nEstado de escaneo de 0 cuentas enviado a: inst1\n"]
 
     inst1._discards_before_scan(lambda: order.append(f"scan after {len(inst1.console)}"))
     inst1.root.run()

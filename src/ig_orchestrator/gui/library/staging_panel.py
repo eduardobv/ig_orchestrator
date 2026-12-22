@@ -151,6 +151,7 @@ class StagingPanelMixin:
                         for outcome in result.problems:
                             self._write_console(f"  @{outcome.username}: {outcome.status} - {outcome.detail}\n")
                         self._reload_catalog()
+                        getattr(self, "_auto_discards", lambda: None)()  # feat-uc4-12
                         (messagebox.showwarning if result.problems else messagebox.showinfo)(
                             t("staging.title"), result.summary(), parent=window)
                     self._set_status(t("staging.done"))

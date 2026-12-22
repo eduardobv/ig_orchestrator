@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.48.0 · Estado de escaneo entre instancias
+Sin SQL (la tabla se crea sola al abrir la app). Desde el PC: `empujar.bat`. En la instancia, abre la app: aplica sola lo que envíe el PC. Para ver qué llegó: *Lote ▸ Intercambio y almacén ▸ Estado de escaneo entre instancias…*. El escaneo aún no usa esos datos.
+
 ## v5.47.0 · Descartes automáticos
 Sin pasos nuevos: tras `empujar.bat`, la instancia aplica sola lo que envíe el PC (al abrir la app, al ejecutar un lote y antes de escanear). Vale lo indicado en v5.46.0 sobre *Configuración > Instancias*.
 

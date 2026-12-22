@@ -190,6 +190,7 @@ class IntegratedRenameMixin:
         text = describe_result(result)
         self._write_console(text + "\n")
         self._refresh_staging_hint()
+        getattr(self, "_auto_discards", lambda: None)()  # feat-uc4-12: the workers get the new state
         plan, self._rename_quarantine_plan = getattr(self, "_rename_quarantine_plan", None), None
         if plan is not None:  # feat-uc2-33: continued accounts leave quarantine once renamed
             self._release_after_rename(plan, result)

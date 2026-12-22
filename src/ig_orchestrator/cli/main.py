@@ -32,6 +32,7 @@ from ig_orchestrator.input import (
 )
 from ig_orchestrator.media_viewer.arrivals import arrival_filter_for
 from ig_orchestrator.exchange.discard_sync import auto_sync
+from ig_orchestrator.exchange.scan_state import auto_scan_state
 from ig_orchestrator.logging_config import configure_app_logging
 from ig_orchestrator.orchestration import (
     AccountOrchestrator,
@@ -602,6 +603,11 @@ def _apply_discards(connection) -> None:
         print(f"Discards from {item.source}: {item.received} marks (+{item.added} / -{item.removed})")
     if result.error:
         print(f"Discards were not applied: {result.error}")
+    state = auto_scan_state(connection, None, send=False)
+    for item in state.applied:
+        print(f"Scan state from {item.source}: {item.accounts} accounts ({item.known} in this catalog)")
+    if state.error:
+        print(f"Scan state was not applied: {state.error}")
 
 
 def _run_continue(

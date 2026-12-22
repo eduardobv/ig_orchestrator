@@ -1,5 +1,27 @@
 # Changelog
 
+## v5.48.0 - PC1 envía a inst1 lo que sabe de cada cuenta (feat-uc4-12)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* *Lote ▸ Intercambio y almacén ▸ Estado de escaneo entre instancias…*: en `MAIN`, **Enviar ahora** deja `scan_state_<instancia>.json` en la compartida de cada `WORKER`; en `WORKER`, **Aplicar ahora** lo guarda en la tabla nueva `remote_scan_state`.
+* Por cuenta activa: nombre y anteriores, id de Instagram, carpeta, privada, favorita, corte de escaneo, 50 ids recientes (índice y carpeta de descargas), 50 ids de publicaciones completadas y stories de las últimas 48 h.
+* Se envía y se aplica solo en los mismos momentos que los descartes, y además tras renombrar y tras volcar el almacén.
+* La ventana del `WORKER` dice cuántas cuentas llegaron, cuántas están en su catálogo y cuántas tienen índice propio.
+
+### Sin cambios
+* **El escaneo todavía no usa estos datos** (feat-uc4-13). No se escribe en `media_index` ni se crean cuentas.
+
+### Archivos
+* Nuevos: `exchange/scan_state.py`, `db/remote_scan_state.py`, `gui/exchange/scan_state_dialog.py`, `tests/exchange/test_scan_state.py`.
+* Modificados: `db/gui_migrations.py`, `gui/exchange/discards_dialog.py` (ventana común y envío automático), `gui/shell/app.py`, `gui/chrome/menubar.py`, `gui/run/integrated_rename.py`, `gui/library/staging_panel.py`, `cli/main.py`, textos es/en, `tests/gui/test_discards_dialog.py`.
+
+### Pruebas
+* `python -m pytest -q`: 1370 pasan.
+* Sobre dos copias de la base de PC1 y una carpeta compartida temporal: 437 cuentas, 0,97 MB, 1,8 s en generar y escribir.
+* Sin probar con `inst1`, con la compartida real ni la ventana con ratón.
+
 ## v5.47.0 - Los descartes se envían y se aplican solos (feat-uc4-11)
 
 Fecha: 2026-12-22 · Rama: `master`

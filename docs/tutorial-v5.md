@@ -802,3 +802,17 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 2. Cierra y abre la app: no vuelve a enviar (no cambió nada).
 3. En `inst1`, abre la app o ejecuta un lote: la consola dice lo aplicado.
 4. En PC1, restaura el fichero y cierra el visor; en `inst1`, ejecuta otro lote: «−1».
+
+## Feat uc4-12 · Estado de escaneo entre instancias (v5.48.0)
+
+**Dónde:** *Lote → Intercambio y almacén → Estado de escaneo entre instancias…*, en PC1 y en `inst1`.
+
+**Qué es:** PC1 envía, por cada cuenta activa, desde dónde escanear y qué publicaciones ya tiene. De momento `inst1` solo lo guarda; el escaneo lo usará en el siguiente feat.
+
+**Antes:** `empujar.bat` desde PC1 y abrir la app en `inst1`. En *Configuración → Instancias*, lo mismo que para los descartes.
+
+**Cómo probarlo**
+1. En PC1, abre la ventana: «Cuentas que se enviarían: N». **Enviar ahora**. En la carpeta compartida aparece `scan_state_PC1.json`.
+2. En `inst1`, abre la ventana: dice cuántas cuentas llegan, cuántas están en su catálogo y cuántas tienen índice propio. **Aplicar ahora** (si no se aplicó ya sola al abrir la app).
+3. Vuelve a abrirla: «Ya aplicado».
+4. Anota esos tres números: dicen qué datos tiene `inst1`.
