@@ -1,5 +1,21 @@
 # Changelog
 
+## v5.53.0 - El PC principal se entera de lo que la instancia ya bajó (feat-uc4-15)
+
+Fecha: 2026-12-22 · Rama: `master`
+
+### Añadido
+* La instancia escribe en la carpeta compartida `downloaded_<instancia>.json`: los posts y reels completados en los últimos 30 días (al abrir la app, antes de escanear o ejecutar y al terminar un lote o escaneo).
+* El PC principal lo lee solo y deja esas publicaciones fuera de los lotes nuevos. En la ventana del escaneo aparece **Incluir N publicación(es) que ya bajó otra instancia**.
+
+### Archivos
+* Nuevos: `exchange/downloaded.py`, `db/remote_downloaded.py`, `tests/exchange/test_downloaded.py`.
+* Modificados: `chrome_scan/result.py`, `db/gui_migrations.py`, `cli/main.py`, `gui/chrome_scan/scan_dialog.py`, `gui/chrome_scan/mixin.py`, `gui/exchange/discards_dialog.py`, `gui/exchange/publish_dialog.py`, textos es/en.
+
+### Pruebas
+* `python -m pytest -q`: 1399 pasan; en esa pasada falló la prueba de tiempos de `test_file_watcher` y se omitió una por Tk, y ambas pasan al repetirlas.
+* **Sin probar** con `inst1` ni con la carpeta compartida real.
+
 ## v5.52.0 - Escaneo programado por tandas (feat-gui-77)
 
 Fecha: 2026-12-22 · Rama: `master`

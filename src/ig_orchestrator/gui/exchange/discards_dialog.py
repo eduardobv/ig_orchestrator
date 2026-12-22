@@ -17,6 +17,7 @@ from ig_orchestrator.db.schema_mode import is_gui_schema
 from ig_orchestrator.exchange import discard_sync as sync
 from ig_orchestrator.exchange import scan_state
 from ig_orchestrator.exchange.publish import local_exchange_root
+from ig_orchestrator.exchange import downloaded
 from ig_orchestrator.gui.exchange.scan_state_dialog import describe_auto_scan_state
 from ig_orchestrator.gui.i18n import t
 from ig_orchestrator.gui.shared.helpers import bind_escape_close
@@ -140,19 +141,24 @@ class DiscardsDialogMixin:
                     results.put((
                         sync.auto_sync(connection, working),
                         scan_state.auto_scan_state(connection, working),
+                        downloaded.auto_downloaded(connection),
                     ))
                 finally:
                     connection.close()
             except Exception as exc:  # noqa: BLE001 - never break what triggered it
-                results.put((sync.AutoResult(error=str(exc)), scan_state.AutoResult()))
+                results.put((sync.AutoResult(error=str(exc)), scan_state.AutoResult(), (None, [])))
 
         def poll() -> None:
             try:
-                discards, state = results.get_nowait()
+                discards, state, (sent, applied) = results.get_nowait()
             except queue.Empty:
                 self.root.after(150, poll)
                 return
-            if lines := describe_auto(discards) + describe_auto_scan_state(state):
+            lines = describe_auto(discards) + describe_auto_scan_state(state)
+            if sent is not None:
+                lines.append(t("downloaded.sent", count=sent))
+            lines += [t("downloaded.applied", source=source, count=count) for source, count in applied]
+            if lines:
                 self._write_console("\n".join(lines) + "\n")
             if then is not None:
                 then()

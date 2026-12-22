@@ -451,3 +451,26 @@ def test_window_opens_chrome_when_asked_to_connect_by_itself(env, monkeypatch) -
         dialog.window.destroy()
     finally:
         root.destroy()
+
+
+def test_window_offers_what_another_instance_downloaded(env) -> None:
+    conn, db, folder, _ids = env
+    conn.execute("INSERT INTO remote_downloaded VALUES ('inst1', 'ana', ?)", (str(NEW_POST),))
+    conn.commit()
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("no display")
+    root.withdraw()
+    try:
+        app = _App(conn, db, root)
+        app._chrome_scan_open_window(plan_job(conn, folder_ids=[folder], options=JobOptions()), [folder], [], False)
+        dialog = app._chrome_scan_window
+        dialog.tick_indices([1, 2, 3], False)  # only «ana»
+        dialog.confirm_var.set(True)
+        dialog.apply_scan_result({"schema": "ig-scan-result/1", "aborted": None,
+                                  "accounts": [{"username": "ana", "status": "OK", "urls": [post(NEW_POST)]}]})
+        assert dialog.elsewhere_check.winfo_manager() == "pack" and "1" in dialog.elsewhere_check.cget("text")
+        dialog.window.destroy()
+    finally:
+        root.destroy()

@@ -869,3 +869,12 @@ Para cuando el bot está caído y quieres bajar posts y reels directamente de In
 1. Pon 3 cuentas por tanda y pulsa **Lanzar una tanda ahora**: se abre la ventana de escaneo y Chrome, escanea, crea el lote y lo ejecuta.
 2. Pon como hora la de dentro de 2 minutos, marca **Activar** y *Guardar*. Espera sin tocar nada.
 3. Cierra Chrome o quita el script y lanza dos tandas: a la segunda se desactiva y explica por qué.
+
+## Feat uc4-15 · No repetir lo que inst1 ya bajó (v5.53.0)
+
+**Dónde:** automático; casilla en la ventana del escaneo del PC principal.
+
+**Cómo probarlo** (con las dos instancias actualizadas)
+1. En inst1, escanea y ejecuta una cuenta con un post nuevo.
+2. Abre la app en el PC: la consola dice que INST1 ya bajó N publicaciones.
+3. Escanea esa cuenta en el PC: el post no entra en el lote y aparece la casilla para incluirlo.

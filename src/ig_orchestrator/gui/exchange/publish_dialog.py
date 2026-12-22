@@ -8,6 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox, ttk
 
+from ig_orchestrator.exchange import downloaded
 from ig_orchestrator.db import connect
 from ig_orchestrator.db.instances_repository import InstanceRepository
 from ig_orchestrator.exchange.loose_stories import find_loose_stories
@@ -153,6 +154,9 @@ class PublishDialogMixin:
         """After a successful run or a Chrome scan (``[]``) on a WORKER instance with auto-publish on.
         Never blocks the next batch."""
 
+        sent, _applied = downloaded.auto_downloaded(self.connection)  # feat-uc4-15: with or without auto-publish
+        if sent is not None:
+            self._write_console(t("downloaded.sent", count=sent) + "\n")
         try:
             auto, mode = read_publish_settings(self.connection)
         except Exception:  # noqa: BLE001 - never break the run flow

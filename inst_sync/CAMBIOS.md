@@ -3,6 +3,9 @@
 Una entrada por versión que pida algo más que copiar código. `sincronizar.bat` muestra las
 entradas posteriores a la versión que tenías. Formato del título: `## vX.Y.Z · resumen`.
 
+## v5.53.0 · La instancia avisa de lo que bajó
+Sin SQL (la tabla se crea sola). Desde el PC: `empujar.bat`. **Actualiza las dos**: la instancia envía y el PC principal lo lee. En la carpeta compartida aparecerá `downloaded_INST1.json`.
+
 ## v5.51.0 · Chrome conecta solo
 Sin SQL. Desde el PC: `empujar.bat`. En el Chrome de cada equipo que escanee, **actualiza el script de Tampermonkey a 3.12.0** (pega de nuevo `userscript/tampermonkey-save-url.js`).
 

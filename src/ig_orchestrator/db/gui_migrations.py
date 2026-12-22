@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlite3 import Connection
 
 from ig_orchestrator.db.discarded import ensure_discarded_schema
+from ig_orchestrator.db.remote_downloaded import ensure_remote_downloaded_schema
 from ig_orchestrator.db.remote_scan_state import ensure_remote_scan_state_schema
 from ig_orchestrator.db.connection import connect
 from ig_orchestrator.account_status.schema import ensure_account_status_schema
@@ -98,6 +99,7 @@ def _patch_gui_schema(connection: Connection) -> None:
     ensure_chrome_scan_schema(connection)
     ensure_discarded_schema(connection)
     ensure_remote_scan_state_schema(connection)
+    ensure_remote_downloaded_schema(connection)
 
     connection.execute(
         """

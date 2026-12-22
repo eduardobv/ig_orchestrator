@@ -42,6 +42,7 @@ from ig_orchestrator.chrome_scan.store import (
     record_result,
 )
 from ig_orchestrator.db.schema_mode import is_gui_schema
+from ig_orchestrator.exchange import downloaded
 from ig_orchestrator.media_viewer.arrivals import sweep_accounts
 from ig_orchestrator.gui.batches.manage import BatchManageError, create_empty_draft_batch
 from ig_orchestrator.gui.batches.resume import load_batch_draft
@@ -454,6 +455,7 @@ class ChromeScanMixin:
         job = load_job(self._chrome_scan_jobs_dir(), scan.job_id)
         usernames = [str(a.get("username")) for a in job.get("accounts", []) if isinstance(a, dict)]
         self._chrome_sweep_discarded([a.username for a in scan.accounts])
+        downloaded.auto_downloaded(self.connection)
         plan = plan_import(self.connection, scan, job_usernames=usernames)
         existing = {str(r[0]) for r in self.connection.execute("SELECT name FROM batches")}
         return plan, suggest_batch_name(job, scan.job_id, existing)
@@ -474,6 +476,8 @@ class ChromeScanMixin:
             extra = []
             if item.already_on_disk:
                 extra.append(t("chrome.on_disk", count=item.already_on_disk))
+            if item.elsewhere:
+                extra.append(t("chrome.elsewhere_n", count=item.elsewhere))
             if item.recovered:
                 extra.append(t("chrome.recovered", count=len(item.recovered)))
             if account.stories_downloaded:

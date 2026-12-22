@@ -34,3 +34,5 @@ Trae carpetas de cuenta que otra instancia dejó en una carpeta compartida hacia
 
 ## Cuarentena (v4.46.0, feat-uc2-33)
 `manifest.py` añade `status` por cuenta y la sección `quarantine` (solo entonces `min_reader_version` 4.46.0); `result_import.py` la importa como cuarentena y avisa; `publish.py` la entrega a MAIN (`HANDED_OVER`). Estado importado: sin pendientes y con descargas → `COMPLETED`.
+
+`downloaded.py` (feat-uc4-15): la instancia WORKER envía `downloaded_<inst>.json` (completados en 30 días) y `MAIN` lo guarda en `remote_downloaded` (`db/remote_downloaded.py`).

@@ -784,3 +784,7 @@ Menú **Escaneo ▸ Escaneo programado…**
 * La app tiene que estar abierta y Chrome con la sesión de Instagram y el script 3.12.0.
 * Si a la hora hay un lote o un escaneo en marcha (o la ventana de escaneo abierta), espera hasta 60 minutos; pasado ese tiempo, la tanda se salta.
 * Se desactiva solo si Instagram corta el escaneo (429, sesión, checkpoint), si pulsas 🛑 o si Chrome no responde en 2 tandas seguidas. La ventana muestra el motivo; al volver a *Guardar* con la casilla marcada se reactiva.
+
+## Lo que otra instancia ya bajó (v5.53.0)
+
+Es automático, sin menú. La instancia deja en la carpeta compartida lo que ha descargado en los últimos 30 días y el PC principal no lo incluye en los lotes nuevos (la consola lo dice al recibirlo). En la ventana del escaneo, junto a *Crear lote*, la casilla **Incluir N publicación(es) que ya bajó otra instancia** permite bajarlas igualmente. No cubre stories.

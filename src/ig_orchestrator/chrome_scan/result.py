@@ -11,6 +11,7 @@ from sqlite3 import Connection
 from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
+from ig_orchestrator.db.remote_downloaded import downloaded_elsewhere
 from ig_orchestrator.chrome_scan.discards import discarded_for
 from ig_orchestrator.chrome_scan.remote import remote_state
 
@@ -229,6 +230,7 @@ class AccountImport:
     warnings: list[str] = field(default_factory=list)
     importable: bool = False
     owner_to_save: str = ""  # catalog has none and Chrome saw one
+    elsewhere: int = 0  # left out: another instance already downloaded them (feat-uc4-15)
     # Subset of ``urls`` Chrome already downloaded (private accounts, feat-gui-51): canonical URL -> files.
     chrome_files: dict[str, list[str]] = field(default_factory=dict)
 
@@ -322,11 +324,18 @@ def on_disk(media_id: int, all_ids: set[int], publications: list[int]) -> bool:
     return index < len(publications) and publications[index] <= media_id
 
 
-def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list[str] | None = None) -> ImportPlan:
+def plan_import(
+    connection: Connection,
+    scan: ScanResult,
+    *,
+    job_usernames: list[str] | None = None,
+    include_elsewhere: bool = False,
+) -> ImportPlan:
     """Per account: new URLs (carousels folded, result order kept) or the reason it is left out.
 
     A URL is not new when it is on disk or the app already completed it for that account (both counted
-    in ``already_on_disk``).
+    in ``already_on_disk``). What another instance says it downloaded is left out too (``elsewhere``)
+    unless ``include_elsewhere``.
     """
 
     items: list[AccountImport] = []
@@ -345,6 +354,7 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
             continue
         seen: set[int] = set()
         completed = _completed_media_ids(connection, account.username)
+        elsewhere = set() if include_elsewhere else downloaded_elsewhere(connection, account.username)
         # On a worker, what is not newer than the received cutoff was already seen by the main
         # instance (the script lists old pinned posts too); ``gaps`` are the exception.
         received = remote_state(connection, account.username)
@@ -375,6 +385,9 @@ def plan_import(connection: Connection, scan: ScanResult, *, job_usernames: list
                 present = present or (not files and media_id <= seen_up_to and media_id not in gap_ids)
             if media_id in completed or present:
                 item.already_on_disk += 1
+                continue
+            if media_id in elsewhere and not files:  # what Chrome just downloaded here stays
+                item.elsewhere += 1
                 continue
             item.urls.append(canonical)
             if media_id not in url_ids:

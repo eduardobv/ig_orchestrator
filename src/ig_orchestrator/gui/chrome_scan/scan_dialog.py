@@ -21,6 +21,7 @@ from tkinter import ttk
 from typing import Any
 
 from ig_orchestrator.chrome_scan import launch
+from ig_orchestrator.exchange import downloaded
 from ig_orchestrator.chrome_scan.bridge import (
     EVENT_CONNECTED,
     EVENT_EXPIRED,
@@ -330,6 +331,9 @@ class ChromeScanDialog:
         self.open_button = ttk.Button(name_row, text=t("chrome.open_batch"), command=self.open_batch,
                                       state="disabled")
         self.open_button.pack(side=tk.LEFT, padx=(6, 0))
+        # feat-uc4-15: shown only when another instance already has some of these; not saved
+        self.elsewhere_var = tk.BooleanVar(window, False)
+        self.elsewhere_check = ttk.Checkbutton(self.batch_box, variable=self.elsewhere_var)
         self.batch_box.grid_remove()
 
         # ------- bottom buttons
@@ -845,6 +849,7 @@ class ChromeScanDialog:
             self.say(t("chrome.start_failed", error=str(exc)), BAD)
             return
         self.run_job_id = ""
+        downloaded.auto_downloaded(self.connection)  # what another instance did since the app was opened
         self.app._write_console(t("chrome.result_log", job=scan.job_id, accounts=len(scan.accounts),
                                   aborted=scan.aborted or "-") + "\n")
         self.app._chrome_sweep_discarded([a.username for a in scan.accounts])
@@ -941,6 +946,13 @@ class ChromeScanDialog:
             self.name_var.set(suggest_batch_name(info, job.job_id if job else "", existing))
         self.reload_targets()
         self.batch_box.grid()
+        self._show_elsewhere()
+
+    def _show_elsewhere(self) -> None:
+        count = sum(a.elsewhere for a in plan_import(self.connection, stored_scan(self.connection, self.scan_job_id)).accounts)
+        if count:
+            self.elsewhere_check.configure(text=t("chrome.elsewhere_include", count=count))
+            self.elsewhere_check.pack(anchor="w", pady=(4, 0))
 
     # feat-gui-57: add to a saved batch that never ran instead of creating one
     def reload_targets(self) -> None:
@@ -980,7 +992,7 @@ class ChromeScanDialog:
             self.say(t("chrome.name_required"), WARN)
             return False
         scan = stored_scan(self.connection, self.scan_job_id)
-        plan = plan_import(self.connection, scan)
+        plan = plan_import(self.connection, scan, include_elsewhere=self.elsewhere_var.get())
         draft = build_draft(plan, name, date.today().isoformat())
         if not draft.accounts:
             self.say(t("chrome.nothing_new"), WARN)
